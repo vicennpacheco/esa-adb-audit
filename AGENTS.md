@@ -41,7 +41,7 @@ Si tu tarea lo necesita, para y explícalo.
 - El correo de los commits es siempre el `noreply` de GitHub, también al fusionar: `gh pr merge --squash --author-email 230588420+vicennpacheco@users.noreply.github.com`.
 - Primero el test, después el código.
 - Código y README en inglés. Documentos internos y descripciones de PR en español.
-- Código sencillo: el usuario tiene que poder explicarlo línea a línea.
+- Código sencillo: el usuario tiene que poder explicarlo línea a línea. Usa las funciones de pandas y NumPy antes que bucles propios, y valida solo errores que darían un resultado falso sin avisar.
 - **Puerta de comprensión:** nadie fusiona un PR hasta que el usuario haya explicado con sus palabras qué hace y por qué. Cada PR se le presenta con un gráfico y sus líneas clave. Su explicación se guarda en `docs/entrevista/` antes de fusionar.
 - Claude dirige, integra y revisa. Lo demás se reparte según la dificultad:
 
