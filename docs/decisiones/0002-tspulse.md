@@ -14,6 +14,6 @@ La memoria necesita medir cuánto se parecen dos tramos de telemetría. Hay poca
 Comparar tres versiones: estadísticas sencillas, TSPulse y las dos juntas. TSPulse se usa sin reentrenar y con una revisión fija. La versión principal se elige solo con entrenamiento.
 
 ## Consecuencias
-- TSPulse casi no distingue la misma forma con distinta magnitud, y en un satélite eso puede separar una rutina de una avería. Por eso no se usa solo. Se comprobó con señales sintéticas, no con telemetría real.
+- TSPulse casi no distingue la misma forma con distinta magnitud, y en un satélite eso puede separar una rutina de una avería. Por eso también se evalúa junto con estadísticas que sí miden la magnitud. Se comprobó con señales sintéticas, no con telemetría real.
 - Hay que cargarlo con `mask_type="user"`; si no, el resultado cambia en cada ejecución.
 - Si las estadísticas sencillas funcionan igual de bien, ganan ellas.
