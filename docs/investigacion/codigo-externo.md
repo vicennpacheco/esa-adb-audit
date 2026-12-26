@@ -144,6 +144,8 @@ Los enlaces de `ESA-ADB/results/README.md:7-11` responden sin cuenta:
 
 ## 5. Recomendación de integración como tablas de tramos activos (`start`, `end`)
 
+> **Nota del director (Claude): conversión al contrato del proyecto.** El código externo usa tramos semiabiertos `[start, end)`; nuestras tablas usan intervalos **cerrados**. Al ingerir se guarda `end = fin_semiabierto - 1 µs`. Si se guardara el fin tal cual, un aviso que acaba justo cuando empieza un evento contaría como detección. En SMED puede pasar de verdad, porque sus marcas de tiempo son las de las muestras originales.
+
 Contrato común (antes de agrupar episodios de la sección 5.2): Parquet con columnas `start` y `end` (`datetime64[ns]`, sin zona horaria o UTC uniforme), intervalos semiabiertos `[start, end)` ordenados y fusionados (unión OR de los canales objetivo).
 
 1. **GlobalSTD (5σ)**: implementarlo en `esa-audit` (sin conflictos de dependencias). Replicar el preprocesado de `Mission1_semisupervised_prep_from_raw.py` (30 s ZOH + restauración en `timestamp + 30s` + `float32` + exclusión `label != 0` + `ddof=0`) para validar el `0,241` en Mission1 light. Unir canales con OR y convertir cada racha de `1` en `[t_inicio, t_fin + 30s)`. En entrenamiento, ajustar en cada pliegue pasado y puntuar el siguiente.
@@ -153,6 +155,8 @@ Contrato común (antes de agrupar episodios de la sección 5.2): Parquet con col
 ---
 
 ## 6. Riesgos abiertos (ordenados por importancia)
+
+> **Nota del director (Claude): el preprocesado oficial mira las etiquetas del test.** La restauración de muestras (`Mission1_semisupervised_prep_from_raw.py:131-141`) se aplica también al test: si al remuestrear se pierde una muestra anotada, se recupera **porque está etiquetada**. Un detector en operación no tendría esa ayuda. Se reproduce solo en la réplica oficial; nuestra evaluación no lo hará, y el informe lo explicará.
 
 1. **Fuga accidental de resultados de test en SMED**: `run_smed` evalúa el test y calcula métricas automáticamente. *Mitigación*: no invocar `run_smed`; usar `run_algorithm` en entrenamiento y `eval_channel` solo tras congelar el protocolo.
 2. **Conflicto de dependencias y OOM en Windows nativo para SMED**: `numpy`/`pandas`/`pyarrow` chocan con `esa-audit`, y `workers.py` no detecta RAM en Windows (`available_memory() -> None`). *Mitigación*: entorno aislado (Docker o Conda Python 3.10) con `TSADBENCH_WORKERS=4`.
