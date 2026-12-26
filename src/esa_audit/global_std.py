@@ -1,10 +1,8 @@
-"""GlobalSTD anomaly detector on a 30-second telemetry grid.
+"""GlobalSTD detector: flag values far from the training mean.
 
-This implementation does not include the official sample restoration step because it
-uses test labels; the official replica is implemented separately.
+The official preparation also restores annotated samples lost when resampling. That uses
+test labels, so it is left out here; the official replica will be a separate step.
 """
-
-from __future__ import annotations
 
 from dataclasses import dataclass
 
@@ -14,65 +12,37 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class GlobalStdModel:
-    """Per-channel mean and standard deviation parameters for GlobalSTD."""
+    """Training mean and standard deviation of each channel."""
 
     mean: pd.Series
     std: pd.Series
 
 
 def fit_global_std(grid: pd.DataFrame, annotated: pd.DataFrame) -> GlobalStdModel:
-    """Fit per-channel mean and ddof=0 std in float64 on unannotated, non-NaN cells."""
-    if not grid.index.equals(annotated.index):
-        raise ValueError("grid and annotated must have identical indices")
-    if not grid.columns.equals(annotated.columns):
-        raise ValueError("grid and annotated must have identical columns")
-
-    means: dict[str, float] = {}
-    stds: dict[str, float] = {}
-    for col in grid.columns:
-        values = grid[col].to_numpy(dtype=np.float64, copy=False)
-        is_annotated = annotated[col].to_numpy(dtype=bool, copy=False)
-        valid = (~is_annotated) & (~np.isnan(values))
-        if not valid.any():
-            raise ValueError(f"Channel {col!r} has no valid unannotated cells")
-
-        clean = values[valid]
-        ch_mean = float(np.mean(clean, dtype=np.float64))
-        ch_std = float(np.std(clean, ddof=0, dtype=np.float64))
-        if ch_std == 0.0:
-            ch_std = 1.0
-
-        means[col] = ch_mean
-        stds[col] = ch_std
-
-    return GlobalStdModel(
-        mean=pd.Series(means, index=grid.columns, dtype=np.float64),
-        std=pd.Series(stds, index=grid.columns, dtype=np.float64),
-    )
+    """Learn each channel's normal range from cells without annotations."""
+    if not (grid.index.equals(annotated.index) and grid.columns.equals(annotated.columns)):
+        raise ValueError("Grid and annotations must have the same rows and columns")
+    mean, std = {}, {}
+    for name in grid.columns:
+        values = grid[name].to_numpy(dtype="float64")
+        values = values[~annotated[name].to_numpy() & ~np.isnan(values)]
+        if not len(values):
+            raise ValueError(f"Channel {name} has no valid unannotated cells")
+        mean[name] = values.mean()
+        std[name] = values.std() or 1.0  # A constant channel gets 1, as in the official code.
+    return GlobalStdModel(pd.Series(mean, dtype="float64"), pd.Series(std, dtype="float64"))
 
 
 def detect(model: GlobalStdModel, grid: pd.DataFrame, *, tol: float) -> pd.DataFrame:
-    """Flag cells strictly outside [mean - tol * std, mean + tol * std]; NaN yields False."""
-    if not np.isfinite(tol) or tol < 0.0:
-        raise ValueError(f"tol must be finite and >= 0, got {tol!r}")
-
-    if not model.mean.index.equals(model.std.index):
-        raise ValueError("model.mean and model.std must have identical channel indices")
-
-    model_channels = list(model.mean.index)
-    grid_channels = list(grid.columns)
-    if len(grid_channels) != len(set(grid_channels)) or set(grid_channels) != set(model_channels):
-        raise ValueError(
-            f"grid channels {grid_channels!r} do not match model channels {model_channels!r}"
-        )
-
-    flags: dict[str, np.ndarray] = {}
-    for col in grid_channels:
-        ch_mean = float(model.mean[col])
-        ch_std = float(model.std[col])
-        upper = ch_mean + tol * ch_std
-        lower = ch_mean - tol * ch_std
-        values = grid[col].to_numpy(dtype=np.float64, copy=False)
-        flags[col] = (values > upper) | (values < lower)
-
-    return pd.DataFrame(flags, index=grid.index, columns=grid.columns, dtype=bool)
+    """Flag values more than tol standard deviations away from the mean."""
+    if not grid.columns.is_unique or set(grid.columns) != set(model.mean.index):
+        raise ValueError(f"Expected channels {list(model.mean.index)}, found {list(grid.columns)}")
+    if not tol >= 0:  # Also rejects NaN, which would silently disable the detector.
+        raise ValueError(f"Expected tol >= 0, found {tol}")
+    flags = {}
+    for name in grid.columns:
+        values = grid[name].to_numpy(dtype="float64")
+        margin = tol * model.std[name]
+        # Comparisons with missing values are False, so they never raise an alarm.
+        flags[name] = (values > model.mean[name] + margin) | (values < model.mean[name] - margin)
+    return pd.DataFrame(flags, index=grid.index)

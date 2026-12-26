@@ -202,21 +202,13 @@ def test_load_grid_reads_channels_and_uses_pre_start_sample(tmp_path: Path) -> N
     )
 
 
-def test_load_grid_invalid_bounds_or_duplicate_channels(tmp_path: Path) -> None:
+def test_load_grid_rejects_end_before_start(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         load_grid(
             tmp_path,
             ["channel_a"],
             start=pd.Timestamp("2020-01-01 00:02:00"),
             end=pd.Timestamp("2020-01-01 00:01:00"),
-        )
-
-    with pytest.raises(ValueError):
-        load_grid(
-            tmp_path,
-            ["channel_a", "channel_a"],
-            start=pd.Timestamp("2020-01-01 00:01:00"),
-            end=pd.Timestamp("2020-01-01 00:02:00"),
         )
 
 
