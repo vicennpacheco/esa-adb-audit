@@ -1,0 +1,12 @@
+data/
+mlruns/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.zip
+*.parquet
+*.pkl
+*.pickle
+*.htm
+.env*
