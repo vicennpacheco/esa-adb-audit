@@ -34,6 +34,8 @@
   - **Inferencia:** Lo publicado no evalúa supresión online de raros nominales con feedback, pero **no podemos descartar** entregables no públicos en `nebula.esa.int`.
   - **Datos / Métricas / Cercanía:** OPS-SAT (OPSSAT-AD). Sin repeticiones ni pérdidas por filtro. **Distinto.**
 
+  - **Nota del director (Claude):** el [informe ejecutivo del estudio](https://nebula.esa.int/sites/default/files/2024-10/C4000141301ESR.pdf) no se pudo abrir, pero el extracto que mostró un buscador dice que aprender eventos raros nominales con módulos de memoria es posible, que se probó experimentalmente y que **no se evaluó cuantitativamente**. Si se confirma, es uno de los antecedentes más cercanos. Pendiente de leer antes de publicar.
+
 - **Helmsauer et al. (DLR, SpaceOps 2025, ID #217)**, *AI-based Novelty Detection in Space Operations: Three Years of Operational Experience and Progression at GSOC* ([PDF](https://elib.dlr.de/218257/)). *Texto completo leído (14 págs.).*
   - **Fuente:** Resume tres años de operación real de ATHMoS en GSOC. En la sección 4.3 señalan que los ingenieros reetiquetan falsos positivos como «nominales» para reentrenar, pero **cuando un evento raro aparece muy pocas veces, reentrenar no basta**. Añaden literalmente: *"we are currently developing an automatic classification algorithm to compare new detections against previously relabelled cases. If the system determines a strong similarity, it will suppress the detection accordingly."*
   - **Datos / Métricas:** Telemetría operativa interna del DLR. **Ninguna evaluación cuantitativa** de repeticiones suprimidas ni de averías perdidas.
@@ -71,7 +73,7 @@
 ## 4. Conclusiones
 
 ### Respuesta directa
-**No.** Hasta diciembre de 2026 **no existe ninguna evaluación cuantitativa publicada** en ESA-ADB ni en otra telemetría espacial que mida cuánto reduce las alarmas repetidas sobre eventos raros nominales un filtro con feedback («esto es normal») y cuántas averías cuesta. El mecanismo *no es nuevo* (DLR ATHMoS lo desarrolla y NASA Telemanom propuso un umbral histórico), y en SOC (AACT, L2DHF) hay evaluaciones análogas; lo que falta es **evaluarlo en telemetría espacial continua bajo ESA-ADB**.
+**No la hemos encontrado.** En las fuentes revisadas hasta diciembre de 2026 **no aparece ninguna evaluación cuantitativa publicada** en ESA-ADB ni en otra telemetría espacial que mida cuánto reduce las alarmas repetidas sobre eventos raros nominales un filtro con feedback («esto es normal») y cuántas averías cuesta. El mecanismo *no es nuevo* (DLR ATHMoS lo desarrolla y NASA Telemanom propuso un umbral histórico), y en SOC (AACT, L2DHF) hay evaluaciones análogas; lo que falta es **evaluarlo en telemetría espacial continua bajo ESA-ADB**.
 
 ### Los tres trabajos más cercanos
 1. **Helmsauer et al. (DLR ATHMoS, SpaceOps 2025):** mismo problema y supresión por similitud sobre casos reetiquetados, pero en desarrollo y sin cifras cuantitativas.
@@ -79,7 +81,7 @@
 3. **Hundman et al. (NASA Telemanom, KDD 2018):** propone suprimir patrones nominales recurrentes con feedback (`s_min`) en telemetría espacial, pero sin evaluación cuantitativa.
 
 ### Qué puede afirmar honestamente nuestra contribución
-- Ser la **primera evaluación cuantitativa causal y reproducible** del requisito R7 / apéndice C.2.5 en ESA-ADB (Missions 1 y 2), midiendo a la vez tasa de repetición de raros nominales y averías perdidas.
+- Ser, **hasta donde sabemos**, la primera evaluación cuantitativa causal y reproducible del requisito R7 / apéndice C.2.5 en ESA-ADB (Missions 1 y 2), midiendo a la vez tasa de repetición de raros nominales y averías perdidas.
 - Probar un **filtro post-detector agnóstico** (GlobalSTD, SMED, Telemanom) y explicable (muestra el caso previo que justifica cada silencio), con controles justos (silencio aleatorio, enfriamiento y oráculo por clase).
 
 ### Qué NO puede afirmar
