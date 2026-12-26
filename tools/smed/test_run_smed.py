@@ -238,41 +238,31 @@ def test_future_changes_do_not_alter_past_alerts(tmp_path: Path) -> None:
         out_path=tmp_path / "out_b.parquet",
     )
 
-    # Any alert window ending well before mutate_ts cannot see mutated samples.
-    safe_horizon = mutate_ts - pd.Timedelta(seconds=step_s * (run_smed.QUERY_LENGTH + 10))
-    past_a = active_a[active_a["end"] < safe_horizon].reset_index(drop=True)
-    past_b = active_b[active_b["end"] < safe_horizon].reset_index(drop=True)
+    # Up to the very instant of the change, both runs must be in the same alarm state.
+    past_a, past_b = (
+        spans[spans["start"] < mutate_ts].assign(
+            end=lambda x: x["end"].clip(upper=mutate_ts - pd.Timedelta("1us"))
+        )
+        for spans in (active_a, active_b)
+    )
     assert not past_a.empty
     pd.testing.assert_frame_equal(past_a, past_b)
 
 
-def test_labels_to_closed_spans_breaks_at_telemetry_gap() -> None:
-    """Active spans end at the last sample before a telemetry gap exceeding max_gap."""
-    t0 = pd.Timestamp("2006-03-01 00:00:00")
-    # 10 samples at 1min spacing, then a 30min gap, then 10 more samples at 1min spacing.
-    before_gap = pd.date_range(t0, periods=10, freq="1min")
-    after_gap = pd.date_range(before_gap[-1] + pd.Timedelta("30min"), periods=10, freq="1min")
-    times = before_gap.append(after_gap).to_numpy()
+def test_alarm_starts_when_its_window_is_complete_and_stops_at_a_gap() -> None:
+    """An alarm is dated at the last sample SMED needed, and does not cross a gap."""
+    minute = pd.Timedelta("1min")
+    times = pd.Series(pd.date_range("2006-03-01", periods=130, freq="1min"))
+    times[112:] += pd.Timedelta("30min")  # Telemetry stops after sample 111.
+    first = np.array([0, 5, 10, 15, 20])  # Their last samples are 99, 104, 109, 114 and 119.
 
-    # Windows at indices 2, 7, 12, 17 (slide=5). Gap lies between sample 9 and sample 10.
-    query_starts = np.array([2, 7, 12, 17], dtype=np.int32)
-    labels = np.array([0, 1, 1, 0], dtype=np.int8)
-
-    spans = run_smed.labels_to_closed_spans(
-        times=times,
-        query_starts=query_starts,
-        labels=labels,
-        max_gap=pd.Timedelta("10min"),
-        score_end=pd.Timestamp(after_gap[-1]),
+    spans = run_smed.windows_to_spans(
+        times, first, np.array([0, 1, 1, 1, 0]), max_gap=pd.Timedelta("10min")
     )
+    merged = run_smed.merge_spans(spans)
 
-    assert len(spans) == 2
-    # First span starts at times[7] and closes at times[9] (last sample before gap).
-    assert spans["start"].iloc[0] == pd.Timestamp(times[7])
-    assert spans["end"].iloc[0] == pd.Timestamp(times[9])
-    # Second span starts at times[12] and closes at times[17] - 1 us.
-    assert spans["start"].iloc[1] == pd.Timestamp(times[12])
-    assert spans["end"].iloc[1] == pd.Timestamp(times[17]) - pd.Timedelta("1us")
+    assert merged["start"].tolist() == [times[104], times[114]]
+    assert merged["end"].tolist() == [times[111], times[114] + 5 * minute - pd.Timedelta("1us")]
 
 
 def test_end_to_end_telemetry_gap_does_not_bridge_gap(tmp_path: Path) -> None:

@@ -23,6 +23,9 @@ environment, because its pinned numeric stack (`numpy==2.2.6`, `pandas==2.3.3`,
   `[a, b)` are stored as closed `[a, b - 1 µs]`. No span extends past `--score-end`, and
   any telemetry gap strictly greater than `--max-gap` closes the active span at the last
   sample before the gap.
+- **Alarm time differs from the original:** SMED needs a full window of 100 samples to decide.
+  The original code dates the alarm at the first sample of that window, before the alarm could
+  exist. We date it at the last one. To compare with published figures, use the original dating.
 - **Single-process execution:** Channels are processed sequentially in a single process to
   keep memory usage predictable on Windows / 14 GB RAM machines.
 
