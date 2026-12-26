@@ -19,14 +19,7 @@ def find_problems(files: list[tuple[str, int]]) -> list[str]:
 
 
 def tracked_files() -> list[tuple[str, int]]:
-    root = Path(
-        subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    )
+    root = Path(__file__).resolve().parents[1]
     output = subprocess.run(
         ["git", "ls-files", "-z"],
         cwd=root,
