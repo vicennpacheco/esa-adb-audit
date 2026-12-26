@@ -1,0 +1,43 @@
+import subprocess
+from pathlib import Path
+
+FORBIDDEN_EXTENSIONS = {".zip", ".parquet", ".pkl", ".pickle", ".htm"}
+MAX_SIZE = 1_000_000
+
+
+def find_problems(files: list[tuple[str, int]]) -> list[str]:
+    problems = []
+    for path, size in files:
+        reasons = []
+        if Path(path).suffix.lower() in FORBIDDEN_EXTENSIONS:
+            reasons.append("forbidden extension")
+        if size > MAX_SIZE:
+            reasons.append(f"size {size} exceeds {MAX_SIZE} bytes")
+        if reasons:
+            problems.append(f"{path}: {', '.join(reasons)}")
+    return problems
+
+
+def tracked_files() -> list[tuple[str, int]]:
+    root = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
+    output = subprocess.run(
+        ["git", "ls-files", "-z"],
+        cwd=root,
+        capture_output=True,
+        check=True,
+    ).stdout
+    files = []
+    for name in output.decode("utf-8").split("\0"):
+        if not name:
+            continue
+        path = root / name
+        if path.exists():
+            files.append((name, path.stat().st_size))
+    return files
