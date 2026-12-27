@@ -10,7 +10,7 @@ import struct
 import tempfile
 import zipfile
 import zlib
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import inflate64
 import pandas as pd
@@ -24,10 +24,36 @@ _ZIP_DEFLATE64 = 9
 _LOCAL_HEADER_STRUCT = struct.Struct("<4sHHHHHIIIHH")
 _LOCAL_HEADER_SIGNATURE = b"PK\x03\x04"
 _CHUNK_SIZE = 1024 * 1024  # 1 MiB
+_DEFLATE64_CHUNK_SIZE = 32  # Small slices bound Deflate64 expansion (~64 KiB/symbol).
+# Largest member in ESA-Mission1.zip is channels/channel_74.zip (106.5 MB stored;
+# ESA-Mission2.zip is 4.1 GB total vs 3.8 GB). 512 MiB gives ~5x headroom while
+# capping memory against decompression bombs.
+MAX_MEMBER_SIZE = 512 * 1024 * 1024  # 512 MiB
 
 
 class ArchiveError(Exception):
     """Raised when an archive is missing, corrupted, unsupported, or fails verification."""
+
+
+def _validate_member_name(name: str) -> None:
+    """Reject ZIP member paths that could escape the target directory."""
+    if not name or "\x00" in name or "\\" in name or ":" in name:
+        raise ArchiveError(f"Unsafe member path in archive: {name!r}")
+    posix = PurePosixPath(name)
+    windows = PureWindowsPath(name)
+    if posix.is_absolute() or windows.is_absolute() or windows.drive:
+        raise ArchiveError(f"Unsafe member path in archive: {name!r}")
+    if ".." in posix.parts or ".." in windows.parts:
+        raise ArchiveError(f"Unsafe member path in archive: {name!r}")
+
+
+def _safe_target_path(out_dir: Path, filename: str) -> Path:
+    """Return a destination path inside out_dir and verify it does not escape."""
+    base = out_dir.resolve()
+    target = (out_dir / filename).resolve()
+    if not target.is_relative_to(base):
+        raise ArchiveError(f"Target path escapes output directory: {filename!r}")
+    return out_dir / filename
 
 
 def verify_md5(path: Path, expected: str) -> None:
@@ -46,15 +72,29 @@ def verify_md5(path: Path, expected: str) -> None:
         raise ArchiveError(f"MD5 mismatch for {path}: expected {expected_norm}, got {actual}")
 
 
-def read_member(archive: zipfile.ZipFile, name: str) -> bytes:
+def read_member(
+    archive: zipfile.ZipFile,
+    name: str,
+    *,
+    max_size: int = MAX_MEMBER_SIZE,
+) -> bytes:
     """Read and verify a ZIP member, supporting methods 0 (stored), 8 (deflate), and 9 (Deflate64)."""
-    try:
-        info = archive.getinfo(name)
-    except KeyError as exc:
-        raise ArchiveError(f"Member not found in archive: {name!r}") from exc
+    _validate_member_name(name)
+
+    matches = [item for item in archive.infolist() if item.filename == name]
+    if not matches:
+        raise ArchiveError(f"Member not found in archive: {name!r}")
+    if len(matches) > 1:
+        raise ArchiveError(f"Duplicate member in archive: {name!r}")
+    info = matches[0]
 
     if info.flag_bits & 0x1:
         raise ArchiveError(f"Encrypted ZIP member is not supported: {name!r}")
+
+    if info.file_size > max_size:
+        raise ArchiveError(
+            f"Member {name!r} exceeds maximum allowed size ({info.file_size} > {max_size} bytes)"
+        )
 
     fp = archive.fp
     if fp is None:
@@ -63,6 +103,12 @@ def read_member(archive: zipfile.ZipFile, name: str) -> bytes:
     method = info.compress_type
     if method not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, _ZIP_DEFLATE64):
         raise ArchiveError(f"Unsupported compression method {method} for member {name!r}")
+
+    limit = info.file_size
+    if method == zipfile.ZIP_STORED and info.compress_size != limit:
+        raise ArchiveError(
+            f"Uncompressed size mismatch for {name!r}: expected {limit}, got {info.compress_size}"
+        )
 
     try:
         fp.seek(info.header_offset)
@@ -83,6 +129,7 @@ def read_member(archive: zipfile.ZipFile, name: str) -> bytes:
 
     out_chunks: list[bytes] = []
     remaining = info.compress_size
+    total_out = 0
 
     if method == zipfile.ZIP_STORED:
         while remaining > 0:
@@ -99,8 +146,18 @@ def read_member(archive: zipfile.ZipFile, name: str) -> bytes:
                 if not chunk:
                     raise ArchiveError(f"Truncated compressed data for member {name!r}")
                 remaining -= len(chunk)
-                out_chunks.append(decompressor.decompress(chunk))
-            out_chunks.append(decompressor.flush())
+                piece = decompressor.decompress(chunk, limit - total_out + 1)
+                total_out += len(piece)
+                if total_out > limit:
+                    raise ArchiveError(
+                        f"Decompressed data for {name!r} exceeds declared size {limit}"
+                    )
+                out_chunks.append(piece)
+            tail = decompressor.flush()
+            total_out += len(tail)
+            if total_out > limit:
+                raise ArchiveError(f"Decompressed data for {name!r} exceeds declared size {limit}")
+            out_chunks.append(tail)
         except zlib.error as exc:
             raise ArchiveError(f"Deflate decompression failed for {name!r}: {exc}") from exc
         if not decompressor.eof:
@@ -109,20 +166,26 @@ def read_member(archive: zipfile.ZipFile, name: str) -> bytes:
         inflater = inflate64.Inflater()
         try:
             while remaining > 0:
-                chunk = fp.read(min(_CHUNK_SIZE, remaining))
+                chunk = fp.read(min(_DEFLATE64_CHUNK_SIZE, remaining))
                 if not chunk:
                     raise ArchiveError(f"Truncated compressed data for member {name!r}")
                 remaining -= len(chunk)
-                out_chunks.append(inflater.inflate(chunk))
+                piece = inflater.inflate(chunk)
+                total_out += len(piece)
+                if total_out > limit:
+                    raise ArchiveError(
+                        f"Decompressed data for {name!r} exceeds declared size {limit}"
+                    )
+                out_chunks.append(piece)
         except (inflate64.error, ValueError) as exc:
             raise ArchiveError(f"Deflate64 decompression failed for {name!r}: {exc}") from exc
         if not inflater.eof:
             raise ArchiveError(f"Incomplete Deflate64 stream for member {name!r}")
 
     data = b"".join(out_chunks)
-    if len(data) != info.file_size:
+    if len(data) != limit:
         raise ArchiveError(
-            f"Uncompressed size mismatch for {name!r}: expected {info.file_size}, got {len(data)}"
+            f"Uncompressed size mismatch for {name!r}: expected {limit}, got {len(data)}"
         )
 
     actual_crc = zlib.crc32(data) & 0xFFFFFFFF
@@ -180,8 +243,13 @@ def extract_labels(zip_path: Path, out_dir: Path) -> list[Path]:
         raise ArchiveError(f"Could not open ZIP archive {zip_path}: {exc}") from exc
 
     with archive_ctx as archive:
-        csv_members: dict[str, str] = {}
+        csv_members: dict[str, tuple[str, str]] = {}
+        seen_names: set[str] = set()
         for member_name in archive.namelist():
+            _validate_member_name(member_name)
+            if member_name in seen_names:
+                raise ArchiveError(f"Duplicate member in archive: {member_name!r}")
+            seen_names.add(member_name)
             if member_name.endswith("/"):
                 continue
             parts = PurePosixPath(member_name).parts
@@ -192,18 +260,19 @@ def extract_labels(zip_path: Path, out_dir: Path) -> list[Path]:
             filename = parts[-1]
             if not filename.lower().endswith(".csv"):
                 continue
-            if filename in csv_members:
+            key = filename.lower()
+            if key in csv_members:
                 raise ArchiveError(f"Duplicate CSV member name in archive: {filename!r}")
-            csv_members[filename] = member_name
+            csv_members[key] = (filename, member_name)
 
         if not csv_members:
             raise ArchiveError(f"No CSV label files found in archive {zip_path}")
 
         out_dir.mkdir(parents=True, exist_ok=True)
         extracted: list[Path] = []
-        for filename in sorted(csv_members):
-            data = read_member(archive, csv_members[filename])
-            target = out_dir / filename
+        for filename, member_name in sorted(csv_members.values()):
+            data = read_member(archive, member_name)
+            target = _safe_target_path(out_dir, filename)
             _atomic_write_bytes(target, data)
             extracted.append(target)
 
@@ -255,7 +324,13 @@ def convert_channels(
 
     with archive_ctx as archive:
         channel_members: dict[str, str] = {}
+        seen_names: set[str] = set()
+        seen_channel_keys: set[str] = set()
         for member_name in archive.namelist():
+            _validate_member_name(member_name)
+            if member_name in seen_names:
+                raise ArchiveError(f"Duplicate member in archive: {member_name!r}")
+            seen_names.add(member_name)
             if member_name.endswith("/"):
                 continue
             parts = PurePosixPath(member_name).parts
@@ -263,8 +338,10 @@ def convert_channels(
                 continue
             if parts[-2] == "channels" and parts[-1].endswith(".zip"):
                 channel_name = PurePosixPath(parts[-1]).stem
-                if channel_name in channel_members:
+                channel_key = channel_name.lower()
+                if channel_key in seen_channel_keys:
                     raise ArchiveError(f"Duplicate channel member in archive: {channel_name!r}")
+                seen_channel_keys.add(channel_key)
                 channel_members[channel_name] = member_name
 
         if channels is None:
@@ -278,7 +355,7 @@ def convert_channels(
         out_dir.mkdir(parents=True, exist_ok=True)
         written: list[Path] = []
         for channel_name in selected:
-            target = out_dir / f"{channel_name}.parquet"
+            target = _safe_target_path(out_dir, f"{channel_name}.parquet")
             if target.exists():
                 written.append(target)
                 continue

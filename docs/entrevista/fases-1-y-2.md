@@ -32,3 +32,13 @@ Las respuestas son del usuario, con sus palabras.
 > Porque si está modificado, al abrirlo ya podría ejecutar código malo y meter algún malware.
 
 *Matiz:* la huella demuestra que tenemos el mismo archivo que publicó la ESA. No demuestra que sea inofensivo: en la ESA confiamos.
+
+## Si otros ya tuvieron la idea de la memoria, ¿qué aporta tu proyecto? (PR 10)
+> Mi proyecto enseña tanto lo bueno como lo malo.
+
+*Se puede añadir:* lo bueno son los avisos repetidos que quita, y lo malo, las averías que calla. KP Labs probó la idea para la ESA, pero escribió que no la midió («we did not assess it quantitatively in this study»).
+
+## ¿Por qué repetir primero un resultado que ya se conoce? (PR 9)
+> Porque si ya se conoce, así vemos si hemos fallado.
+
+*Dato:* repetimos el resultado oficial de GlobalSTD en Mission1 light y coincide: 7 de 29 averías y F0,5 de 0,211.

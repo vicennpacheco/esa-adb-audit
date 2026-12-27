@@ -60,19 +60,19 @@ def event_examples(
     A short event may already be over, as it is when a notification is decided after its
     wait. A rare event overlapping a fault is never used as normal.
     """
-    manifest = _before(manifest, before)
-    events = manifest.events
-    overlapping = rare_ids_overlapping_anomalies(manifest)
+    events = manifest.events[manifest.events.end < before]
+    intervals = manifest.intervals[manifest.intervals.event_id.isin(events.event_id)]
+    overlapping = rare_ids_overlapping_anomalies(Manifest(events, intervals))
     examples = []
     offsets = list(dict.fromkeys(offsets))
-    for event in events[events.end < before].itertuples():
+    for event in events.itertuples():
         if event.category == "anomaly":
             label = "anomaly"
         elif event.category == "rare" and event.event_id not in overlapping:
             label = "normal"
         else:
             continue
-        spans = manifest.intervals[manifest.intervals.event_id == event.event_id]
+        spans = intervals[intervals.event_id == event.event_id]
         for offset in offsets:
             time = event.start + offset
             seen = (spans.start <= time) & (spans.end > time - window)
