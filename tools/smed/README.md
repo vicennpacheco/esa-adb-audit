@@ -16,7 +16,8 @@ environment, because its pinned numeric stack (`numpy==2.2.6`, `pandas==2.3.3`,
   labels prior to `--score-start`) and Tukey thresholding.
 - **Test-split guard:** `--score-end` is mandatory and must not exceed the mission test
   cutoff (`2007-01-01` for `mission1`, `2001-10-01` for `mission2`). Violations fail
-  immediately before reading any channel files. There is intentionally no override flag
+  immediately before reading any channel files. The end is exclusive, so a sample exactly at the
+  cutoff is not scored. There is intentionally no override flag
   until the evaluation protocol is frozen.
 - **Closed active spans:** Outputs a Parquet table with columns `start` and `end`
   (timezone-naive UTC `datetime64`), sorted and merged across channels. Semi-open runs

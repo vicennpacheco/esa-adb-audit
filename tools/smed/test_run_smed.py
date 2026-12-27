@@ -170,6 +170,36 @@ def test_cli_test_split_guard_exits_nonzero(tmp_path: Path) -> None:
     assert exc_info.value.code != 0
 
 
+def test_sample_exactly_at_the_end_is_not_scored(tmp_path: Path, monkeypatch) -> None:
+    """The first sample of the test period sits exactly at the cutoff and must stay out."""
+    cutoff = run_smed.TEST_START["mission1"]
+    step = pd.Timedelta("10s")
+    channel = _make_periodic_channel(cutoff - 2_600 * step, 2_601)
+    assert channel["timestamp"].iloc[-1] == cutoff
+    channel.to_parquet(tmp_path / "channel_41.parquet", index=False)
+    _write_labels_csv(tmp_path / "labels.csv", [])
+    lengths = []
+
+    def record(values, threshold):
+        lengths.append(len(values))
+        return original(values, threshold)
+
+    original = run_smed.run_windows
+    monkeypatch.setattr(run_smed, "run_windows", record)
+    run_smed.run_smed_channels(
+        channels_dir=tmp_path,
+        channels=["channel_41"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=cutoff - 2_600 * step,
+        score_start=cutoff - 1_300 * step,
+        score_end=cutoff,
+        labels_path=tmp_path / "labels.csv",
+        out_path=tmp_path / "active.parquet",
+    )
+    assert lengths == [1_300, 1_300]  # Warm-up and scoring, without the last sample.
+
+
 def test_future_changes_do_not_alter_past_alerts(tmp_path: Path) -> None:
     """Mutating telemetry and labels in the future does not change earlier alerts."""
     warmup_start = pd.Timestamp("2006-02-01 00:00:00")

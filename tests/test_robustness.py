@@ -52,6 +52,20 @@ def test_draws_are_nested_reproducible_and_per_event():
         random_errors(ids, 1.1, 42)
 
 
+def test_a_future_event_does_not_change_earlier_answers():
+    past = ["id_2", "id_3", "id_4", "id_5"]
+    for seed in range(20):
+        # "id_10" sorts before all of them, so drawing in order would shift every answer.
+        with_future = random_errors([*past, "id_10"], 0.5, seed)
+        assert with_future - {"id_10"} == random_errors(past, 0.5, seed)
+
+
+def test_draws_are_the_same_in_every_process():
+    # Fixed on purpose: Python's own hash() would give other answers in the next process.
+    # The first digits of SHA-256("0:id_1"), ... are 0.08, 0.49, 0.69 and 0.43 as fractions.
+    assert random_errors(["id_1", "id_2", "id_3", "id_4"], 0.5, 0) == {"id_1", "id_2", "id_4"}
+
+
 def test_clean_replay_truth_and_unchanged_inputs():
     data = synthetic()
     before = deepcopy(data)
@@ -97,15 +111,15 @@ def test_clean_replay_truth_and_unchanged_inputs():
 
 def test_multiple_offsets_and_notifications_share_one_answer():
     data = synthetic()
-    data.update(probabilities=[0.5], seeds=[0, 3])
+    data.update(probabilities=[0.5], seeds=[2, 3])
     data["examples"].append(Example("H@1h", np.array([10]), "anomaly"))
     data["notifications"].loc[5] = [5, data["notifications"].decision_time.iloc[0]]
     data["matches"].loc[5] = [5, "A"]
     data["vectors"][5] = data["vectors"][2] = np.array([10])
     runs = run_robustness(**data)
     random = runs.query("policy == 'simple' and p == 0.5").set_index("seed")
-    # Seed 0 flips H at both offsets. Seed 3 flips both notices for A but leaves H intact.
-    assert random.lost_ids.to_dict() == {0: set("ABC"), 3: set("BC")}
+    # Seed 2 flips H at both offsets. Seed 3 flips both notices for A but leaves H intact.
+    assert random.lost_ids.to_dict() == {2: set("ABC"), 3: set("BC")}
 
 
 def test_worst_single_lie_and_contrast():

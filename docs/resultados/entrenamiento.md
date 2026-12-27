@@ -75,17 +75,42 @@ Se cambia al azar la respuesta de algunos eventos, con 20 semillas. SMED, hueco 
 | Respuestas equivocadas | Con contraste | Sin contraste |
 |---|---:|---:|
 | 0 % | 2 | 8 |
-| 5 % | 2 (peor: 6) | 8 (peor: 11) |
-| 10 % | 3 (peor: 6) | 8 (peor: 11) |
+| 5 % | 2 (peor: 6) | 8 (peor: 10) |
+| 10 % | 3 (peor: 6) | 9 (peor: 12) |
+
+*Tabla corregida el 2026-12-27.* La primera versión daba, sin contraste, 8 (peor: 11) con 5 % y con 10 %; con contraste no cambia. El sorteo de errores recorría los eventos en orden, así que añadir uno futuro cambiaba errores pasados. Ahora cada error depende solo de la semilla y del evento. Las filas sin errores al azar salen idénticas.
 
 ## Por qué falla
-Los números de esta sección se reproducen con [diagnostico.py](diagnostico.py).
+Los números de esta sección se reproducen con [diagnostico.py](diagnostico.py). Todo es con hueco 1 h y espera 6 h.
 
-1. **Dos canales tapan al resto.** Los canales 64 y 65 están casi siempre quietos, así que su desviación es minúscula. En marzo de 2004 solo toman tres valores, y un escalón mínimo del sensor equivale a 17 y 11 desviaciones. El descriptor lo ve como algo enorme: cuando no pasa nada, esos dos canales de 58 suponen el 41 % de su tamaño.
-2. **Un evento se distingue poco de la calma.** El tamaño típico del descriptor es 0,75 en un evento y 0,57 en un momento tranquilo. Un evento que afecta a pocos canales se pierde entre los 174 números.
-3. **Por eso calla averías.** Todas las averías perdidas se callaron por parecerse a un raro de **otra** clase. Con hueco 1 h y espera 6 h, las cuatro de clase 7 mueven los canales 14, 21 y 29 alrededor de una desviación o menos. id_92 se calló por id_37, un raro que afecta a *otros* canales, del 41 al 46. En lo que sí coincidían era en el parpadeo de los canales 64 y 65: pasa en las cinco averías perdidas de esa pareja.
-4. **GlobalSTD avisa por ese mismo escalón.** Entre 2003 y 2005, 3.969 de 3.982 alarmas fuera de anotaciones vienen de esos dos canales. Entre 2005 y 2007, 5.776 de 5.840. Con hueco 1 h y espera 6 h, 6.571 de sus 7.244 avisos no corresponden a ningún evento.
-5. **Callar por clase sería peor.** La memoria perfecta por clase pierde 12/48 averías, 11 de ellas de la clase 22, que mezcla averías y raros.
+**Lo que se sabe: calla averías por parecerse a raros de otra clase.** Pasa en todas las averías perdidas. La tabla compara cada una con el caso que la calló.
+
+| Detector | Avería | La calló | Distancia | Sin los canales 64 y 65 | Parte de la distancia que ponen 64 y 65 | Tamaño de la avería sin 64 y 65 | Parte de ese tamaño que ponen sus propios canales |
+|---|---|---|---:|---:|---:|---:|---:|
+| SMED | id_89 (clase 2) | id_22 (clase 16) | 0,311 | 0,312 | 2,9 % | 0,52 | 50,4 % (19 canales de 56) |
+| SMED | id_92 (clase 7) | id_37 (clase 10) | 0,241 | 0,242 | 2,6 % | 0,50 | 19,2 % (3 de 56) |
+| GlobalSTD | id_2 (clase 7) | id_23 (clase 16) | 0,491 | 0,306 | 62,6 % | 0,56 | 6,6 % (3 de 56) |
+| GlobalSTD | id_8 (clase 7) | id_38 (clase 12) | 0,390 | 0,396 | 0,6 % | 0,45 | 10,5 % (3 de 56) |
+| GlobalSTD | id_108 (clase 7) | id_21 (clase 4) | 0,310 | 0,314 | 1,1 % | 0,45 | 2,9 % (3 de 56) |
+
+*Los porcentajes son partes de la suma de diferencias (o de valores) al cuadrado. El umbral es 0,5.*
+
+**Una hipótesis, sin probar: el evento se diluye.** El descriptor resume 58 canales en 174 números y todos cuentan igual. Sin 64 y 65, el tamaño típico es 0,43 en calma y 0,66 en un evento. Las averías perdidas miden entre 0,45 y 0,56, casi como la calma. Además, dos momentos tranquilos cualesquiera están a 0,39 de distancia, por debajo del umbral. La memoria puede estar emparejando calma con calma.
+
+La hipótesis no lo cubre todo:
+- **id_108 e id_2 apenas mueven sus canales.** Tres canales de 56 son el 5,4 %, y los suyos ponen el 2,9 % y el 6,6 %. Ahí no hay una señal tapada: estos tres números por canal casi no la ven.
+- **id_89 no es un evento pequeño.** Afecta a 19 canales, y el raro que la calló mueve también los canales 41 a 46.
+
+### Corrección: la primera explicación era errónea
+La primera versión decía que los canales 64 y 65 tapaban al resto y que por eso se perdían averías. **No es cierto.** Al quitarlos, cuatro de las cinco distancias casi no cambian. La quinta, id_2, *baja*: esos canales la alejaban del raro.
+
+El error fue mirar dos cosas que no eran la distancia: lo que pesan 64 y 65 en calma (el 41 % del tamaño al cuadrado, que sigue siendo verdad) y que parpadearan a la vez en la avería y en el raro. Eso último ni siquiera ocurría en las cinco: en id_92 no parpadean. Lo descubrió la revisión independiente de Astra, y el director lo comprobó recalculando cada distancia con y sin esos canales.
+
+También cambia el arreglo que se proponía. Sin 64 y 65, dos momentos tranquilos pasan de estar a 0,61 a estar a 0,39. Rebajar esos canales con el mismo umbral haría la memoria **más** permisiva.
+
+### Otras dos observaciones
+- **GlobalSTD sí avisa por esos dos canales.** Un escalón mínimo del sensor equivale allí a 17 y 11 desviaciones. Entre 2003 y 2005, 3.969 de 3.982 alarmas fuera de anotaciones son suyas; entre 2005 y 2007, 5.776 de 5.840. En total, 6.571 de sus 7.244 avisos no corresponden a ningún evento.
+- **Callar por clase sería peor.** La memoria perfecta por clase pierde 12/48 averías, 11 de ellas de la clase 22, que mezcla averías y raros.
 
 ## Qué no demuestra
 - **No predice el test.** Hay 30 raros conocidos, y 14 están en la primera ventana, de medio año. Un par de eventos cambia las conclusiones.
@@ -103,10 +128,10 @@ Los números de esta sección se reproducen con [diagnostico.py](diagnostico.py)
 | Hueco | 1 h o 6 h | 1 h | Con espera de 6 h la memoria rinde igual, y GlobalSTD detecta más averías sin ella: 35/53 frente a 28/53. A cambio, da más avisos: 7.244 frente a 2.987. |
 | Máximo de averías perdidas | 5 %, 10 % o 20 % | 10 % | Con 5 % la memoria casi no calla. Con 20 %, hueco 1 h y espera 6 h, SMED evita 10/25 pero pierde 7/48. |
 
-**Propuesta aparte, sin probar:** arreglar la escala del descriptor antes de tocar la memoria, por ejemplo con un mínimo por canal ligado al escalón del sensor. Habría que escribir la regla antes de medirla, y volver a medir todo. También falta comparar con TSPulse.
+**Propuesta aparte, sin probar:** que la memoria compare solo los canales que se salen de lo normal, para que un evento pequeño no se diluya. Habría que escribir la regla antes de medirla, y volver a medir todo.
 
 ## Cómo se repite
 ```
 uv run python -m esa_audit.training --data data/mission1 --out data/entrenamiento
 ```
-Commit `6025c62`, semilla 0, 16 minutos y 2,2 GB de pico, contando las páginas en uso del fichero de telemetría. Se ejecutó dos veces y los seis CSV salieron idénticos. Las 64 configuraciones están en [entrenamiento-configuraciones.csv](entrenamiento-configuraciones.csv).
+Commit `6025c62`, semilla 0, 16 minutos y 2,2 GB de pico, contando las páginas en uso del fichero de telemetría. Se ejecutó dos veces y los seis CSV salieron idénticos. La tabla de respuestas equivocadas se repitió después con el sorteo corregido (commit `6bfb778`), sobre la misma telemetría y las mismas memorias elegidas. Las 64 configuraciones están en [entrenamiento-configuraciones.csv](entrenamiento-configuraciones.csv).
