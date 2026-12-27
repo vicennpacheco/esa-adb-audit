@@ -28,6 +28,21 @@ Carry values forward only inside this window. A missing prefix or non-finite
 sample is masked until the next observation. If a channel has no finite
 grid point, the entire row is NaN so the operator memory emits the alert.
 
+## Vectors for the phase 6 measurement
+
+`encode.py` opens no telemetry. It reads each `<window>/cells.npz` that
+`docs/resultados/tspulse.py celdas` cut (512 cells per crop) and writes
+`tspulse.npz` beside it. Run it twice; the second run repeats every vector in
+another process and marks the window only if all the numbers are identical:
+
+```sh
+uv run --locked --project tools/tspulse python tools/tspulse/encode.py --folder data/tspulse-vectores
+uv run --locked --project tools/tspulse python tools/tspulse/encode.py --folder data/tspulse-vectores --check
+```
+
+It uses two threads and one crop at a time, and skips finished windows. The rules are in
+[tspulse-protocolo.md](../../docs/resultados/tspulse-protocolo.md) (Spanish).
+
 ## Storage and distance
 
 Rows retain input order and duplicates. After `time`, columns v0, v1, ...

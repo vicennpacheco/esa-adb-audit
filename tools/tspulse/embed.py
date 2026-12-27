@@ -16,12 +16,12 @@ LENGTH = 512
 WIDTH = 240
 
 
-def load_encoder(count):
+def load_encoder(count, threads=4):
     import torch
     from tsfm_public.models.tspulse import TSPulseForReconstruction
     from tsfm_public.models.tspulse.utils.helpers import get_embeddings
 
-    torch.set_num_threads(4)
+    torch.set_num_threads(threads)
     model = TSPulseForReconstruction.from_pretrained(
         MODEL,
         revision=REVISION,

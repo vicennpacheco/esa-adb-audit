@@ -7,6 +7,7 @@ Do not run it on real data until the director orders it.
 import argparse
 import json
 import platform
+from collections.abc import Mapping, Sequence
 from importlib.metadata import version
 from pathlib import Path
 
@@ -35,33 +36,43 @@ from esa_audit.weights import (
 )
 
 
-def bench(case: Case, vectors: dict[int, np.ndarray], examples: list[Example], name: str):
+def bench(
+    case: Case,
+    vectors: Mapping[int, np.ndarray],
+    examples: Sequence[Example],
+    name: str,
+    parts: Mapping[str, slice] = PARTS,
+) -> pd.DataFrame:
     """Ask the archive about each first alert, without any threshold, and split each distance."""
     memory = NearestMemory({}, threshold=np.inf, contrast=True, examples=examples)
     table = run_bench(case.first, vectors, memory, case.classes)
     by_key = {example.key: example.vector for example in examples}
-    parts = [
-        contributions(vectors[row.notification_id], by_key[row.winner])
-        if not row.abstained
-        else np.full(3, np.nan)
+    split = [
+        {}
+        if row.abstained
+        else contributions(vectors[row.notification_id], by_key[row.winner], parts)
         for row in table.itertuples()
     ]
-    table[PARTS] = np.array(parts).reshape(-1, 3)
+    table = table.join(pd.DataFrame(split, index=table.index, columns=list(parts)))
     return table.assign(bench=name, window=case.name)
 
 
-def rare_classes(case: Case, examples: list[Example]) -> pd.Series:
+def rare_classes(case: Case, examples: Sequence[Example]) -> pd.Series:
     """Return the class of each rare event of the archive."""
     normal = [example.key.split("@")[0] for example in examples if example.label == "normal"]
     return case.classes[list(dict.fromkeys(normal))]
 
 
-def summary(table: pd.DataFrame, archives: dict[str, pd.Series]) -> pd.DataFrame:
-    """Count R and C of each bench beside what chance gives."""
+def summary(table: pd.DataFrame, archives: dict[tuple[str, str], pd.Series]) -> pd.DataFrame:
+    """Count R and C of each bench beside what chance gives. Each archive is of a bench and window."""
     rows = []
     for name, own in table.groupby("bench"):
         rares, faults = own[(own.category == "rare") & own.clear], own[own.category == "anomaly"]
-        parts = [(own[own.window == window], classes) for window, classes in archives.items()]
+        parts = [
+            (own[own.window == window], classes)
+            for (bench_name, window), classes in archives.items()
+            if bench_name == name
+        ]
         permuted = permuted_hits(parts, repeats=1000, seed=0)
         chance = exact_chance(own)
         near = 0
@@ -96,46 +107,45 @@ def by_group(table: pd.DataFrame, column: str) -> pd.DataFrame:
     return counted.groupby(["bench", column])[["R", "rares", "C", "faults"]].sum().reset_index()
 
 
-def run(cases: list[Case], *, repeats: int = REPEATS) -> dict[str, pd.DataFrame]:
-    """Learn the weights of each window, compare P with A and, only if better, try silences."""
-    fits, benches, weighted, scales, archives = [], [], [], [], {}
-    for case in cases:
-        vectors, examples = case.vectors("A")
-        ends = case.manifest.events.set_index("event_id")["end"]
-        fit, scale = learn(case.moments, examples, ends)
-        fits.append(
-            {"window": case.name, "learned": fit.learned}
-            | {"anomalies": fit.anomalies, "normals": fit.normals}
-            | dict(zip(["weight_mean", "weight_peak", "weight_dispersion"], fit.weights))
-            | {"scale": scale}
-        )
-        new_vectors = {i: weigh(vector, fit.weights) for i, vector in vectors.items()}
-        new_examples = [Example(e.key, weigh(e.vector, fit.weights), e.label) for e in examples]
-        benches += [bench(case, vectors, examples, "A")]
-        benches += [bench(case, new_vectors, new_examples, "P")]
-        weighted.append(TrainingCase("smed", case.name, case.window, new_vectors, new_examples))
-        scales.append(scale)
-        archives[case.name] = rare_classes(case, examples)
-
-    table = pd.concat(benches, ignore_index=True)
-    before, after = (table[table.bench == name] for name in ("A", "P"))
-    results = {
-        "ajuste": pd.DataFrame(fits),
-        "resumen": summary(table, archives),
-        "filtro": passes_filter(before, after),
-        "cambios": pd.DataFrame([compare(table, "A", "P")]),
-        "ventanas": by_group(table, "window"),
-        "clases": by_group(table, "event_class"),
-        "eventos": table,
+def ask(
+    cases: Sequence[Case], trial: Sequence[TrainingCase], name: str, parts: Mapping[str, slice]
+) -> tuple[pd.DataFrame, dict[tuple[str, str], pd.Series]]:
+    """Run the bench of a variant in every window. Return it with the classes of its archives."""
+    table = pd.concat(
+        [
+            bench(case, own.vectors, own.examples, name, parts)
+            for case, own in zip(cases, trial, strict=True)
+        ],
+        ignore_index=True,
+    )
+    archives = {
+        (name, case.name): rare_classes(case, own.examples)
+        for case, own in zip(cases, trial, strict=True)
     }
-    if not results["filtro"].passes.all():
-        return results  # The protocol stops here.
+    return table, archives
 
+
+def as_a(cases: Sequence[Case]) -> list[TrainingCase]:
+    """Return the control: the alerts and examples of memory A."""
+    return [TrainingCase("smed", case.name, case.window, *case.vectors("A")) for case in cases]
+
+
+def try_silences(
+    cases: Sequence[Case],
+    trial: Sequence[TrainingCase],
+    scales: Sequence[float | None],
+    *,
+    repeats: int,
+    parts: Mapping[str, slice] = PARTS,
+) -> dict[str, pd.DataFrame]:
+    """Replay every alert with both thresholds and choose one if any meets every limit."""
     trials, decisions, classes = [], [], []
     names = pd.concat([case.classes for case in cases])
     names = names[~names.index.duplicated()]
     for fraction in FRACTIONS:
-        verdict, hidden, decided = silence_trial(weighted, scales, CONFIG, fraction, repeats=repeats)
+        verdict, hidden, decided = silence_trial(
+            trial, scales, CONFIG, fraction, repeats=repeats, parts=parts
+        )
         together = pd.concat(
             [one.assign(window=case.name) for case, one in zip(cases, decided, strict=True)]
         ).assign(fraction=fraction)
@@ -173,11 +183,72 @@ def run(cases: list[Case], *, repeats: int = REPEATS) -> dict[str, pd.DataFrame]
         classes.append(counts.reset_index().assign(fraction=fraction))
     silences = pd.DataFrame(trials)
     silences["chosen"] = silences.fraction == choose_threshold(silences)
-    return results | {
+    return {
         "silencios": silences,
         "silencios_clase": pd.concat(classes),
         "decisiones": pd.concat(decisions),
     }
+
+
+def run(cases: list[Case], *, repeats: int = REPEATS) -> dict[str, pd.DataFrame]:
+    """Learn the weights of each window, compare P with A and, only if better, try silences."""
+    fits, weighted, scales = [], [], []
+    for case in cases:
+        vectors, examples = case.vectors("A")
+        ends = case.manifest.events.set_index("event_id")["end"]
+        fit, scale = learn(case.moments, examples, ends)
+        fits.append(
+            {"window": case.name, "learned": fit.learned}
+            | {"anomalies": fit.anomalies, "normals": fit.normals}
+            | dict(zip(["weight_mean", "weight_peak", "weight_dispersion"], fit.weights))
+            | {"scale": scale}
+        )
+        new_vectors = {i: weigh(vector, fit.weights) for i, vector in vectors.items()}
+        new_examples = [Example(e.key, weigh(e.vector, fit.weights), e.label) for e in examples]
+        weighted.append(TrainingCase("smed", case.name, case.window, new_vectors, new_examples))
+        scales.append(scale)
+
+    before, archives = ask(cases, as_a(cases), "A", PARTS)
+    after, own = ask(cases, weighted, "P", PARTS)
+    table = pd.concat([before, after], ignore_index=True)
+    results = {
+        "ajuste": pd.DataFrame(fits),
+        "resumen": summary(table, archives | own),
+        "filtro": passes_filter(before, after),
+        "cambios": pd.DataFrame([compare(table, "A", "P")]),
+        "ventanas": by_group(table, "window"),
+        "clases": by_group(table, "event_class"),
+        "eventos": table,
+    }
+    if not results["filtro"].passes.all():
+        return results  # The protocol stops here.
+    return results | try_silences(cases, weighted, scales, repeats=repeats)
+
+
+def save(tables: Mapping[str, pd.DataFrame], out: Path, **extra: object) -> None:
+    """Write and print the tables, and note the commit that made them."""
+    for name, table in tables.items():
+        table.to_csv(out / f"{name}.csv", index=False, lineterminator="\n")
+        if name not in ("eventos", "decisiones"):
+            print(name, table.to_string(index=False), sep="\n")
+    metadata = {
+        "commit": git("rev-parse", "HEAD"),
+        "python": platform.python_version(),
+        "numpy": version("numpy"),
+        "pandas": version("pandas"),
+        "boundaries": [str(date.date()) for date in MISSIONS["mission1"].boundaries],
+        "fractions": FRACTIONS,
+        "random_repeats": REPEATS,
+        "seed": 0,
+    }
+    (out / "run.json").write_text(json.dumps(metadata | extra, indent=2), encoding="utf8")
+
+
+def load_cases(data: Path, saved: Path) -> list[Case]:
+    """Load the four windows of Mission1 with the saved vectors of A."""
+    mission = MISSIONS["mission1"]
+    windows = temporal_windows(list(mission.boundaries), test_start=mission.test_start)
+    return [Case(data / "mission1", saved, "mission1", *window) for window in windows]
 
 
 def main() -> None:
@@ -190,24 +261,7 @@ def main() -> None:
     if git("status", "--porcelain"):
         parser.error("Commit every change first: the result must belong to one commit")
     args.out.mkdir(parents=True)  # It fails if a measurement is already there.
-    mission = MISSIONS["mission1"]
-    windows = temporal_windows(list(mission.boundaries), test_start=mission.test_start)
-    cases = [Case(args.data / "mission1", args.saved, "mission1", *window) for window in windows]
-    for name, table in run(cases).items():
-        table.to_csv(args.out / f"{name}.csv", index=False, lineterminator="\n")
-        if name not in ("eventos", "decisiones"):
-            print(name, table.to_string(index=False), sep="\n")
-    metadata = {
-        "commit": git("rev-parse", "HEAD"),
-        "python": platform.python_version(),
-        "numpy": version("numpy"),
-        "pandas": version("pandas"),
-        "boundaries": [str(date.date()) for date in mission.boundaries],
-        "fractions": FRACTIONS,
-        "random_repeats": REPEATS,
-        "seed": 0,
-    }
-    (args.out / "run.json").write_text(json.dumps(metadata, indent=2), encoding="utf8")
+    save(run(load_cases(args.data, args.saved)), args.out)
 
 
 if __name__ == "__main__":
