@@ -8,8 +8,15 @@ because it always evaluates the test period.
 """
 
 import argparse
+import hashlib
+import io
+import json
+import platform
+import subprocess
 from collections.abc import Sequence
+from importlib.metadata import version
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 import pandas as pd
@@ -26,6 +33,21 @@ TUKEY_K = 1.5
 TUKEY_P = 0.1
 
 MICROSECOND = pd.Timedelta("1us")
+
+
+def sha256_stream(file: BinaryIO) -> str:
+    """Return the SHA-256 hex digest of a binary stream, read in 1 MiB chunks."""
+    hasher = hashlib.sha256()
+    for chunk in iter(lambda: file.read(1 << 20), b""):
+        hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def git(*arguments: str) -> str:
+    """Run Git in this repository and return what it prints."""
+    return subprocess.run(
+        ["git", *arguments], cwd=Path(__file__).parent, capture_output=True, text=True, check=True
+    ).stdout.strip()
 
 
 def validate_test_guard(mission: str, score_end: pd.Timestamp) -> None:
@@ -50,12 +72,12 @@ def validate_mission_folder(
             raise ValueError(f"Channel {name} is outside the {mission} folder")
 
 
-def load_prior_labels(path: Path, score_start: pd.Timestamp) -> pd.DataFrame:
+def load_prior_labels(source: Path | io.BytesIO, score_start: pd.Timestamp) -> pd.DataFrame:
     """Read the annotations of events that ended before scoring starts.
 
     An open event is not known yet: the operator confirms it when it ends.
     """
-    labels = pd.read_csv(path)
+    labels = pd.read_csv(source)
     for column in ("StartTime", "EndTime"):
         labels[column] = pd.to_datetime(labels[column], format="mixed", utc=True).dt.tz_localize(
             None
@@ -142,14 +164,24 @@ def run_smed_channels(
     validate_mission_folder(mission, channels_dir, labels_path, channels)
     if not warmup_start < score_start < score_end:
         raise ValueError("Expected warmup_start < score_start < score_end")
-    labels = load_prior_labels(labels_path, score_start)
+
+    # Read Git state now: the working tree may change while SMED runs.
+    code = {
+        "commit": git("rev-parse", "HEAD"),
+        "uncommitted_changes": bool(git("status", "--porcelain")),
+    }
+    raw_labels = labels_path.read_bytes()
+    labels_sha256 = hashlib.sha256(raw_labels).hexdigest()
+    labels = load_prior_labels(io.BytesIO(raw_labels), score_start)
 
     spans = []
+    channels_sha256: dict[str, str] = {}
     for name in channels:
         # The filter drops later rows while reading, so the test period never gets here.
-        channel = pd.read_parquet(
-            channels_dir / f"{name}.parquet", filters=[("timestamp", "<", score_end)]
-        )
+        with (channels_dir / f"{name}.parquet").open("rb") as file:
+            channels_sha256[f"{name}.parquet"] = sha256_stream(file)
+            file.seek(0)
+            channel = pd.read_parquet(file, filters=[("timestamp", "<", score_end)])
         time = channel["timestamp"]
         if not time.is_monotonic_increasing:
             raise ValueError(f"Timestamps of {name} are not sorted")
@@ -162,6 +194,33 @@ def run_smed_channels(
     active = merge_spans(pd.concat(spans))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     active.to_parquet(out_path, index=False)
+    with out_path.open("rb") as file:
+        output_sha256 = sha256_stream(file)
+    metadata = code | {
+        "mission": mission,
+        "dates": {
+            "warmup_start": warmup_start.isoformat(),
+            "score_start": score_start.isoformat(),
+            "score_end": score_end.isoformat(),
+        },
+        "channels": list(channels),
+        "parameters": {
+            "max_gap": str(max_gap),
+            "query_length": QUERY_LENGTH,
+            "reference_length": REFERENCE_LENGTH,
+            "slide_length": SLIDE_LENGTH,
+            "tukey_k": TUKEY_K,
+            "tukey_p": TUKEY_P,
+        },
+        "versions": {"python": platform.python_version()}
+        | {pkg: version(pkg) for pkg in ("numpy", "pandas", "pyarrow", "tsadbench")},
+        "labels_sha256": {labels_path.name: labels_sha256},
+        "channels_sha256": channels_sha256,
+        "output_sha256": {out_path.name: output_sha256},
+    }
+    out_path.with_suffix(".json").write_text(
+        json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
+    )
     return active
 
 

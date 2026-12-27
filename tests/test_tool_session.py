@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from contextlib import closing
 from dataclasses import replace
@@ -9,7 +10,7 @@ import pytest
 from esa_audit.experiment import Config
 from esa_audit.memory import Example, NearestMemory
 from esa_audit.tool.__main__ import main
-from esa_audit.tool.session import NotArrived, Session, distance
+from esa_audit.tool.session import NotArrived, Session, _digest, distance, fingerprint
 from esa_audit.tool.sources import Source
 
 HOUR = pd.Timedelta("1h")
@@ -295,3 +296,166 @@ def test_displayed_distance_matches_the_one_the_memory_uses():
                 {0: vector}, threshold=threshold, contrast=True, examples=example
             )
             assert memory.decide(0, TIMES[0]).emit is emitted
+
+
+def test_recommend_mode_never_holds_back_and_shows_closest_case(db):
+    session = Session(source(0, 0, 5, 5), db, recommend=True)
+    assert session.state()["recommend"] is True
+
+    session.advance()
+    assert session.detail(0)["comparison"] is None
+    assert session.state()["alerts"][0]["would_hold"] is False
+    session.answer(0, "normal")
+
+    session.advance()
+    alert1 = session.state()["alerts"][1]
+    assert alert1["held_back"] is False
+    assert alert1["would_hold"] is True
+    assert alert1["case"] == 0
+    assert alert1["case_label"] == "normal"
+    detail1 = session.detail(1)
+    assert detail1["comparison"]["id"] == 0
+    assert detail1["comparison"]["label_then"] == "normal"
+
+    session.advance()
+    alert2 = session.state()["alerts"][2]
+    assert alert2["held_back"] is False
+    assert alert2["would_hold"] is False
+    assert alert2["case"] == 0
+    assert alert2["case_label"] == "normal"
+    session.answer(2, "anomaly")
+
+    session.advance()
+    alert3 = session.state()["alerts"][3]
+    assert alert3["held_back"] is False
+    assert alert3["would_hold"] is False
+    assert alert3["case"] == 2
+    assert alert3["case_label"] == "anomaly"
+    detail3 = session.detail(3)
+    assert detail3["comparison"]["id"] == 2
+    assert detail3["comparison"]["label_then"] == "anomaly"
+
+    # Changing a past answer later keeps what the operator answered at decision time.
+    session.answer(0, "anomaly")
+    updated = session.detail(1)["comparison"]
+    assert updated["label_then"] == "normal"
+    assert updated["label"] == "anomaly"
+    session.close()
+
+
+def test_recommend_mode_matches_silence_mode_memory_decisions(tmp_path):
+    silence = Session(source(0, 1.5, 1.5, 0), tmp_path / "silence.sqlite")
+    recommend = Session(source(0, 1.5, 1.5, 0), tmp_path / "recommend.sqlite", recommend=True)
+    for step, label in enumerate(["normal", "anomaly", None, None]):
+        silence.advance()
+        recommend.advance()
+        if label:
+            silence.answer(step, label)
+            recommend.answer(step, label)
+    silence_held = [a["held_back"] for a in silence.state()["alerts"]]
+    recommend_held = [a["held_back"] for a in recommend.state()["alerts"]]
+    recommend_would = [a["would_hold"] for a in recommend.state()["alerts"]]
+    assert silence_held == [False, True, False, True]
+    assert recommend_held == [False, False, False, False]
+    assert recommend_would == silence_held
+    silence.close()
+    recommend.close()
+
+
+def test_tampering_with_would_hold_breaks_the_chain(db, capsys):
+    session = Session(source(0, 0), db, recommend=True)
+    session.advance()
+    session.answer(0, "normal")
+    session.advance()
+    session.close()
+
+    with closing(sqlite3.connect(db)) as connection, connection:
+        raw = connection.execute(
+            "SELECT evidence FROM decisions WHERE notification_id = 1"
+        ).fetchone()[0]
+        evidence = json.loads(raw)
+        assert evidence["would_hold"] is True
+        evidence["would_hold"] = False
+        connection.execute(
+            "UPDATE decisions SET evidence = ? WHERE notification_id = 1",
+            (json.dumps(evidence),),
+        )
+    with pytest.raises(ValueError, match="Broken chain in run 1"):
+        Session(source(0, 0), db, recommend=True)
+    assert main(["--verify", "--db", str(db)]) == 1
+    assert "Broken chain in run 1" in capsys.readouterr().err
+
+
+def test_recommend_and_default_modes_use_separate_runs(db, capsys):
+    default = Session(source(0, 0), db)
+    default.advance()
+    default.answer(0, "normal")
+    default.close()
+
+    rec = Session(source(0, 0), db, recommend=True)
+    assert rec.state()["alerts"] == []
+    rec.advance()
+    rec.close()
+
+    resumed = Session(source(0, 0), db)
+    assert len(resumed.state()["alerts"]) == 1
+    resumed.close()
+
+    assert main(["--verify", "--db", str(db)]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 2
+
+
+def test_older_chain_without_would_hold_still_verifies_and_resumes(db, capsys):
+    src = source(0, 0)
+    fp = fingerprint(src)
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.executescript(
+            """
+            CREATE TABLE runs (
+                run_id INTEGER PRIMARY KEY, source TEXT NOT NULL, clock TEXT NOT NULL
+            );
+            CREATE TABLE decisions (
+                run_id INTEGER NOT NULL, notification_id INTEGER NOT NULL,
+                emitted INTEGER NOT NULL, evidence TEXT NOT NULL,
+                position INTEGER NOT NULL, digest TEXT NOT NULL,
+                PRIMARY KEY (run_id, notification_id)
+            );
+            CREATE TABLE answers (
+                run_id INTEGER NOT NULL, notification_id INTEGER NOT NULL,
+                label TEXT NOT NULL CHECK (label IN ('normal', 'anomaly', 'withdrawn')),
+                clock TEXT NOT NULL, saved_at TEXT NOT NULL,
+                answer_id INTEGER NOT NULL, digest TEXT NOT NULL,
+                PRIMARY KEY (run_id, answer_id)
+            );
+            """
+        )
+        conn.execute("INSERT INTO runs VALUES (1, ?, ?)", (fp, TIMES[20].isoformat()))
+        prev = _digest(1, fp)
+        ev0 = json.dumps({"comparable": True, "limit": 1.0, "normal": None, "anomaly": None})
+        d1 = _digest(prev, 1, "decision", 0, 1, ev0, None)
+        conn.execute("INSERT INTO decisions VALUES (1, 0, 1, ?, 1, ?)", (ev0, d1))
+        d2 = _digest(d1, 2, "answer", 0, "normal", TIMES[10].isoformat(), "2026-01-01 00:00:00")
+        conn.execute(
+            "INSERT INTO answers VALUES (1, 0, 'normal', ?, '2026-01-01 00:00:00', 2, ?)",
+            (TIMES[10].isoformat(), d2),
+        )
+        ev1 = json.dumps(
+            {
+                "comparable": True,
+                "limit": 1.0,
+                "normal": {"id": 0, "distance": 0.0},
+                "anomaly": None,
+            }
+        )
+        d3 = _digest(d2, 3, "decision", 1, 0, ev1, None)
+        conn.execute("INSERT INTO decisions VALUES (1, 1, 0, ?, 3, ?)", (ev1, d3))
+
+    assert main(["--verify", "--db", str(db)]) == 0
+    assert "Run 1, 3 entries" in capsys.readouterr().out
+
+    resumed = Session(src, db)
+    alerts = resumed.state()["alerts"]
+    assert [a["held_back"] for a in alerts] == [False, True]
+    assert [a["would_hold"] for a in alerts] == [False, True]
+    assert resumed.detail(1)["comparison"]["label_then"] == "normal"
+    resumed.close()

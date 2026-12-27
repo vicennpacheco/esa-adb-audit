@@ -8,31 +8,55 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content" data-i18n="skip_to_main">Skip to main content</a>
+
   <header class="bar">
     <div class="brand">
-      <h1>Operator memory</h1>
+      <div class="brand-row">
+        <h1 data-i18n="app_title">Operator memory</h1>
+        <span id="mode-badge" class="pill pill-mode" hidden data-i18n="mode_recommend">Recommend only</span>
+      </div>
       <p id="source"></p>
     </div>
-    <p class="clock"><span>Mission time, UTC</span> <time id="clock"></time></p>
+
+    <p id="clock-wrap" class="clock" hidden>
+      <span data-i18n="mission_time">Mission time, UTC</span>
+      <time id="clock"></time>
+    </p>
+
     <div class="controls">
-      <button id="advance" class="primary" type="button">Next alert <kbd>→</kbd></button>
-      <button id="help-open" type="button" aria-haspopup="dialog">Help <kbd>?</kbd></button>
+      <div class="lang-switch" role="group" data-i18n-aria="lang_group_label" aria-label="Language">
+        <button id="lang-es" type="button" lang="es" aria-pressed="false" data-i18n-aria="lang_es_label">ES</button>
+        <button id="lang-en" type="button" lang="en" aria-pressed="true" data-i18n-aria="lang_en_label">EN</button>
+      </div>
+      <button id="tour-btn" type="button" hidden data-i18n="btn_tour">Guided tour</button>
+      <button id="advance" class="primary" type="button" hidden>
+        <span id="advance-label" data-i18n="btn_next_alert">Next alert</span> <kbd>→</kbd>
+      </button>
+      <button id="help-open" type="button" aria-haspopup="dialog">
+        <span data-i18n="btn_help">Help</span> <kbd>?</kbd>
+      </button>
     </div>
   </header>
 
   <p id="error" role="alert" hidden></p>
+  <p id="notice" class="notice" role="status" aria-live="polite" aria-atomic="true"></p>
 
-  <section class="history" aria-label="Alerts over time">
+  <section id="tour-region" class="tour-region" hidden data-i18n-aria="tour_aria" aria-label="Guided demo tour"></section>
+
+  <section id="history-bar" class="history" hidden data-i18n-aria="timeline_label" aria-label="Alerts over time">
     <div id="timeline" aria-hidden="true"></div>
-    <p id="notice" role="status"></p>
   </section>
 
-  <main>
-    <nav aria-label="Alerts">
-      <div id="filters" role="group" aria-label="Show"></div>
-      <ol id="alerts" reversed></ol>
-    </nav>
-    <article id="detail" aria-label="Selected alert"></article>
+  <main id="main-content" tabindex="-1">
+    <section id="welcome" class="welcome" hidden></section>
+    <div id="workspace" class="workspace" hidden>
+      <nav id="alerts-nav" data-i18n-aria="nav_alerts_label" aria-label="Alerts">
+        <div id="filters" role="group" data-i18n-aria="filters_label" aria-label="Filter alerts"></div>
+        <ol id="alerts" reversed></ol>
+      </nav>
+      <article id="detail" data-i18n-aria="detail_label" aria-label="Selected alert"></article>
+    </div>
   </main>
 
   <footer>
@@ -41,36 +65,33 @@
   </footer>
 
   <dialog id="help" aria-labelledby="help-title">
-    <h2 id="help-title">How this works</h2>
-    <p>
-      The detector raises alerts. Mark each one as <b>normal</b> or as a <b>fault</b>. Later alerts
-      that look like one you marked normal are held back. An alert is always shown if it is closer
-      to a fault, or if telemetry is missing.
-    </p>
-    <p>Nothing is deleted. Open <b>Held back</b> to check what was silenced, and correct it.</p>
+    <h2 id="help-title" data-i18n="help_title">How this works</h2>
+    <p id="help-p1" data-i18n="help_p1"></p>
+    <p id="help-p2" data-i18n="help_p2"></p>
     <dl class="keys">
-      <dt><kbd>→</kbd></dt><dd>Move time to the next alert</dd>
-      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Select a newer or older alert</dd>
-      <dt><kbd>N</kbd></dt><dd>Mark as normal</dd>
-      <dt><kbd>F</kbd></dt><dd>Mark as a fault</dd>
-      <dt><kbd>U</kbd></dt><dd>Withdraw the answer</dd>
-      <dt><kbd>?</kbd></dt><dd>Open this help</dd>
+      <dt><kbd>→</kbd></dt><dd data-i18n="key_next">Move time to the next alert</dd>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd data-i18n="key_move">Select a newer or older alert</dd>
+      <dt><kbd>N</kbd></dt><dd data-i18n="key_normal">Mark as normal</dd>
+      <dt><kbd>F</kbd></dt><dd data-i18n="key_fault">Mark as a fault</dd>
+      <dt><kbd>U</kbd></dt><dd data-i18n="key_withdraw">Withdraw the answer</dd>
+      <dt><kbd>?</kbd></dt><dd data-i18n="key_help">Open this help</dd>
     </dl>
-    <p><label><input type="checkbox" id="keys-on"> Use these single-key shortcuts</label></p>
-    <p>
-      <label>Appearance
-        <select id="theme">
-          <option value="light dark">Same as the system</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </label>
+    <p class="setting">
+      <label><input type="checkbox" id="keys-on"> <span data-i18n="keys_toggle">Use single-key shortcuts</span></label>
+    </p>
+    <p class="setting">
+      <label for="theme" data-i18n="appearance_label">Appearance</label>
+      <select id="theme">
+        <option value="light dark" data-i18n="theme_system">Same as the system</option>
+        <option value="light" data-i18n="theme_light">Light</option>
+        <option value="dark" data-i18n="theme_dark">Dark</option>
+      </select>
     </p>
     <div class="dialog-end">
-      <button id="restart" type="button">Start over</button>
-      <button id="help-close" class="primary" type="button" autofocus>Close</button>
+      <button id="restart" type="button" data-i18n="btn_restart">Start over</button>
+      <button id="help-close" class="primary" type="button" autofocus data-i18n="btn_close">Close</button>
     </div>
-    <p class="quiet">Starting over begins with an empty memory. Your earlier answers stay in the database.</p>
+    <p class="quiet" data-i18n="restart_note"></p>
   </dialog>
 
   <noscript>This page needs JavaScript. It runs only on this computer.</noscript>
