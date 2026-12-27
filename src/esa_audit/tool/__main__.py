@@ -33,6 +33,11 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--db", type=Path, default=Path("data/tool.sqlite"), help="saved answers")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument(
+        "--recommend",
+        action="store_true",
+        help="never hold back alerts; show each one next to the closest past case",
+    )
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
     return parser.parse_args(argv)
 
@@ -80,13 +85,14 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         args.db.parent.mkdir(parents=True, exist_ok=True)
         try:
-            session = Session(source, args.db)
+            session = Session(source, args.db, recommend=args.recommend)
         except (ValueError, sqlite3.Error) as error:
             print(f"Cannot open {args.db}: {error}", file=sys.stderr)
             return 1
 
         url = f"http://{HOST}:{args.port}"
-        print(f"{source.name} ready at {url}", flush=True)
+        mode = " (recommend only)" if args.recommend else ""
+        print(f"{source.name}{mode} ready at {url}", flush=True)
         print(f"Answers are saved in {args.db}. Press Ctrl+C to stop.", flush=True)
         if not args.no_browser:
             threading.Timer(0.5, webbrowser.open, [url]).start()

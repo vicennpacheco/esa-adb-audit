@@ -1,3 +1,4 @@
+import json
 import re
 import sqlite3
 from contextlib import closing
@@ -101,16 +102,62 @@ def test_the_page_loads_nothing_from_outside(client):
     assert page.headers["content-security-policy"].startswith("default-src 'self'")
     assert client.get("/docs").status_code == 404  # FastAPI's page loads scripts from a CDN.
     static = files("esa_audit.tool") / "static"
-    for name in ("index.html", "style.css", "app.js"):
-        text = (static / name).read_text(encoding="utf-8")
-        assert not re.search(
-            r"""(src=|@import|url\(|<link[^>]*href=|fetch\()\s*["']?https?:""", text
+    for entry in static.iterdir():
+        if entry.name.endswith((".html", ".css", ".js", ".json")):
+            text = entry.read_text(encoding="utf-8")
+            assert not re.search(
+                r"""(src=|@import|url\(|<link[^>]*href=|fetch\()\s*["']?https?:""", text
+            )
+            assert "innerHTML" not in text  # Text from the data must never become markup.
+
+
+def test_recommend_mode_through_the_api(tmp_path):
+    session = Session(demo_source(), tmp_path / "rec.sqlite", recommend=True)
+    try:
+        with TestClient(create_app(session), base_url=ORIGIN, headers={"Origin": ORIGIN}) as api:
+            assert api.get("/api/state").json()["recommend"] is True
+            api.post("/api/advance", json={})
+            api.post("/api/alerts/0/answer", json={"label": "normal"})
+            state = api.post("/api/advance", json={}).json()
+            assert [a["held_back"] for a in state["alerts"]] == [False, False]
+            assert [a["would_hold"] for a in state["alerts"]] == [False, True]
+            detail = api.get("/api/alerts/1").json()
+            assert detail["comparison"]["id"] == 0
+            assert detail["comparison"]["label_then"] == "normal"
+    finally:
+        session.close()
+
+
+def test_translations_have_identical_keys_and_placeholders(client):
+    reply = client.get("/static/texts.json")
+    assert reply.status_code == 200
+    assert reply.headers["content-security-policy"].startswith("default-src 'self'")
+
+    static = files("esa_audit.tool") / "static"
+    texts = json.loads((static / "texts.json").read_text(encoding="utf-8"))
+    assert set(texts) == {"en", "es"}
+    en, es = texts["en"], texts["es"]
+    assert set(en) == set(es)
+    assert len(en) > 0
+    for key in en:
+        assert isinstance(en[key], str) and en[key].strip(), f"Empty en[{key!r}]"
+        assert isinstance(es[key], str) and es[key].strip(), f"Empty es[{key!r}]"
+        assert set(re.findall(r"\{(\w+)\}", en[key])) == set(re.findall(r"\{(\w+)\}", es[key])), (
+            f"Mismatched placeholders for {key!r}"
         )
-        assert "innerHTML" not in text  # Text from the data must never become markup.
+
+    html = (static / "index.html").read_text(encoding="utf-8")
+    js = (static / "app.js").read_text(encoding="utf-8")
+    used = set(re.findall(r'data-i18n(?:-aria)?="([a-z0-9_]+)"', html))
+    used |= set(re.findall(r"""\b(?:t|tNodes|say)\(\s*["']([a-z0-9_]+)["']""", js))
+    missing = used - set(en)
+    assert not missing, f"Missing translation keys: {sorted(missing)}"
 
 
 def test_command_line(capsys):
     assert parse(["--demo"]).demo
+    assert parse(["--demo"]).recommend is False
+    assert parse(["--demo", "--recommend"]).recommend is True
     with pytest.raises(SystemExit):
         parse([])
     assert main(["--data", "nowhere", "--end", "2008-01-01", "--port", "0"]) == 1
