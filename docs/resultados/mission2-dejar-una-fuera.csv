@@ -1,0 +1,49 @@
+config_id,pair,detector,window,anomalies,alerted_anomalies,lost_anomalies,known_rares,baseline_known_rares,alerted_known_rares,notifications,silenced_notifications,baseline_unannotated,unannotated,valid_hours,lost_ids,selection,run
+gap1h-wait1h-ref24h-t1-contrast,gap1h-wait1h,global_std,2000-04-01_2000-10-01,17,6,6,77,33,19,290,176,240,89,4392.0,id_618:class_2 id_619:class_2 id_623:class_2 id_624:class_2 id_627:class_2 id_628:class_2,chosen,m2-a-elegida
+gap1h-wait1h-ref24h-t1-contrast,gap1h-wait1h,smed,2000-04-01_2000-10-01,17,10,9,77,71,51,167,100,70,6,4392.0,id_60:class_31 id_618:class_2 id_619:class_2 id_621:class_2 id_623:class_2 id_624:class_2 id_625:class_2 id_627:class_2 id_628:class_2,chosen,m2-a-elegida
+gap1h-wait1h-ref24h-t0.5-contrast,gap1h-wait1h,global_std,2000-10-01_2001-04-01,6,2,0,54,41,40,150,10,68,61,4368.0,,chosen,m2-a-elegida
+gap1h-wait1h-ref24h-t0.5-contrast,gap1h-wait1h,smed,2000-10-01_2001-04-01,6,1,0,54,53,52,71,3,3,3,4368.0,,chosen,m2-a-elegida
+gap1h-wait1h-ref24h-t0.5-contrast,gap1h-wait1h,global_std,2001-04-01_2001-10-01,0,0,0,54,38,38,496,13,456,444,4392.0,,chosen,m2-a-elegida
+gap1h-wait1h-ref24h-t0.5-contrast,gap1h-wait1h,smed,2001-04-01_2001-10-01,0,0,0,54,53,51,58,3,4,4,4392.0,,chosen,m2-a-elegida
+gap1h-wait6h-ref24h-t1-contrast,gap1h-wait6h,global_std,2000-04-01_2000-10-01,17,7,5,77,48,34,290,161,218,93,4392.0,id_618:class_2 id_619:class_2 id_623:class_2 id_624:class_2 id_628:class_2,chosen,m2-a-elegida
+gap1h-wait6h-ref24h-t1-contrast,gap1h-wait6h,smed,2000-04-01_2000-10-01,17,12,8,77,77,59,167,88,64,16,4392.0,id_60:class_31 id_618:class_2 id_619:class_2 id_621:class_2 id_623:class_2 id_624:class_2 id_625:class_2 id_628:class_2,chosen,m2-a-elegida
+gap1h-wait6h-ref24h-t0.5-contrast,gap1h-wait6h,global_std,2000-10-01_2001-04-01,6,2,0,54,46,44,150,9,62,57,4368.0,,chosen,m2-a-elegida
+gap1h-wait6h-ref24h-t0.5-contrast,gap1h-wait6h,smed,2000-10-01_2001-04-01,6,1,0,54,53,51,71,3,3,3,4368.0,,chosen,m2-a-elegida
+gap1h-wait6h-ref24h-t0.5-contrast,gap1h-wait6h,global_std,2001-04-01_2001-10-01,0,0,0,54,49,48,496,48,419,395,4392.0,,chosen,m2-a-elegida
+gap1h-wait6h-ref24h-t0.5-contrast,gap1h-wait6h,smed,2001-04-01_2001-10-01,0,0,0,54,53,51,58,4,3,3,4392.0,,chosen,m2-a-elegida
+gap6h-wait1h-ref24h-t1-contrast,gap6h-wait1h,global_std,2000-04-01_2000-10-01,17,3,3,77,19,12,169,107,144,47,4392.0,id_619:class_2 id_624:class_2 id_628:class_2,chosen,m2-a-elegida
+gap6h-wait1h-ref24h-t1-contrast,gap6h-wait1h,smed,2000-04-01_2000-10-01,17,8,8,77,56,38,106,59,35,3,4392.0,id_60:class_31 id_618:class_2 id_619:class_2 id_621:class_2 id_623:class_2 id_624:class_2 id_625:class_2 id_628:class_2,chosen,m2-a-elegida
+gap6h-wait1h-ref24h-t0.5-contrast,gap6h-wait1h,global_std,2000-10-01_2001-04-01,6,2,0,54,38,36,97,3,37,36,4368.0,,chosen,m2-a-elegida
+gap6h-wait1h-ref24h-t0.5-contrast,gap6h-wait1h,smed,2000-10-01_2001-04-01,6,1,0,54,50,48,60,2,3,3,4368.0,,chosen,m2-a-elegida
+gap6h-wait1h-ref24h-t0.5-contrast,gap6h-wait1h,global_std,2001-04-01_2001-10-01,0,0,0,54,27,27,136,2,108,106,4392.0,,chosen,m2-a-elegida
+gap6h-wait1h-ref24h-t0.5-contrast,gap6h-wait1h,smed,2001-04-01_2001-10-01,0,0,0,54,48,45,53,3,4,4,4392.0,,chosen,m2-a-elegida
+gap6h-wait6h-ref24h-t1-contrast,gap6h-wait6h,global_std,2000-04-01_2000-10-01,17,10,8,77,32,23,169,97,127,46,4392.0,id_618:class_2 id_619:class_2 id_621:class_2 id_623:class_2 id_624:class_2 id_628:class_2 id_632:class_13 id_641:class_13,chosen,m2-a-elegida
+gap6h-wait6h-ref24h-t1-contrast,gap6h-wait6h,smed,2000-04-01_2000-10-01,17,11,8,77,69,51,106,48,31,8,4392.0,id_60:class_31 id_618:class_2 id_619:class_2 id_621:class_2 id_623:class_2 id_624:class_2 id_625:class_2 id_628:class_2,chosen,m2-a-elegida
+gap6h-wait6h-ref24h-t0.5-contrast,gap6h-wait6h,global_std,2000-10-01_2001-04-01,6,2,0,54,41,39,97,5,33,31,4368.0,,chosen,m2-a-elegida
+gap6h-wait6h-ref24h-t0.5-contrast,gap6h-wait6h,smed,2000-10-01_2001-04-01,6,1,0,54,52,50,60,2,3,3,4368.0,,chosen,m2-a-elegida
+gap6h-wait6h-ref24h-t0.5-contrast,gap6h-wait6h,global_std,2001-04-01_2001-10-01,0,0,0,54,31,31,135,7,104,97,4392.0,,chosen,m2-a-elegida
+gap6h-wait6h-ref24h-t0.5-contrast,gap6h-wait6h,smed,2001-04-01_2001-10-01,0,0,0,54,52,50,53,2,3,3,4392.0,,chosen,m2-a-elegida
+gap1h-wait1h-ref168h-t1-contrast,gap1h-wait1h,global_std,2000-04-01_2000-10-01,17,6,1,77,33,27,290,45,240,203,4392.0,id_619:class_2,chosen,m2-f-elegida
+gap1h-wait1h-ref168h-t1-contrast,gap1h-wait1h,smed,2000-04-01_2000-10-01,17,10,3,77,71,58,167,45,70,44,4392.0,id_60:class_31 id_619:class_2 id_621:class_2,chosen,m2-f-elegida
+gap1h-wait1h-ref168h-t0.5-contrast,gap1h-wait1h,global_std,2000-10-01_2001-04-01,6,2,0,54,41,22,150,23,68,65,4368.0,,chosen,m2-f-elegida
+gap1h-wait1h-ref168h-t0.5-contrast,gap1h-wait1h,smed,2000-10-01_2001-04-01,6,1,0,54,53,29,71,27,3,2,4368.0,,chosen,m2-f-elegida
+gap1h-wait1h-ref168h-t0.5-contrast,gap1h-wait1h,global_std,2001-04-01_2001-10-01,0,0,0,54,38,21,496,29,456,445,4392.0,,chosen,m2-f-elegida
+gap1h-wait1h-ref168h-t0.5-contrast,gap1h-wait1h,smed,2001-04-01_2001-10-01,0,0,0,54,53,31,58,23,4,4,4392.0,,chosen,m2-f-elegida
+gap1h-wait6h-ref168h-t1-contrast,gap1h-wait6h,global_std,2000-04-01_2000-10-01,17,7,1,77,48,41,290,51,218,185,4392.0,id_619:class_2,chosen,m2-f-elegida
+gap1h-wait6h-ref168h-t1-contrast,gap1h-wait6h,smed,2000-04-01_2000-10-01,17,12,4,77,77,62,167,49,64,45,4392.0,id_60:class_31 id_619:class_2 id_621:class_2 id_625:class_2,chosen,m2-f-elegida
+gap1h-wait6h-ref168h-t0.5-contrast,gap1h-wait6h,global_std,2000-10-01_2001-04-01,6,2,0,54,46,26,150,28,62,59,4368.0,,chosen,m2-f-elegida
+gap1h-wait6h-ref168h-t0.5-contrast,gap1h-wait6h,smed,2000-10-01_2001-04-01,6,1,0,54,53,30,71,28,3,2,4368.0,,chosen,m2-f-elegida
+gap1h-wait6h-ref168h-t0.5-contrast,gap1h-wait6h,global_std,2001-04-01_2001-10-01,0,0,0,54,49,22,496,64,419,407,4392.0,,chosen,m2-f-elegida
+gap1h-wait6h-ref168h-t0.5-contrast,gap1h-wait6h,smed,2001-04-01_2001-10-01,0,0,0,54,53,24,58,31,3,3,4392.0,,chosen,m2-f-elegida
+gap6h-wait1h-ref168h-t1-contrast,gap6h-wait1h,global_std,2000-04-01_2000-10-01,17,3,1,77,19,15,169,28,144,121,4392.0,id_619:class_2,chosen,m2-f-elegida
+gap6h-wait1h-ref168h-t1-contrast,gap6h-wait1h,smed,2000-04-01_2000-10-01,17,8,3,77,56,46,106,24,35,25,4392.0,id_60:class_31 id_619:class_2 id_621:class_2,chosen,m2-f-elegida
+gap6h-wait1h-ref168h-t0.5-contrast,gap6h-wait1h,global_std,2000-10-01_2001-04-01,6,2,0,54,38,20,97,21,37,36,4368.0,,chosen,m2-f-elegida
+gap6h-wait1h-ref168h-t0.5-contrast,gap6h-wait1h,smed,2000-10-01_2001-04-01,6,1,0,54,50,26,60,25,3,2,4368.0,,chosen,m2-f-elegida
+gap6h-wait1h-ref168h-t0.5-contrast,gap6h-wait1h,global_std,2001-04-01_2001-10-01,0,0,0,54,27,15,136,13,108,107,4392.0,,chosen,m2-f-elegida
+gap6h-wait1h-ref168h-t0.5-contrast,gap6h-wait1h,smed,2001-04-01_2001-10-01,0,0,0,54,48,27,53,21,4,4,4392.0,,chosen,m2-f-elegida
+gap6h-wait6h-ref168h-t1-contrast,gap6h-wait6h,global_std,2000-04-01_2000-10-01,17,10,1,77,32,27,169,28,127,106,4392.0,id_619:class_2,chosen,m2-f-elegida
+gap6h-wait6h-ref168h-t1-contrast,gap6h-wait6h,smed,2000-04-01_2000-10-01,17,11,4,77,69,54,106,29,31,20,4392.0,id_60:class_31 id_619:class_2 id_621:class_2 id_625:class_2,chosen,m2-f-elegida
+gap6h-wait6h-ref168h-t0.5-contrast,gap6h-wait6h,global_std,2000-10-01_2001-04-01,6,2,0,54,41,24,97,20,33,31,4368.0,,chosen,m2-f-elegida
+gap6h-wait6h-ref168h-t0.5-contrast,gap6h-wait6h,smed,2000-10-01_2001-04-01,6,1,0,54,52,29,60,24,3,2,4368.0,,chosen,m2-f-elegida
+gap6h-wait6h-ref168h-t0.5-contrast,gap6h-wait6h,global_std,2001-04-01_2001-10-01,0,0,0,54,31,14,135,16,104,104,4392.0,,chosen,m2-f-elegida
+gap6h-wait6h-ref168h-t0.5-contrast,gap6h-wait6h,smed,2001-04-01_2001-10-01,0,0,0,54,52,24,53,27,3,3,4392.0,,chosen,m2-f-elegida

@@ -7,12 +7,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from esa_audit import dilution
+from esa_audit import dilution, training
 from esa_audit.evaluation import Rate
 from esa_audit.experiment import HOUR, prepare_window
-from esa_audit.manifest import Manifest
+from esa_audit.grid import STEP
+from esa_audit.manifest import TEST_START, Manifest
 from esa_audit.replay import AlwaysEmit
+from esa_audit.selection import NoEligibleConfiguration
 from esa_audit.training import (
+    MISSIONS,
     Case,
     choose_main,
     configurations,
@@ -26,12 +29,15 @@ from esa_audit.training import (
     random_reports,
     run_global_std,
     usual_sizes,
+    window_name,
 )
 from esa_audit.verdict import random_silence_reports
 
 START, FIRST, SECOND, LIMIT = pd.to_datetime(
     ["2006-10-01", "2006-11-01", "2006-12-01", "2007-01-01"]
 )
+# The same calendar for Mission2, whose test begins on 2001-10-01: also 92 days later.
+START_2 = pd.Timestamp("2001-07-01")
 CHANNELS = ["channel_1", "channel_2"]
 # (id, category, class, first day counted from START). Days 92 and later belong to the test.
 EVENTS = [
@@ -45,15 +51,16 @@ EVENTS = [
 ]
 
 
-def write_dataset(directory, *, poison=False):
+def write_dataset(directory, *, poison=False, start=START):
     """Rare events push both channels up; faults push channel_2 down. Each lasts 5 hours."""
     (directory / "channels").mkdir(parents=True)
     (directory / "smed").mkdir()
-    times = pd.date_range(START, "2007-02-01", freq="10min")
+    beginning, limit = start, start + pd.Timedelta(days=92)
+    times = pd.date_range(beginning, limit + pd.Timedelta(days=31), freq="10min")
     values = np.random.default_rng(0).normal(0, 1, (len(times), 2))
     labels, types = [], []
     for name, category, event_class, day in EVENTS:
-        start = START + pd.Timedelta(days=day)
+        start = beginning + pd.Timedelta(days=day)
         end = start + 5 * HOUR
         inside = (times >= start) & (times <= end)
         values[inside] += (30, 30) if category == "Rare Event" else (0, -30)
@@ -61,7 +68,7 @@ def write_dataset(directory, *, poison=False):
         for channel in CHANNELS:
             labels.append((name, channel, f"{start.isoformat()}Z", f"{end.isoformat()}Z"))
     if poison:
-        values[times >= LIMIT] = 1e9
+        values[times >= limit] = 1e9
         labels = [row for row in labels if row[0] != "rare_test"]
     for i, name in enumerate(CHANNELS):
         pd.DataFrame({"timestamp": times, "value": values[:, i]}).to_parquet(
@@ -76,18 +83,22 @@ def write_dataset(directory, *, poison=False):
     pd.DataFrame({"Channel": CHANNELS, "Target": "YES"}).to_csv(
         directory / "channels.csv", index=False
     )
-    for name, day in [("2006-11-01_2006-12-01", 35), ("2006-12-01_2007-01-01", 65)]:
-        alarm = START + pd.Timedelta(days=day)
+    edges = [beginning + pd.DateOffset(months=n) for n in (1, 2, 3)]
+    for first, last, day in [(*edges[:2], 35), (*edges[1:], 65)]:
+        name = window_name(first, last)
+        alarm = beginning + pd.Timedelta(days=day)
         pd.DataFrame({"start": [alarm], "end": [alarm + HOUR]}).to_parquet(
             directory / "smed" / f"{name}.parquet"
         )
     return directory
 
 
-def run(data, out, *options):
+def run(data, out, *options, mission="mission1", start=START):
+    edges = [start + pd.DateOffset(months=n) for n in (1, 2, 3)]
     main(
-        ["--data", str(data), "--out", str(out), "--repeats", "20", "--history-start", str(START)]
-        + ["--boundaries", *(str(date.date()) for date in (FIRST, SECOND, LIMIT))]
+        ["--mission", mission, "--data", str(data), "--out", str(out)]
+        + ["--repeats", "20", "--history-start", str(start)]
+        + ["--boundaries", *(str(date.date()) for date in edges)]
         + list(options)
     )
     return {path.name: pd.read_csv(path) for path in sorted(out.glob("*.csv"))}
@@ -96,7 +107,7 @@ def run(data, out, *options):
 @pytest.fixture(scope="module")
 def results(tmp_path_factory):
     root = tmp_path_factory.mktemp("training")
-    return root, run(write_dataset(root / "data"), root / "out")
+    return root, run(write_dataset(root / "mission1"), root / "out")
 
 
 def test_end_to_end_silences_the_repeats_and_keeps_the_faults(results):
@@ -134,6 +145,15 @@ def test_summary_has_every_variant_and_control(results):
     assert set(std.verdict) == {"not_evaluable"}
 
 
+def test_tables_say_what_was_chosen_here(results):
+    tables = results[1]
+    assert set(tables["configurations.csv"].selection) == {"candidate"}
+    for name in ("summary", "policies", "decisions", "robustness", "leave_one_window_out"):
+        assert set(tables[f"{name}.csv"].selection) == {"chosen"}
+    figure = (results[0] / "out" / "gap1h-wait6h-smed.svg").read_text(encoding="utf8")
+    assert "mission1, chosen, memory A" in figure
+
+
 def test_robustness_covers_both_error_rates(results):
     trials = results[1]["robustness.csv"]
     assert set(trials.loc[trials.scenario == "random", "p"]) == {0.05, 0.1}
@@ -141,7 +161,7 @@ def test_robustness_covers_both_error_rates(results):
 
 
 def test_nothing_from_the_test_period_changes_the_results(results, tmp_path):
-    poisoned = run(write_dataset(tmp_path / "data", poison=True), tmp_path / "out")
+    poisoned = run(write_dataset(tmp_path / "mission1", poison=True), tmp_path / "out")
     assert poisoned.keys() == results[1].keys()
     for name, table in poisoned.items():
         pd.testing.assert_frame_equal(table, results[1][name])
@@ -149,7 +169,7 @@ def test_nothing_from_the_test_period_changes_the_results(results, tmp_path):
 
 def test_focus_compares_the_channels_that_stand_out(results, tmp_path):
     # Values after the limit are huge here: learning from them would hide every channel.
-    focused = run(write_dataset(tmp_path / "data", poison=True), tmp_path / "out", "--focus")
+    focused = run(write_dataset(tmp_path / "mission1", poison=True), tmp_path / "out", "--focus")
     # The detector is the same and both channels stand out in every rare, so it still works.
     summary = focused["summary.csv"].set_index(["pair", "detector", "policy"])
     before = results[1]["summary.csv"].set_index(["pair", "detector", "policy"])
@@ -173,7 +193,7 @@ def test_the_dilution_diagnosis_reads_a_finished_run(results, tmp_path, capsys):
     root = results[0]
     (tmp_path / "run.json").write_text('{"parameters": {"focus": true}}', encoding="utf8")
     dilution.main(
-        ["--data", str(root / "data"), "--run", str(root / "out"), "--focus-run", str(tmp_path)]
+        ["--data", str(root / "mission1"), "--run", str(root / "out"), "--focus-run", str(tmp_path)]
         + ["--out", str(tmp_path / "table.csv"), "--targets", "global_std:rare_2", "smed:rare_3"]
     )
     # A silenced both repeats. They move both channels a lot, so F recognizes them too.
@@ -224,30 +244,140 @@ def test_usual_sizes_need_enough_quiet_instants():
 
 
 def test_loaders_stop_before_the_limit(tmp_path):
-    data = write_dataset(tmp_path / "data", poison=True)
+    data = write_dataset(tmp_path / "mission1", poison=True)
     grid = open_telemetry(
-        data / "channels", CHANNELS, tmp_path / "grid.npy", start=START, end=LIMIT
+        data / "channels", CHANNELS, tmp_path / "grid.npy", start=START, end=LIMIT, step=STEP
     )
     assert grid.index[-1] == LIMIT - pd.Timedelta("30s")
     assert grid.to_numpy().max() < 1000
-    clean = load_manifest(write_dataset(tmp_path / "clean"), before=LIMIT)
+    clean = load_manifest(write_dataset(tmp_path / "clean"), "mission1", before=LIMIT)
     assert "rare_test" not in set(clean.events.event_id)
     assert (clean.intervals.start < LIMIT).all()
 
 
 def test_missing_smed_window_stops_the_run(tmp_path):
-    data = write_dataset(tmp_path / "data")
+    data = write_dataset(tmp_path / "mission1")
     shutil.rmtree(data / "smed")
     with pytest.raises(FileNotFoundError):
         run(data, tmp_path / "out")
 
 
 def test_boundaries_in_the_test_period_are_rejected_before_reading(tmp_path):
-    with pytest.raises(ValueError, match="test start"):
-        main(
-            ["--data", str(tmp_path), "--out", str(tmp_path)]
-            + ["--boundaries", "2006-01-01", "2007-01-02"]
-        )
+    for mission, end in [("mission1", "2007-01-02"), ("mission2", "2001-10-02")]:
+        data = tmp_path / mission
+        with pytest.raises(ValueError, match="test start"):
+            main(
+                ["--mission", mission, "--data", str(data), "--out", str(tmp_path)]
+                + ["--boundaries", "2000-06-01", end]
+            )
+
+
+def test_each_mission_has_its_own_windows_and_grid():
+    for name, mission in MISSIONS.items():
+        assert mission.name == name
+        assert mission.boundaries[-1] == mission.test_start == TEST_START[name]
+    assert [mission.step.total_seconds() for mission in MISSIONS.values()] == [30, 18]
+
+
+def test_the_folder_must_be_the_one_of_the_mission(tmp_path, capsys):
+    # Otherwise --mission mission1 would read the test period of Mission2.
+    data = write_dataset(tmp_path / "mission2")
+    with pytest.raises(SystemExit):
+        run(data, tmp_path / "out", mission="mission1")
+    assert "mission1" in capsys.readouterr().err
+
+
+TRANSFERRED = ["gap1h-wait6h-ref168h-t0.5-contrast", "gap6h-wait1h-ref24h-t1-contrast"]
+
+
+def test_mission2_never_uses_its_test_period(tmp_path):
+    options = {"mission": "mission2", "start": START_2}
+    runs = []
+    for poison in (False, True):
+        folder = tmp_path / str(poison)
+        data = write_dataset(folder / "mission2", poison=poison, start=START_2)
+        runs.append(run(data, folder / "out", "--configs", *TRANSFERRED, **options))
+        grid = np.load(folder / "out" / "grid.npy", mmap_mode="r")
+        assert grid.shape == (92 * 4800, 2)  # One cell every 18 seconds.
+        assert np.nanmax(grid) < 1000
+    clean, poisoned = runs
+    assert clean.keys() == poisoned.keys()
+    for name, table in clean.items():
+        pd.testing.assert_frame_equal(table, poisoned[name])
+
+    # Given configurations are used as they are: nothing is chosen here.
+    assert set(clean["configurations.csv"].config_id) == set(TRANSFERRED)
+    assert "leave_one_window_out.csv" not in clean
+    metadata = json.loads((folder / "out" / "run.json").read_text(encoding="utf8"))
+    assert "chosen" not in metadata
+    assert sorted(metadata["transferred"].values()) == sorted(TRANSFERRED)
+    assert all((table["selection"] == "transferred").all() for table in clean.values())
+    figure = (folder / "out" / "gap1h-wait6h-smed.svg").read_text(encoding="utf8")
+    assert "mission2, transferred, memory A" in figure
+    assert metadata["parameters"]["mission"] == "mission2"
+    summary = clean["summary.csv"].set_index(["detector", "pair", "policy"])
+    main_row = summary.loc[("global_std", "gap1h-wait6h", "history+learning+contrast")]
+    assert (main_row.alerted_anomalies, main_row.lost_anomalies) == (2, 0)
+    assert (main_row.baseline_known_rares, main_row.alerted_known_rares) == (2, 0)
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        [TRANSFERRED[0], TRANSFERRED[0].replace("t0.5", "t1")],  # Two for the same pair.
+        [TRANSFERRED[0].replace("contrast", "simple")],  # The main memory always has contrast.
+    ],
+)
+def test_configurations_that_cannot_be_transferred(tmp_path, names):
+    with pytest.raises(SystemExit):
+        run(tmp_path / "mission1", tmp_path / "out", "--configs", *names)
+
+
+def test_a_measurement_never_overwrites_another(tmp_path, capsys):
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "summary.csv").write_text("earlier", encoding="utf8")
+    with pytest.raises(SystemExit):
+        run(tmp_path / "mission1", tmp_path / "out")
+    assert "empty" in capsys.readouterr().err
+    assert (tmp_path / "out" / "summary.csv").read_text(encoding="utf8") == "earlier"
+
+
+def test_a_pair_without_an_eligible_configuration_is_reported(tmp_path, monkeypatch, capsys):
+    few = {name: configurations()[name] for name in TRANSFERRED}
+    monkeypatch.setattr(training, "configurations", lambda: few)
+    choose = training.choose_main
+
+    def never_for_the_second_pair(results, max_lost_fraction):
+        if results.config_id.iloc[0] == TRANSFERRED[1]:
+            raise NoEligibleConfiguration("none")
+        return choose(results, max_lost_fraction)
+
+    monkeypatch.setattr(training, "choose_main", never_for_the_second_pair)
+    tables = run(write_dataset(tmp_path / "mission1"), tmp_path / "out")
+    assert set(tables["summary.csv"].pair) == set(tables["robustness.csv"].pair) == {"gap1h-wait6h"}
+    held_out = tables["leave_one_window_out.csv"].groupby("pair").config_id.agg(set)
+    assert held_out["gap1h-wait6h"] == {TRANSFERRED[0]}
+    metadata = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf8"))
+    assert metadata["chosen"] == {"gap1h-wait6h": TRANSFERRED[0], "gap6h-wait1h": None}
+    assert "gap6h-wait1h: no eligible configuration" in capsys.readouterr().out
+
+
+def test_leave_one_out_says_when_nothing_is_eligible():
+    row = ("a-contrast", "std", 10, 9, 5, 5, 5)
+    columns = ["config_id", "detector", "alerted_anomalies", "lost_anomalies"]
+    columns += ["alerted_known_rares", "known_rares", "silenced_notifications"]
+    table = pd.DataFrame([row, row], columns=columns).assign(window=["w1", "w2"])
+    held_out = leave_one_window_out(table, 0.1)
+    assert held_out.window.tolist() == ["w1", "w2"]
+    assert held_out.config_id.tolist() == ["none eligible"] * 2
+
+
+def test_alarms_last_one_cell_of_the_grid():
+    index = pd.date_range(FIRST, periods=8, freq="18s")
+    grid = pd.DataFrame({"x": np.array([0, 1, 0, 1, 0, 9, 0, 1], dtype="float32")}, index=index)
+    none = pd.DataFrame(columns=["event_id", "channel", "start", "end"])
+    active, _ = run_global_std(grid, none, start=index[4], end=index[7])
+    assert active.end.tolist() == [index[6] - pd.Timedelta("1us")]
 
 
 def test_global_std_only_learns_from_before_the_window():

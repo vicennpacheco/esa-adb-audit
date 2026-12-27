@@ -124,7 +124,7 @@ def main():
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--run", type=Path, required=True)
     args = parser.parse_args()
-    manifest = load_manifest(args.data, before=LIMIT)
+    manifest = load_manifest(args.data, "mission1", before=LIMIT)
     table = pd.read_csv(args.data / "channels.csv")
     channels = table.loc[table.Target == "YES", "Channel"].tolist()
     index = pd.date_range(START, LIMIT, freq=STEP, inclusive="left")
