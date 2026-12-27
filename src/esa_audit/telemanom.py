@@ -9,6 +9,18 @@ import pandas as pd
 
 STEP = pd.Timedelta("30s")
 
+# Telemanom-ESA parameters in kplabs-pl/ESA-ADB@c0b6b727:
+# window_size=250, smoothing_window_size=30, batch_size=70.
+# The first window decides cells < 250 + 30 * 70 = 2,350 up to 1,599 steps late.
+INITIAL_DISCARD_STEPS = 2_350
+# Steady-state worst delay: 69 steps within a 70-step batch plus 1 step on the
+# boundary cell from the half-open slice thresholded_scores[start_idx:end_idx].
+CAUSAL_DELAY_STEPS = 70
+# Discard the last 2 * 70 = 140 cells: the final 70 would land past `end` after
+# shifting, and [N - 140, N - 71] can leak up to 139 steps in the multi-channel
+# TelemanomThresholding route when N % 70 != 0.
+FINAL_DISCARD_STEPS = 140
+
 
 def published_channel_names(target_channels: Sequence[str]) -> list[str]:
     """Convert channel names numbered from 0 to the dataset names, numbered from 1."""
@@ -32,7 +44,7 @@ def read_scores(
     step: pd.Timedelta = STEP,
     chunk_rows: int = 500_000,
 ) -> pd.DataFrame:
-    """Return the closed spans in which any channel raises an alarm."""
+    """Return closed alarm spans dated when each alarm could already be known."""
     if step <= pd.Timedelta(0) or end < start or (end - start) % step != pd.Timedelta(0):
         raise ValueError(
             f"Expected end to be a whole number of steps after start: {start}, {end}, {step}"
@@ -57,10 +69,14 @@ def read_scores(
     if len(alarms) != expected_rows:
         raise ValueError(f"Expected {expected_rows} rows, found {len(alarms)}")
 
+    valid_end = max(INITIAL_DISCARD_STEPS, len(alarms) - FINAL_DISCARD_STEPS)
+    kept = alarms[INITIAL_DISCARD_STEPS:valid_end]
+
     # +1 where a run of alarms begins, -1 just after it ends.
-    changes = np.diff(alarms.astype(np.int8), prepend=0, append=0)
-    first = np.flatnonzero(changes == 1)
-    after_last = np.flatnonzero(changes == -1)
+    changes = np.diff(kept.astype(np.int8), prepend=0, append=0)
+    shift = INITIAL_DISCARD_STEPS + CAUSAL_DELAY_STEPS
+    first = np.flatnonzero(changes == 1) + shift
+    after_last = np.flatnonzero(changes == -1) + shift
     return pd.DataFrame(
         {
             "start": start + first * step,
