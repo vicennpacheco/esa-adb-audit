@@ -117,7 +117,9 @@ for label, t0, t1 in [("Test real", "2001-10-01", "2003-07-01"), ("Invertido (Ta
 
 **Decisión para ESA-ADB Audit:** mantener nuestros recuentos (`6/356` en *full* y `1/349` en *light*) sin cambiar `src/esa_audit/manifest.py`.
 
-### Borrador opcional para confirmar con los autores (no enviado)
+### Pregunta a los autores
+
+Enviada el 27-12-2026, con permiso del usuario: <https://github.com/kplabs-pl/ESA-ADB/issues/43>. Está pendiente de respuesta. Este fue el borrador:
 
 > Subject: Possible date-format swap in Table 22 (Mission2 Test statistics) of ESA-ADB (DMLR 2026)
 >

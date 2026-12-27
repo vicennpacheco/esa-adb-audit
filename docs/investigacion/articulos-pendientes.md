@@ -1,4 +1,4 @@
-# Lectura de artículos pendientes: Heydari (2026) y Brancato (2027)
+# Lectura de artículos: Heydari (2026) y Brancato (2027)
 
 Tarea #25. Fecha de revisión: 2026-12-27.
 
@@ -37,23 +37,24 @@ Tarea #25. Fecha de revisión: 2026-12-27.
 ## 2. Brancato, Lucchetti, Kimura, Omata, Giglio, Tsutsumi & Cadini (2027)
 
 - **Referencia:** L. Brancato, A. Lucchetti, Y. Kimura, N. Omata, M. Giglio, S. Tsutsumi y F. Cadini, *Evaluating scalable similarity search and gaussian process regression for satellite telemetry anomaly detection on the ESA-ADB benchmark*, *Aerospace Science and Technology*, vol. 180, 113957, 22 págs., 2027 (disponible en línea desde oct 2026) ([DOI](https://doi.org/10.1016/j.ast.2026.113957)).
-- **Acceso al texto completo:** **No se pudo descargar ni leer el PDF completo.**
-
-### Qué fuentes legales comprobamos y por qué se bloqueó el acceso
-Comprobamos en [OpenAlex](https://api.openalex.org/works/https://doi.org/10.1016/j.ast.2026.113957), [Crossref](https://api.crossref.org/works/10.1016/j.ast.2026.113957), [Unpaywall](https://unpaywall.org/), [OpenAIRE](https://api.openaire.eu/search/publications?doi=10.1016/j.ast.2026.113957&format=json), [Semantic Scholar](https://www.semanticscholar.org/paper/429eae56e66768b6aa42d305a9aea810634cabe5) y el endpoint OAI-PMH de [Re.Public@Polimi](https://re.public.polimi.it/oai/request?verb=GetRecord&identifier=oai:re.public.polimi.it:11311/1329914&metadataPrefix=oai_dc) que el artículo **es legalmente de acceso abierto híbrido (licencia CC BY 4.0)** y tiene dos ubicaciones legales con PDF:
-1. **Editor (ScienceDirect):** `https://www.sciencedirect.com/science/article/pii/S1270963826023333/pdf` → devolvió `HTTP 403 Forbidden` detrás de Cloudflare.
-2. **Repositorio institucional del Politecnico di Milano ([Re.Public@Polimi](https://hdl.handle.net/11311/1329914)):** `https://re.public.polimi.it/bitstream/11311/1329914/1/1-s2.0-S1270963826023333-main%20%281%29.pdf` → devolvió `HTTP 403 Forbidden` con reto antibot de Cloudflare (`cf-mitigated: challenge`).
-
-Tampoco aparece ningún preprint en [arXiv](https://arxiv.org/) (`0` resultados por título/autores). Siguiendo las reglas (sin sitios piratas y sin sortear retos antibot), nos detuvimos aquí.
+- **Acceso al texto completo:** **Sí** (22 páginas, versión publicada, licencia CC BY 4.0). Los servidores bloqueaban la descarga automática, así que el PDF lo bajó el usuario con el navegador.
 
 ### Respuesta a la pregunta
-**Pendiente (no confirmable sin texto completo).** No deducimos la respuesta a partir del resumen.
+**No.** Propone y evalúa dos detectores. No hay memoria, ni respuestas del operador, ni medida de avisos repetidos evitados.
 
-### Qué sí se pudo leer en fuentes abiertas complementarias (no sustituye al PDF)
-- **Metadatos OAI-PMH de Re.Public@Polimi:** confirman título, autores, 22 páginas, licencia abierta y resumen (que habla de ESA-ADB Mission 1, SMED y Q-GPR).
-- **Repositorio oficial de código ([`Alessandro-Lucchetti/esa-adb-benchmarking`](https://github.com/Alessandro-Lucchetti/esa-adb-benchmarking)):** su `README.md` y [`reproduce/paper_values.csv`](https://github.com/Alessandro-Lucchetti/esa-adb-benchmarking/blob/main/reproduce/paper_values.csv) listan `434` valores reproducidos (Tablas 2, 5–8, 10–14 y secciones 2.2.2 y 4.3.1), todos sobre **ESA-ADB Mission 1** (*light* y *full*), con las métricas estándar de ESA-ADB sobre todos los eventos (`all_events`) y recall por arquetipo morfológico (`A1–A8`). Ninguna fila de `paper_values.csv` corresponde a feedback del operador ni a supresión de raros repetidos. Sin embargo, el código de Q-GPR no está en el repositorio (por política de seguridad de JAXA) y el repositorio no sustituye a leer las `22` páginas del artículo.
+Además de leer las secciones de método, resultados y conclusiones, se buscaron en todo el texto las palabras *operator*, *feedback*, *dismiss*, *suppress*, *repeat* y *recurr*: ninguna aparición trata de aprender de las respuestas del operador.
 
-### Leído vs. deducido y cómo cerrar la tarea #25
-- **Leído directamente:** solo metadatos/resumen (OAI-PMH de Polimi) y el código/tablas de reproducción del repositorio de GitHub. **No** el artículo completo.
-- **Deducido:** nada respecto a la pregunta principal del encargo.
-- **Siguiente paso para el usuario:** dado que el PDF de Brancato (2027) es legalmente abierto (CC BY 4.0), basta abrir [ScienceDirect](https://doi.org/10.1016/j.ast.2026.113957) o [Re.Public@Polimi](https://hdl.handle.net/11311/1329914) en un navegador normal, completar el reto de Cloudflare y comprobar si el texto contiene alguna sección sobre aprendizaje con respuestas del operador. Con Heydari (2026) ya descartado a texto completo, **solo queda leer Brancato (2027)** para cerrar la issue #25.
+### Citas literales que lo confirman
+- **Sección 2.2 (p. 4):** *"We [...] include nominal rare events in our definition of non-nominal and treat them as detection targets throughout the paper"*. Avisar de un evento raro normal cuenta como acierto, justo lo contrario de lo que medimos nosotros.
+- **Sección 5 (p. 21):** *"no telemetry-only method reliably separates faults from rare nominal events"* y *"in real operations distinguishing faults from planned rare behavior is important"*. Lo dejan como limitación.
+- **Sección 4.3.2 (p. 15):** *"re-baselining after a detected shift is confirmed by an operator rather than applied automatically"*. Es la única intervención del operador que mencionan. No se evalúa.
+- **Sección 5 (p. 21):** citan *"transfer or continual learning methods"* como trabajo futuro.
+
+### Qué nos aporta
+- **Justifica nuestra pregunta:** un artículo de 2027 sobre los mismos datos reconoce el problema de separar averías de raros normales y no lo resuelve.
+- **Un aviso para nuestra memoria:** creen que separar averías de raros con solo la telemetría exigirá también los registros de telecomandos. Nuestra memoria no intenta separarlos por sí sola, porque parte de la respuesta del operador, pero dos eventos con la misma forma y distinta causa la pueden engañar. Por eso se mide cuántas averías se pierden.
+- **Arquetipos sin forma visible (A3 a A7):** suman `1026 / 3586` ventanas (`28,6 %`) de Mission1. Ahí un descriptor basado en valores tiene poca información. Es una posible explicación de fallos, no una regla para excluir eventos.
+- **SMED:** confirma los parámetros que usamos (`W_R = 750`, `W_Q = 100`, `L_W = 5`, `p = 0,001`), fijados por los autores antes de mirar el test.
+
+### Límite de esta lectura
+Los dos artículos de esta página no hacen lo que proponemos. Eso no demuestra que nadie lo haya hecho: el resto de la búsqueda está en [trabajos-previos.md](trabajos-previos.md).
