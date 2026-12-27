@@ -237,3 +237,10 @@ def test_command_line(capsys):
         parse([])
     assert main(["--data", "nowhere", "--end", "2008-01-01", "--port", "0"]) == 1
     assert "2007-01-01" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("body", ['{"x": 1e400}', '{"x": NaN}', '{"x": "\\ud800"}', '{"x": 1}'])
+def test_odd_values_get_a_plain_refusal(client, body):
+    reply = client.post("/api/advance", content=body, headers={"Content-Type": "application/json"})
+    assert (reply.status_code, reply.json()) == (422, {"detail": "Invalid request."})
+    assert client.get("/api/state").json()["alerts"] == []

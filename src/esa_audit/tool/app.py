@@ -3,6 +3,7 @@
 from importlib.resources import files
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
@@ -60,6 +61,11 @@ def create_app(session: Session) -> FastAPI:
 
     # Refuse other host names, so a website cannot point its own domain at this server.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, error: RequestValidationError) -> JSONResponse:
+        # The default reply repeats what was sent, and fails if it is NaN or broken text.
+        return JSONResponse({"detail": "Invalid request."}, status_code=422)
 
     @app.exception_handler(BrokenChain)
     async def broken_chain(request: Request, error: BrokenChain) -> JSONResponse:

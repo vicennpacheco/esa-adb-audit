@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import sys
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -164,12 +165,14 @@ class Session:
         try:
             if not self._db.execute("SELECT 1 FROM sqlite_master").fetchone():
                 self._db.executescript(_SCHEMA)
-            remembered = read_tips(database)
-            tips = verify_database(self._db, remembered)
+            with self._db:
+                self._db.execute("BEGIN IMMEDIATE")  # Other sessions wait, as in _remember.
+                remembered = read_tips(database)
+                tips = verify_database(self._db, remembered)
+                if tips != remembered:
+                    write_tips(database, tips)
             # Runs saved by older versions: nothing says whether their last entries are gone.
             self.unchecked = sorted(tips.keys() - remembered.keys())
-            if tips != remembered:
-                write_tips(database, tips)
         except (OSError, ValueError, sqlite3.Error):
             self.close()
             raise
@@ -187,12 +190,12 @@ class Session:
         with self._lock:
             with self._db:
                 self._db.execute("BEGIN IMMEDIATE")
-                verify_database(self._db, read_tips(self._database))
+                verify_database(self._db, self._tips())
                 row = (self._fingerprint, self._source.start.isoformat())
                 self._run = self._db.execute(
                     "INSERT INTO runs (source, clock) VALUES (?, ?)", row
                 ).lastrowid
-            self._remember(0, _digest(self._run, self._fingerprint))
+            self._remember()
 
     def advance(self) -> None:
         """Move time forward to the next alert and decide whether to show it."""
@@ -204,12 +207,21 @@ class Session:
                 if len(waiting):
                     notification_id = int(waiting[0])
                     clock = self._notes.decision_time[notification_id]
-                    count += 1
-                    digest = self._decide(notification_id, clock, count, digest)
+                    self._decide(notification_id, clock, count + 1, digest)
                 self._db.execute(
                     "UPDATE runs SET clock = ? WHERE run_id = ?", (clock.isoformat(), self._run)
                 )
-            self._remember(count, digest)
+            self._remember()
+
+    def _tips(self) -> dict[int, Tip]:
+        """Read the file, which must still mention the run in use: opening it saved it there."""
+        tips = read_tips(self._database)
+        if self._run is not None and self._run not in tips:
+            raise BrokenChain(
+                f"{tips_path(self._database)} no longer mentions run {self._run}, so nothing "
+                "tells whether its last entries are gone. Open the tool again to continue."
+            )
+        return tips
 
     def _verified_history(self, mode: Literal["DEFERRED", "IMMEDIATE"]) -> Tip:
         """Check the run inside a transaction, so what follows uses the data just checked.
@@ -217,13 +229,24 @@ class Session:
         Use IMMEDIATE before adding an entry, to keep other writers out until it is saved.
         """
         # Read the file first: another program may save a newer entry in between.
-        remembered = read_tips(self._database).get(self._run)
+        remembered = self._tips()[self._run]
         self._db.execute(f"BEGIN {mode}")
         return verify_chain(self._db, self._run, self._fingerprint, remembered)
 
-    def _remember(self, count: int, digest: str) -> None:
-        """Note the last entry outside the database, once the database has saved it."""
-        write_tips(self._database, read_tips(self._database) | {self._run: (count, digest)})
+    def _remember(self) -> None:
+        """Note outside the database how this run ends, once the database has saved it.
+
+        Sessions take turns to do it, so the file never goes back to an older entry.
+        """
+        try:
+            with self._db:
+                self._db.execute("BEGIN IMMEDIATE")
+                tips = read_tips(self._database)
+                tip = verify_chain(self._db, self._run, self._fingerprint, tips.get(self._run))
+                write_tips(self._database, tips | {self._run: tip})
+        except OSError as error:
+            # The entry is saved. An error here would make the operator repeat it.
+            print(f"Warning: cannot update {tips_path(self._database)}: {error}", file=sys.stderr)
 
     def answer(self, notification_id: int, label: Answer) -> None:
         """Save what the operator says about an alert. It affects later decisions only."""
@@ -238,7 +261,7 @@ class Session:
                     "INSERT INTO answers VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (self._run, *fields, count + 1, digest),
                 )
-            self._remember(count + 1, digest)
+            self._remember()
 
     def _clock(self) -> pd.Timestamp:
         """Rebuild the time from the decisions, because the saved clock is not in the chain.
@@ -287,8 +310,7 @@ class Session:
 
     def _decide(
         self, notification_id: int, time: pd.Timestamp, position: int, previous: str
-    ) -> str:
-        """Record the memory's decision about an alert and return the entry's hash."""
+    ) -> None:
         decision = self._memory().decide(notification_id, time)
         evidence = self._evidence(notification_id)
         would_hold = not decision.emit
@@ -302,7 +324,6 @@ class Session:
             "INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
             (self._run, *fields, position, digest),
         )
-        return digest
 
     def _closest(self, emitted: bool, evidence: dict) -> tuple[int | None, str | None]:
         """Return the past case shown beside this alert and its answer at decision time."""

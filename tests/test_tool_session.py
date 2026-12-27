@@ -17,6 +17,7 @@ from esa_audit.tool.session import (
     _digest,
     distance,
     fingerprint,
+    read_tips,
     tips_path,
 )
 from esa_audit.tool.sources import Source
@@ -544,7 +545,7 @@ def test_a_database_ahead_of_the_remembered_entry_is_valid(db, capsys):
     assert tips_path(db).read_bytes() == after
 
 
-def test_a_failed_write_keeps_the_previous_remembered_entry(db, monkeypatch):
+def test_a_failed_write_does_not_make_the_operator_repeat_an_answer(db, monkeypatch, capsys):
     session = saved_session(db)
     before = tips_path(db).read_bytes()
 
@@ -553,11 +554,48 @@ def test_a_failed_write_keeps_the_previous_remembered_entry(db, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr("esa_audit.tool.session.os.replace", fail)
-        with pytest.raises(OSError, match="disk full"):
-            session.answer(1, "anomaly")
+        session.answer(1, "anomaly")
+    assert "disk full" in capsys.readouterr().err
     assert tips_path(db).read_bytes() == before
+    assert len(session.detail(1)["history"]) == 1
+    session.answer(1, "normal")  # The next entry brings the file up to date.
+    assert read_tips(db)[1][0] == 5
     session.close()
-    assert len(Session(source(0, 0, 0), db).detail(1)["history"]) == 1
+
+
+def test_two_sessions_never_move_the_remembered_entry_back(db, monkeypatch):
+    first, second = saved_session(db), Session(source(0, 0, 0), db)
+    remember = first._remember
+
+    def late():
+        second.answer(1, "normal")  # Saved while the first session was about to write the file.
+        remember()
+
+    monkeypatch.setattr(first, "_remember", late)
+    first.answer(1, "anomaly")
+    assert read_tips(db)[1][0] == 5
+    edit_database(db, "DELETE FROM answers WHERE answer_id = 5")
+    with pytest.raises(BrokenChain, match="run 1"):
+        second.state()
+    first.close()
+    second.close()
+
+
+@pytest.mark.parametrize("content", [None, "{}"])
+def test_losing_the_tips_file_while_running_is_detected(db, content):
+    session = saved_session(db)
+    if content is None:
+        tips_path(db).unlink()
+    else:
+        tips_path(db).write_text(content, encoding="utf-8")
+    edit_database(db, "DELETE FROM decisions WHERE notification_id = 1")
+    for action in (session.advance, session.restart, session.state, lambda: session.detail(0)):
+        with pytest.raises(BrokenChain, match="no longer mentions run 1"):
+            action()
+    session.close()
+    session = Session(source(0, 0, 0), db)
+    assert session.unchecked == [1]
+    session.close()
 
 
 def test_an_older_database_opens_but_says_its_ending_is_unchecked(db, capsys):
