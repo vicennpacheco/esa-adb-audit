@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from esa_audit.tool.session import Answer, NotArrived, Session
+from esa_audit.tool.session import Answer, BrokenChain, NotArrived, Session
 
 STATIC = files("esa_audit.tool") / "static"
 HEADERS = {
@@ -25,11 +25,17 @@ def create_app(session: Session) -> FastAPI:
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
-        # Browsers let any website send a plain form here, but not JSON. Without this check,
-        # a page open in another tab could mark a fault as normal.
+        # Another service on localhost can share our site but not our origin (port).
+        origin = f"{request.url.scheme}://{request.headers['host']}"
+        same_page = (
+            request.headers.getlist("origin") == [origin]
+            and request.headers.get("sec-fetch-site", "same-origin") == "same-origin"
+        )
         kind = request.headers.get("content-type", "").partition(";")[0]
         if request.method == "POST" and kind != "application/json":
             response = JSONResponse({"detail": "Send JSON."}, status_code=415)
+        elif request.method == "POST" and not same_page:
+            response = JSONResponse({"detail": "Expected same-origin request."}, status_code=403)
         else:
             response = await call_next(request)
         response.headers.update(HEADERS)
@@ -37,6 +43,10 @@ def create_app(session: Session) -> FastAPI:
 
     # Refuse other host names, so a website cannot point its own domain at this server.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.exception_handler(BrokenChain)
+    async def broken_chain(request: Request, error: BrokenChain) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=409)
 
     @app.exception_handler(NotArrived)
     async def not_arrived(request: Request, error: NotArrived) -> JSONResponse:
