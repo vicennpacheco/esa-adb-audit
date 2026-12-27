@@ -13,7 +13,7 @@ from test_training import CHANNELS, START, write_dataset
 
 from esa_audit import training
 from esa_audit.experiment import HOUR
-from esa_audit.origin import check_smed, load_checked, origin_of, save_checked
+from esa_audit.origin import check_smed, load_checked, origin_of, save_checked, vectors_sha256
 from esa_audit.provenance import sha256_file
 
 EDGES = [START + pd.DateOffset(months=n) for n in (1, 2, 3)]
@@ -46,6 +46,7 @@ def write_all(script, case) -> None:
     save_checked(case.folder / "cells.npz", origin, **ones)
     cells = sha256_file(case.folder / "cells.npz")
     extra = {"cells_sha256": cells, "revision": script.REVISION, "checked": True}
+    extra["vectors_sha256"] = vectors_sha256({"alerts": alerts, "examples": examples})
     save_checked(case.folder / "tspulse.npz", origin, alerts=alerts, examples=examples, **extra)
 
 
@@ -116,7 +117,9 @@ def test_a_file_without_origin_is_refused(case):
         load_checked(case.folder / "A.npz", describe(case), (3,))
 
 
-@pytest.mark.parametrize("wrong", ["cells", "checked", "revision", "one value", "a whole row"])
+@pytest.mark.parametrize(
+    "wrong", ["cells", "checked", "revision", "one value", "a whole row", "order"]
+)
 def test_the_shape_must_be_complete_and_checked(case, wrong):
     script = load_script()
     write_all(script, case)
@@ -126,6 +129,8 @@ def test_the_shape_must_be_complete_and_checked(case, wrong):
         saved["alerts"][0, 5] = np.nan
     elif wrong == "a whole row":  # Its cells are not empty, so the vector cannot be missing.
         saved["alerts"][0] = np.nan
+    elif wrong == "order":  # Found in review: only the rows change, not the notes.
+        saved["alerts"] = saved["alerts"][::-1]
     else:
         saved |= {"cells": {"cells_sha256": "x"}, "checked": {"checked": False}}.get(
             wrong, {"revision": "x"}
@@ -302,6 +307,42 @@ def test_the_alarms_may_come_from_another_clean_commit(steps, dataset):
     go, _ = steps  # The commit of the measurement is "HEAD" and that of the alarms, "abc".
     assert ask_smed(dataset)["commit"] == "abc"
     go("preparar")
+
+
+def test_the_alarms_must_be_newer_than_the_fix_of_smed():
+    script = load_script()
+    for commit in ("51983b1", "0" * 40):  # Before the fix, and unknown.
+        with pytest.raises(ValueError, match="without the fix"):
+            script.check_smed_commit(commit)
+
+
+def test_only_a_commit_that_contains_the_fix_is_accepted(monkeypatch):
+    script = load_script()
+    asked = []
+    monkeypatch.setattr(script, "git", lambda *words: asked.append(words))
+    script.check_smed_commit("abc")
+    assert asked == [("merge-base", "--is-ancestor", script.SMED_FIX, "abc")]
+
+
+@pytest.mark.parametrize("field", ["channels", "history_start"])
+def test_a_grid_with_other_columns_or_dates_is_refused(steps, field):
+    go, folder = steps
+    go("preparar")
+    path = folder / "rejilla" / "run.json"
+    note = json.loads(path.read_text(encoding="utf8"))
+    changed = {"channels": note["parameters"]["channels"][::-1], "history_start": "2001-01-01"}
+    note["parameters"][field] = changed[field]
+    path.write_text(json.dumps(note), encoding="utf8")
+    with pytest.raises(ValueError, match="other channels or dates"):
+        go("preparar")
+
+
+def test_the_earlier_counts_leave_mission2_out(tmp_path):
+    script = load_script()
+    before = pd.read_csv(previous(tmp_path)).assign(mission="mission1")
+    both = pd.concat([before, before.assign(mission="mission2", event_id=["x", "y"])])
+    found = script.differences(both, before).set_index("what")
+    assert found.loc["rares", ["before", "gone"]].fillna("").tolist() == [1, ""]
 
 
 def test_a_link_to_another_folder_is_refused(steps, dataset, monkeypatch):

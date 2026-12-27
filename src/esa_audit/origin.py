@@ -51,6 +51,12 @@ def origin_of(
     }
 
 
+def vectors_sha256(arrays: Mapping[str, np.ndarray]) -> str:
+    """Return the hash that tools/tspulse/encode.py saves of its vectors, rows in order."""
+    rows = arrays["alerts"].tobytes() + arrays["examples"].tobytes()
+    return hashlib.sha256(rows).hexdigest()
+
+
 def save_checked(path: Path, origin: Origin, **arrays: Any) -> None:
     """Save the arrays with their origin. Rename at the end: a file that exists is complete."""
     partial = path.with_name("partial")

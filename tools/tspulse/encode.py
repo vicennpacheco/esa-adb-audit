@@ -64,7 +64,9 @@ def main(argv=None):
             for name, repeated in vectors.items():
                 if not np.array_equal(repeated, saved[name], equal_nan=True):
                     raise SystemExit(f"{folder.name}: the two runs differ. Do not measure")
+        rows = vectors["alerts"].tobytes() + vectors["examples"].tobytes()
         notes = {"cells_sha256": digest, "revision": REVISION, "checked": args.check}
+        notes["vectors_sha256"] = hashlib.sha256(rows).hexdigest()
         save(folder, origin=origin, **vectors, **notes)
         print(f"{folder.name}: {len(vectors['alerts'])} + {len(vectors['examples'])}", flush=True)
 

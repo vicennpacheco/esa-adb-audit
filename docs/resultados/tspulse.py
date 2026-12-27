@@ -7,6 +7,7 @@ with A. Do not run any of them on real data until the director orders it.
 
 import argparse
 import json
+import subprocess
 from collections.abc import Callable, Sequence
 from functools import partial
 from itertools import pairwise
@@ -19,7 +20,14 @@ from pesos import as_a, ask, by_group, load_cases, save, summary, try_silences
 
 from esa_audit.bench import open_grid, vector_for
 from esa_audit.memory import Example
-from esa_audit.origin import Origin, check_smed, load_checked, origin_of, save_checked
+from esa_audit.origin import (
+    Origin,
+    check_smed,
+    load_checked,
+    origin_of,
+    save_checked,
+    vectors_sha256,
+)
 from esa_audit.provenance import sha256_file
 from esa_audit.shape import CELLS, balance, cells
 from esa_audit.training import (
@@ -36,14 +44,34 @@ from esa_audit.weights import PARTS, REPEATS, distance_scale, history, passes_fi
 REVISION = "b12164578f7b893ada0028c00d292ba10383d25a"
 WIDTH = 240  # Numbers that the model gives for each channel.
 CHANNELS = 58
+SMED_FIX = "edcdb89"  # The commit that corrected the alarms of SMED (faults 6 and 10).
 HISTORY_START = pd.Timestamp("2000-01-01")
 Shapes = tuple[dict[int, np.ndarray], list[Example]]
+
+
+def grid_parameters(channels: list[str]) -> dict[str, object]:
+    """Say which rows and columns the grid must have."""
+    mission = MISSIONS["mission1"]
+    return {
+        "mission": mission.name,
+        "boundaries": [str(date.date()) for date in mission.boundaries],
+        "history_start": str(HISTORY_START),
+        "channels": channels,
+    }
+
+
+def check_smed_commit(commit: str) -> None:
+    """Refuse alarms made before SMED was corrected."""
+    try:
+        git("merge-base", "--is-ancestor", SMED_FIX, commit)
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"The alarms come from {commit}, without the fix {SMED_FIX}") from error
 
 
 def build_grid(source: Path, channels: list[str], folder: Path) -> None:
     """Put the telemetry before the test on the grid of A. The note is written at the end."""
     if (folder / "run.json").exists():
-        return
+        return  # `load_inputs` checks that it is the right one.
     folder.mkdir(parents=True, exist_ok=True)
     mission, hashes = MISSIONS["mission1"], {}
     open_telemetry(
@@ -55,13 +83,7 @@ def build_grid(source: Path, channels: list[str], folder: Path) -> None:
         step=mission.step,
         hashes=hashes,
     )
-    parameters = {
-        "mission": mission.name,
-        "boundaries": [str(date.date()) for date in mission.boundaries],
-        "history_start": str(HISTORY_START),
-        "channels": channels,
-    }
-    note = {"parameters": parameters, "channels_sha256": hashes}
+    note = {"parameters": grid_parameters(channels), "channels_sha256": hashes}
     note["grid_sha256"] = sha256_file(folder / "grid.npy")
     (folder / "run.json").write_text(json.dumps(note, indent=2), encoding="utf8")
 
@@ -87,10 +109,13 @@ def load_inputs(
         alarms[case.name] = check_smed(
             path, "mission1", case.start, case.end, channels=channels, labels_sha256=labels
         )
+        check_smed_commit(alarms[case.name]["commit"])
 
     if build:  # After checking the alarms: it takes a while.
         build_grid(source, channels, folder / "rejilla")
     grid = json.loads((folder / "rejilla" / "run.json").read_text(encoding="utf8"))
+    if grid["parameters"] != grid_parameters(channels):
+        raise ValueError("The grid has other channels or dates")
     if grid["grid_sha256"] != sha256_file(folder / "rejilla" / "grid.npy"):
         raise ValueError("The grid has changed since it was built")
     origins = []
@@ -135,7 +160,7 @@ def saved_vectors(case: Case, origin: Origin) -> Shapes:
     crops = load_checked(path, origin, (CELLS, width))
     saved = load_checked(case.folder / "tspulse.npz", origin, (WIDTH * width,))
     valid = saved["cells_sha256"] == sha256_file(path) and saved["revision"] == REVISION
-    valid = valid and saved["checked"]
+    valid = valid and saved["checked"] and saved["vectors_sha256"] == vectors_sha256(saved)
     for name in ("alerts", "examples"):
         # Only a crop with an empty channel may lack its vector, and then it lacks it all.
         whole = np.isfinite(crops[name]).any(axis=1).all(axis=1)
@@ -240,6 +265,8 @@ def differences(before: pd.DataFrame, now: pd.DataFrame) -> pd.DataFrame:
         }
         return {name: set(table.event_id[chosen]) for name, chosen in groups.items()}
 
+    if "mission" in before:  # The earlier diagnosis has both missions in one table.
+        before = before[before.mission == "mission1"]
     old, new = events(before[before.bench == "A"]), events(now[now.bench == "A"])
     return pd.DataFrame(
         {
