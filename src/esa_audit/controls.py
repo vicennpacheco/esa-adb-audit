@@ -21,24 +21,21 @@ class PerfectClassMemory:
 
     def __init__(
         self,
-        classes: Mapping[int, set[str]],
+        events: Mapping[int, Sequence[tuple[str, pd.Timestamp]]],
         known_since: Mapping[str, pd.Timestamp],
     ) -> None:
-        self._classes = classes
+        """Take each notification's events as (class, start) and when each class became known."""
+        self._events = events
         self._known_since = known_since
 
     def decide(self, notification_id: int, time: pd.Timestamp) -> Decision:
-        """Silence only when all true classes are known strictly before `time`."""
-        notification_classes = self._classes.get(notification_id)
-        if not notification_classes:
-            return Decision(emit=True)
-        if all(
-            cls in self._known_since and self._known_since[cls] < time
-            for cls in notification_classes
-        ):
-            return Decision(emit=False, reason="class:" + min(notification_classes))
+        """Silence only if every event started after its class was already known."""
+        events = self._events.get(notification_id, ())
+        # Comparing with the start, not `time`, stops a short event from silencing itself.
+        known = [self._known_since.get(name, pd.Timestamp.max) < start for name, start in events]
+        if known and all(known):
+            return Decision(emit=False, reason="class:" + min(name for name, _ in events))
         return Decision(emit=True)
 
     def learn(self, notification_id: int, label: FeedbackLabel, time: pd.Timestamp) -> None:
         """Ignore operator feedback."""
-        return
