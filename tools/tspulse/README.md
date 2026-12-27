@@ -1,0 +1,48 @@
+# Frozen TSPulse descriptors
+
+Run from the repository root with Python 3.12 on Windows or Linux (CPU only).
+
+```sh
+uv sync --locked --project tools/tspulse
+uv run --locked --project tools/tspulse python tools/tspulse/embed.py --channels-dir data/mission1/channels --channels channel_41 channel_42 channel_43 channel_44 channel_45 channel_46 --times data/times.parquet --step 30s --mission mission1 --out data/vectors.parquet
+uv run --locked --project tools/tspulse pytest tools/tspulse
+```
+
+The last command uses synthetic data and skips the model test. Set
+`TEST_TSPULSE=1` to include it. For a cached model set `HF_HUB_OFFLINE=1`.
+The first online run downloads IBM's Apache-2.0
+[search checkpoint](https://huggingface.co/ibm-granite/granite-timeseries-tspulse-r1/tree/b12164578f7b893ada0028c00d292ba10383d25a)
+from `tspulse-hybrid-dualhead-512-p8-r1`, pinned by commit. Only safetensors
+are loaded. Inference uses local code, four CPU threads and a user mask to
+disable random masking. No training or labels are involved.
+
+## Time and missing values
+
+Supply a Parquet timestamp column named `time` in timezone-naive UTC.
+Every time must precede 2007-01-01 for mission1 or 2001-10-01 for mission2.
+The entire request is checked before loading channels. Each NAME.parquet
+contains sorted `timestamp` and `value` columns. The last duplicate wins.
+
+At each time t, sample [t - 511 steps, t] on a grid ending exactly at t.
+Carry values forward only inside this window. A missing prefix or non-finite
+sample is masked until the next observation. If a channel has no finite
+grid point, the entire row is NaN so the operator memory emits the alert.
+
+## Storage and distance
+
+Rows retain input order and duplicates. After `time`, columns v0, v1, ...
+hold 240 float32 decoder register components per channel in CLI order.
+Keep that order fixed across runs. Keeping all registers preserves channel
+identity and the original search distance. At 58 channels this costs
+13,920 floats or 55,680 bytes per row (53.1 MiB per 1,000 rows before
+Parquet overhead and compression). Read one channel at a time for up to
+128 windows and encode one window at a time.
+
+For the combined descriptor, call `esa_audit.combined.block_scale` separately
+on each block's examples strictly before the evaluation window. Pass those
+two fixed median L2 norms as `simple_scale` and `tspulse_scale` to
+`combined_descriptor` for both history and queries. A zero median or no
+complete example cannot define a scale. For block changes with L2 norms
+a and b and historical scales s and t, the memory's squared distance is
+`((a/s)^2 + (b/t)^2) / 2`. This preserves changes in magnitude and gives
+each block equal weight for a change of one historical scale.

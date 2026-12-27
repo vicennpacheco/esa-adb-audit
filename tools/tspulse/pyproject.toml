@@ -1,0 +1,27 @@
+[project]
+name = "esa-audit-tspulse"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "granite-tsfm==0.3.12",
+    "torch==2.11.0+cpu",
+    "transformers==5.27.1",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "pyarrow>=27.0.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'win32' or sys_platform == 'linux'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
