@@ -7,17 +7,23 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from esa_audit.evaluation import Rate
 from esa_audit.experiment import HOUR, prepare_window
 from esa_audit.manifest import Manifest
+from esa_audit.replay import AlwaysEmit
 from esa_audit.training import (
+    Case,
     configurations,
+    edge_silenced,
     leave_one_window_out,
     load_manifest,
     main,
     open_telemetry,
-    random_control,
+    pool,
+    random_reports,
     run_global_std,
 )
+from esa_audit.verdict import random_silence_reports
 
 START, FIRST, SECOND, LIMIT = pd.to_datetime(
     ["2006-10-01", "2006-11-01", "2006-12-01", "2007-01-01"]
@@ -94,22 +100,38 @@ def test_end_to_end_silences_the_repeats_and_keeps_the_faults(results):
     assert len(grid) == len(configurations()) * 2 * 2  # detectors x windows
     metadata = json.loads((root / "out" / "run.json").read_text(encoding="utf8"))
     assert {"commit", "versions", "parameters", "seconds", "peak_memory_mb"} <= set(metadata)
-    chosen = grid[(grid.config_id == metadata["chosen"]) & (grid.detector == "global_std")]
-    assert chosen.alerted_anomalies.sum() == 2
-    assert chosen.lost_anomalies.sum() == 0
-    assert chosen.baseline_known_rares.sum() == chosen.known_rares.sum() == 2
-    assert chosen.alerted_known_rares.sum() == 0
+    # One choice per gap and wait, never one between them.
+    assert sorted(metadata["chosen"]) == [
+        "gap1h-wait1h",
+        "gap1h-wait6h",
+        "gap6h-wait1h",
+        "gap6h-wait6h",
+    ]
+    for pair, name in metadata["chosen"].items():
+        assert name.startswith(pair)
+        chosen = grid[(grid.config_id == name) & (grid.detector == "global_std")]
+        assert chosen.alerted_anomalies.sum() == 2
+        assert chosen.lost_anomalies.sum() == 0
+        assert chosen.baseline_known_rares.sum() == chosen.known_rares.sum() == 2
+        assert chosen.alerted_known_rares.sum() == 0
 
 
 def test_summary_has_every_variant_and_control(results):
     summary = results[1]["summary.csv"]
-    assert summary.groupby("detector").size().tolist() == [11, 11]
-    std = summary[summary.detector == "global_std"].set_index("policy")
+    assert summary.groupby(["pair", "detector"]).size().tolist() == [11] * 8
+    std = summary[(summary.detector == "global_std") & (summary.pair == "gap1h-wait1h")]
+    std = std.set_index("policy")
     assert std.loc["always_emit", "alerted_known_rares"] == 2
     assert std.loc["perfect_class", "alerted_known_rares"] == 0
-    # An empty memory has to see the first repeat before it can silence the second one... and
-    # here each window starts empty, so it never can.
+    # Each window starts empty and has a single repeat, so an empty memory never helps here.
     assert std.loc["empty+contrast", "alerted_known_rares"] == 2
+    assert set(std.verdict) == {"not_evaluable"}
+
+
+def test_robustness_covers_both_error_rates(results):
+    trials = results[1]["robustness.csv"]
+    assert set(trials.loc[trials.scenario == "random", "p"]) == {0.05, 0.1}
+    assert set(trials.pair) == set(results[1]["summary.csv"].pair)
 
 
 def test_nothing_from_the_test_period_changes_the_results(results, tmp_path):
@@ -176,36 +198,70 @@ def test_leave_one_window_out_never_scores_the_window_used_to_choose():
         ],
         columns=columns,
     )
-    held_out = leave_one_window_out(table, max_lost_fraction=0.1)
+    held_out = leave_one_window_out(table, 0.1)
     # Without w1, "a" loses too much; without w2, "a" looks perfect and then fails on w2.
     assert list(zip(held_out.window, held_out.config_id, strict=True)) == [("w1", "b"), ("w2", "a")]
     assert held_out.lost_anomalies.tolist() == [0, 9]
 
 
-def test_random_control_silences_as_many_notifications_and_is_reproducible():
-    times = pd.date_range(FIRST, periods=60, freq=HOUR)
+def small_window(hours, *, start, end, name="w"):
+    """An old rare, a repeat at 20 h and a fault from 40 h to 43 h, with alarms at `hours`."""
+    times = pd.date_range(FIRST, periods=80, freq=HOUR)
     events = pd.DataFrame(
         {
             "event_id": ["old", "rare", "fault"],
             "category": ["rare", "rare", "anomaly"],
             "event_class": ["A", "A", "B"],
             "start": times[[0, 20, 40]],
-            "end": times[[1, 21, 41]],
+            "end": times[[1, 21, 43]],
             "split": "train",
         }
     )
     truth = Manifest(events, events[["event_id", "start", "end"]].assign(channel="x"))
-    active = pd.DataFrame({"start": times[[20, 40]], "end": times[[21, 41]]})
+    active = pd.DataFrame({"start": times[hours], "end": times[hours] + HOUR / 2})
     config = configurations()["gap1h-wait1h-ref24h-t0.125-contrast"]
     window = prepare_window(
-        active, truth, config, start=times[10], end=times[59], test_start=times[59]
+        active, truth, config, start=times[start], end=times[end], test_start=times[-1]
     )
-    draws = random_control([(window, 1)], repeats=200, seed=7)
-    # One of the two is silenced each time: either the repeat or the fault, never both.
-    assert (draws.alerted_known_rares == draws.lost_anomalies).all()
-    # Silencing both leaves nothing alerted, as the evaluator says for an empty set.
-    both = random_control([(window, 2)], repeats=1, seed=7).iloc[0]
-    assert (both.alerted_known_rares, both.lost_anomalies) == (0, 1)
-    assert window.report(set()).repetition.hits == 0
-    assert 0.3 < draws.lost_anomalies.mean() < 0.7
-    pd.testing.assert_frame_equal(draws, random_control([(window, 1)], repeats=200, seed=7))
+    return Case("std", name, window, {}, [])
+
+
+def test_fast_random_control_matches_the_official_one():
+    window = small_window([12, 20, 30, 40, 50], start=10, end=60).window
+    official = random_silence_reports(
+        window.events,
+        window.notes,
+        window.matches,
+        silenced=2,
+        known_rare=window.known_rare,
+        overlapping_rare=window.overlapping_rare,
+        valid_hours=window.valid_hours,
+        alarm_hours=window.alarm_hours,
+        repetitions=50,
+        seed=7,
+    )
+    fast = random_reports(window, silenced=2, repeats=50, seed=7)
+    keys = ["anomaly_recall", "repetition", "alerted_anomaly_ids", "alerted_known_rare_ids"]
+    for key in keys:
+        assert [getattr(r, key) for r in fast] == [getattr(r, key) for r in official]
+    assert len({r.anomaly_recall for r in fast}) == 2  # The draws do differ.
+
+
+def test_pooling_adds_counts_and_joins_ids():
+    first = small_window([20], start=10, end=35).window.baseline
+    second = small_window([40], start=35, end=60).window.baseline
+    total = pool([first, second])
+    assert (total.anomaly_recall, total.repetition) == (Rate(1, 1), Rate(1, 1))
+    assert total.alerted_anomaly_ids == {"fault"}
+
+
+def test_an_anomaly_silenced_across_the_edge_is_reported():
+    # The fault starts at 40 h, before the edge at 41 h. Its notification is decided after it.
+    before = small_window([20, 40], start=10, end=41, name="a")
+    after = small_window([40], start=41, end=60, name="b")
+    assert before.window.baseline.alerted_anomaly_ids == set()
+    assert after.window.baseline.anomaly_recall.total == 0
+    emitted = [case.window.score(AlwaysEmit())[1] for case in (before, after)]
+    assert edge_silenced([before, after], emitted) == set()
+    silenced = [emitted[0], emitted[1].assign(emitted=False)]
+    assert edge_silenced([before, after], silenced) == {"fault"}

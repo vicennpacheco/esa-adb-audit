@@ -13,27 +13,36 @@ import platform
 import subprocess
 import sys
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache, partial
 from importlib.metadata import version
 from itertools import product
 from pathlib import Path
-from random import Random
 
 import numpy as np
 import pandas as pd
 
 from esa_audit.controls import PerfectClassMemory, random_silence
 from esa_audit.descriptors import simple_descriptor
-from esa_audit.evaluation import Report, compare
-from esa_audit.experiment import HOUR, TICK, Config, Window, event_examples, prepare_window
+from esa_audit.evaluation import Rate, Report, compare
+from esa_audit.experiment import (
+    HOUR,
+    TICK,
+    Config,
+    Descriptor,
+    Window,
+    event_examples,
+    prepare_window,
+)
 from esa_audit.global_std import detect, fit_global_std
 from esa_audit.grid import STEP, annotated_mask, flags_to_active, resample_channel
 from esa_audit.manifest import TEST_START, Manifest, build_manifest
 from esa_audit.memory import Example, NearestMemory
 from esa_audit.replay import AlwaysEmit, Cooldown, Policy
+from esa_audit.robustness import run_robustness
 from esa_audit.selection import choose, temporal_windows
+from esa_audit.verdict import Verdict, evaluate_verdict
 
 DAY = pd.Timedelta("1D")
 TOLERANCE = 5.0  # GlobalSTD sigmas.
@@ -51,8 +60,12 @@ THRESHOLDS = [0.125, 0.25, 0.5, 1.0]
 LAGS = [0 * HOUR, 2 * HOUR, DAY, 3 * DAY, 7 * DAY]
 COOLDOWNS = [DAY, 3 * DAY, 7 * DAY]
 
+# Wrong operator answers.
+ERROR_RATES = [0.05, 0.1]
+ERROR_SEEDS = range(20)
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, eq=False)  # Compared by identity, so it can be a cache key.
 class Period:
     """One validation window with its alarms and the channel scales learned before it."""
 
@@ -77,8 +90,15 @@ class Case:
     examples: Sequence[Example]
 
 
+DescriptorFor = Callable[[Period, Config], Descriptor]
+
+
 def window_name(start: pd.Timestamp, end: pd.Timestamp) -> str:
     return f"{start:%Y-%m-%d}_{end:%Y-%m-%d}"
+
+
+def pair_name(config: Config) -> str:
+    return f"gap{config.gap // HOUR}h-wait{config.wait // HOUR}h"
 
 
 def configurations() -> dict[str, Config]:
@@ -87,10 +107,10 @@ def configurations() -> dict[str, Config]:
     for gap, wait, reference, threshold, contrast in product(
         GAPS, WAITS, REFERENCES, THRESHOLDS, [True, False]
     ):
-        name = f"gap{gap // HOUR}h-wait{wait // HOUR}h-ref{reference // HOUR}h-t{threshold:g}"
-        name += "-contrast" if contrast else "-simple"
         window = wait + LOOK_BACK
-        configs[name] = Config(gap, wait, MAX_DURATION, window, reference, threshold, contrast)
+        config = Config(gap, wait, MAX_DURATION, window, reference, threshold, contrast)
+        name = f"{pair_name(config)}-ref{reference // HOUR}h-t{threshold:g}"
+        configs[name + ("-contrast" if contrast else "-simple")] = config
     return configs
 
 
@@ -115,14 +135,15 @@ def open_telemetry(
 ) -> pd.DataFrame:
     """Put telemetry in [start, end) on the 30-second grid, kept on disk to save memory."""
     index = pd.date_range(start, end, freq=STEP, inclusive="left")
-    values = np.lib.format.open_memmap(
-        path, "w+", dtype="float32", shape=(len(index), len(channels)), fortran_order=True
-    )
-    for i, name in enumerate(channels):
-        # The filter drops later rows while reading, so they never reach this program.
-        channel = pd.read_parquet(directory / f"{name}.parquet", filters=[("timestamp", "<", end)])
-        values[:, i] = resample_channel(channel, index)
-    values.flush()
+    layout = {"descr": "<f4", "fortran_order": True, "shape": (len(index), len(channels))}
+    with path.open("wb") as file:
+        np.lib.format.write_array_header_1_0(file, layout)
+        for name in channels:
+            # The filter drops later rows while reading, so they never reach this program.
+            channel = pd.read_parquet(
+                directory / f"{name}.parquet", filters=[("timestamp", "<", end)]
+            )
+            resample_channel(channel, index).to_numpy(dtype="<f4").tofile(file)
     return pd.DataFrame(np.load(path, mmap_mode="r"), index=index, columns=channels, copy=False)
 
 
@@ -143,20 +164,12 @@ def run_global_std(
 
 
 def prepare(
-    grid: pd.DataFrame, manifest: Manifest, periods: Sequence[Period], config: Config
+    manifest: Manifest, periods: Sequence[Period], config: Config, descriptor_for: DescriptorFor
 ) -> list[Case]:
     """Compute everything that does not depend on the threshold or the contrast."""
     cases = []
     for period in periods:
-        descriptor = cache(
-            partial(
-                simple_descriptor,
-                grid,
-                window=config.window,
-                reference=config.reference,
-                scale=period.scale,
-            )
-        )
+        descriptor = descriptor_for(period, config)
         examples = event_examples(
             manifest,
             descriptor,
@@ -185,6 +198,7 @@ def count(window: Window, report: Report, silenced: int) -> dict[str, object]:
     """Count events with and without a policy, starting with the columns `choose` needs."""
     baseline = window.baseline
     lost = compare(baseline, report).lost_anomaly_ids
+    classes = window.events.set_index("event_id")["event_class"]
     return {
         "anomalies": baseline.anomaly_recall.total,
         "alerted_anomalies": baseline.anomaly_recall.hits,
@@ -197,7 +211,7 @@ def count(window: Window, report: Report, silenced: int) -> dict[str, object]:
         "baseline_unannotated": baseline.unannotated_notifications,
         "unannotated": report.unannotated_notifications,
         "valid_hours": window.valid_hours,
-        "lost_ids": " ".join(sorted(lost)),
+        "lost_ids": " ".join(f"{name}:{classes[name]}" for name in sorted(lost)),
     }
 
 
@@ -229,32 +243,86 @@ def perfect_class(window: Window) -> PerfectClassMemory:
     return PerfectClassMemory(by_notification, known_since.to_dict())
 
 
-def notifications_by_event(window: Window, event_ids: Iterable[str]) -> list[set[int]]:
-    """Return, for each event, the notifications that alerted of it."""
-    matches = window.matches[window.matches.event_id.isin(event_ids)]
-    return [set(ids) for _, ids in matches.groupby("event_id")["notification_id"]]
+def random_reports(window: Window, *, silenced: int, repeats: int, seed: int) -> list[Report]:
+    """Do the same as `verdict.random_silence_reports`, about ten times faster.
 
-
-def random_control(cases: Sequence[tuple[Window, int]], *, repeats: int, seed: int) -> pd.DataFrame:
-    """Silence the given number of notifications of each window at random, many times.
-
-    Each row adds up one repetition over all windows. An event stays alerted while any of
-    its notifications is emitted.
+    An event stays alerted while any of its notifications is emitted. Only the fields that
+    the verdict reads are updated: event counts and IDs.
     """
-    seeds = Random(seed)
-    alerted, lost = np.zeros(repeats, dtype=int), np.zeros(repeats, dtype=int)
-    for window, silenced in cases:
-        ids = window.notes.notification_id.tolist()
-        rares = notifications_by_event(window, window.baseline.alerted_known_rare_ids)
-        anomalies = notifications_by_event(window, window.baseline.alerted_anomaly_ids)
-        for i in range(repeats):
-            emitted = random_silence(ids, silenced=silenced, seed=seeds.getrandbits(32))
-            alerted[i] += sum(not emitted.isdisjoint(event) for event in rares)
-            lost[i] += sum(emitted.isdisjoint(event) for event in anomalies)
-    return pd.DataFrame({"alerted_known_rares": alerted, "lost_anomalies": lost})
+    base = window.baseline
+    notes = window.matches.groupby("event_id")["notification_id"].agg(set)
+    ids = window.notes["notification_id"].tolist()
+    reports = []
+    for draw in np.random.default_rng(seed).integers(0, 2**63, size=repeats):
+        emitted = random_silence(ids, silenced=silenced, seed=int(draw))
+        anomalies = {e for e in base.alerted_anomaly_ids if not emitted.isdisjoint(notes[e])}
+        rares = {e for e in base.alerted_known_rare_ids if not emitted.isdisjoint(notes[e])}
+        reports.append(
+            replace(
+                base,
+                anomaly_recall=Rate(len(anomalies), base.anomaly_recall.total),
+                repetition=Rate(len(rares), base.repetition.total),
+                alerted_anomaly_ids=frozenset(anomalies),
+                alerted_known_rare_ids=frozenset(rares),
+            )
+        )
+    return reports
 
 
-def leave_one_window_out(results: pd.DataFrame, *, max_lost_fraction: float) -> pd.DataFrame:
+def pool(reports: Sequence[Report]) -> Report:
+    """Add up the windows. Each event is scored in one window only, so nothing repeats."""
+
+    def total(name: str) -> Rate:
+        rates = [getattr(report, name) for report in reports]
+        return Rate(sum(rate.hits for rate in rates), sum(rate.total for rate in rates))
+
+    return Report(
+        anomaly_recall=total("anomaly_recall"),
+        repetition=total("repetition"),
+        novel_rare_alerted=total("novel_rare_alerted"),
+        overlapping_rare_alerted=total("overlapping_rare_alerted"),
+        unannotated_notifications=sum(report.unannotated_notifications for report in reports),
+        unannotated_per_1000h=None,
+        alarm_hours=sum(report.alarm_hours for report in reports),
+        alarm_fraction=None,
+        alerted_anomaly_ids=frozenset().union(*(r.alerted_anomaly_ids for r in reports)),
+        alerted_known_rare_ids=frozenset().union(*(r.alerted_known_rare_ids for r in reports)),
+    )
+
+
+def judge(
+    cases: Sequence[Case], decisions: Sequence[pd.DataFrame], *, repeats: int, seed: int
+) -> Verdict:
+    """Apply the criteria of the design to one detector, adding up its windows."""
+    policy, randoms = [], []
+    for i, (case, decided) in enumerate(zip(cases, decisions, strict=True)):
+        policy.append(case.window.report(set(decided.loc[decided.emitted, "notification_id"])))
+        silenced = int((~decided.emitted).sum())
+        randoms.append(
+            random_reports(case.window, silenced=silenced, repeats=repeats, seed=seed + i)
+        )
+    baseline = pool([case.window.baseline for case in cases])
+    return evaluate_verdict(baseline, pool(policy), [pool(r) for r in zip(*randoms, strict=True)])
+
+
+def edge_silenced(cases: Sequence[Case], decisions: Sequence[pd.DataFrame]) -> set[str]:
+    """Return anomalies silenced just after an edge that no window counts as lost.
+
+    They start in one window, which scores them, but their notification is decided in the next.
+    """
+    missing = set()
+    for i in range(1, len(cases)):
+        before, after = cases[i - 1].window, cases[i].window
+        scored = before.events[(before.events.split == "test")]
+        anomalies = set(scored.loc[scored.category == "anomaly", "event_id"])
+        decided = after.matches.merge(decisions[i], on="notification_id")
+        silenced = set(decided["event_id"]) - set(decided.loc[decided.emitted, "event_id"])
+        # If the earlier window alerted of it, that window already counts it, lost or not.
+        missing |= (anomalies & silenced) - before.baseline.alerted_anomaly_ids
+    return missing
+
+
+def leave_one_window_out(results: pd.DataFrame, max_lost_fraction: float) -> pd.DataFrame:
     """Score each window with the configuration chosen on the others.
 
     Choosing and scoring on the same windows is optimistic; this shows by how much.
@@ -267,22 +335,9 @@ def leave_one_window_out(results: pd.DataFrame, *, max_lost_fraction: float) -> 
     return pd.concat(rows, ignore_index=True)
 
 
-def summarize(rows: pd.DataFrame) -> pd.DataFrame:
-    """Add up the windows of each policy and detector."""
-    keys = ["policy", "detector"]
-    lost = rows.groupby(keys, sort=False)["lost_ids"].agg(lambda ids: " ".join(filter(None, ids)))
-    counts = rows.drop(columns=["window", "lost_ids"]).groupby(keys, sort=False).sum()
-    return counts.join(lost).reset_index()
-
-
-def evaluate_chosen(
-    cases: Sequence[Case], config: Config, *, repeats: int, seed: int
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Compare the chosen memory with its variants and controls.
-
-    Returns the counts per window, their sums and every decision.
-    """
-    policies = {"always_emit": lambda case: AlwaysEmit()}
+def policies_for(config: Config) -> dict[str, Callable[[Case], Policy]]:
+    """Return the memory variants of the design (5.5) and its controls (5.6)."""
+    policies: dict[str, Callable[[Case], Policy]] = {"always_emit": lambda case: AlwaysEmit()}
     for contrast, suffix in [(True, "+contrast"), (False, "+simple")]:
         variant = replace(config, contrast=contrast)
         policies["history+learning" + suffix] = partial(memory, config=variant)
@@ -291,36 +346,74 @@ def evaluate_chosen(
     for duration in COOLDOWNS:
         policies[f"cooldown_{duration // DAY}d"] = lambda case, d=duration: Cooldown(d)
     policies["perfect_class"] = lambda case: perfect_class(case.window)
+    return policies
 
-    rows, decisions = [], []
-    for policy, build in policies.items():
-        for case in cases:
-            counts, decided = measure(case, build(case))
-            rows.append({"policy": policy} | counts)
-            labels = {"policy": policy, "detector": case.detector, "window": case.period}
-            decisions.append(case.window.notes.merge(decided).assign(**labels))
-    rows = pd.DataFrame(rows)
 
-    summary = summarize(rows)
-    for i, row in summary.iterrows():
-        silenced = rows[(rows.policy == row.policy) & (rows.detector == row.detector)]
-        silenced = silenced.set_index("window")["silenced_notifications"]
-        windows = [
-            (case.window, silenced[case.period]) for case in cases if case.detector == row.detector
-        ]
-        draws = random_control(windows, repeats=repeats, seed=seed)
-        as_good = (draws.alerted_known_rares <= row.alerted_known_rares) & (
-            draws.lost_anomalies <= row.lost_anomalies
+def evaluate_chosen(
+    cases: Sequence[Case], config: Config, *, repeats: int, seed: int
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Compare the chosen memory with its variants and controls.
+
+    Returns the counts per window, their sums with the verdict, and every decision.
+    """
+    rows, totals, decisions = [], [], []
+    for policy, build in policies_for(config).items():
+        for detector in dict.fromkeys(case.detector for case in cases):
+            own = [case for case in cases if case.detector == detector]
+            counts, decided = zip(*(measure(case, build(case)) for case in own), strict=True)
+            rows += [{"policy": policy} | row for row in counts]
+            decisions += [
+                case.window.notes.merge(table).assign(
+                    policy=policy, detector=detector, window=case.period
+                )
+                for case, table in zip(own, decided, strict=True)
+            ]
+            table = pd.DataFrame(counts).drop(columns=["detector", "window", "lost_ids"])
+            verdict = judge(own, decided, repeats=repeats, seed=seed)
+            points = np.array(verdict.random_points)  # (lost, avoided) of each repetition.
+            totals.append(
+                {"policy": policy, "detector": detector}
+                | table.sum().to_dict()
+                | {
+                    "lost_ids": " ".join(row["lost_ids"] for row in counts if row["lost_ids"]),
+                    "edge_silenced_ids": " ".join(sorted(edge_silenced(own, decided))),
+                    "random_as_good": verdict.random_matches.hits,
+                    "random_repeats": verdict.random_matches.total,
+                    "random_mean_lost": points[:, 0].mean(),
+                    "random_mean_avoided": points[:, 1].mean(),
+                    "passes_a": verdict.repetition_reduction.passed,
+                    "passes_b": verdict.lost_anomalies.passed,
+                    "passes_c": verdict.random_control.passed,
+                    "verdict": verdict.status,
+                }
+            )
+    return pd.DataFrame(rows), pd.DataFrame(totals), pd.concat(decisions, ignore_index=True)
+
+
+def wrong_answers(cases: Sequence[Case], config: Config) -> pd.DataFrame:
+    """Repeat the measurement with an operator who sometimes answers the opposite."""
+    trials = []
+    for case in cases:
+        trial = run_robustness(
+            case.window.notes,
+            case.window.matches,
+            case.window.events,
+            case.vectors,
+            examples=case.examples,
+            threshold=config.threshold,
+            overlapping_rare=case.window.overlapping_rare,
+            test_start=TEST_START["mission1"],
+            probabilities=ERROR_RATES,
+            seeds=ERROR_SEEDS,
         )
-        summary.loc[i, "random_as_good"] = as_good.sum()
-        summary.loc[i, "random_repeats"] = repeats
-        summary.loc[i, "random_mean_known_rares"] = draws.alerted_known_rares.mean()
-        summary.loc[i, "random_mean_lost"] = draws.lost_anomalies.mean()
-    return rows, summary, pd.concat(decisions, ignore_index=True)
+        trials.append(trial.assign(detector=case.detector, window=case.period))
+    trials = pd.concat(trials, ignore_index=True)
+    trials["lost_ids"] = trials["lost_ids"].map(lambda ids: " ".join(sorted(ids)))
+    return trials
 
 
 def peak_memory_mb() -> float:
-    """Return the most memory this process has used, counting mapped files."""
+    """Return the most memory used so far. It counts the pages of the telemetry file in use."""
     if sys.platform == "win32":
         query = f"(Get-Process -Id {os.getpid()}).PeakWorkingSet64"
         shell = ["powershell", "-NoProfile", "-Command", query]
@@ -385,32 +478,55 @@ def main(argv: Sequence[str] | None = None) -> None:
         periods.append(Period(start, end, alarms, scale))
         print(f"{window_name(start, end)}: alarms ready", flush=True)
 
+    @cache
+    def describe(period: Period, window: pd.Timedelta, reference: pd.Timedelta) -> Descriptor:
+        # Remembering each instant lets every gap and detector share the same descriptors.
+        return cache(
+            partial(simple_descriptor, grid, window=window, reference=reference, scale=period.scale)
+        )
+
     configs = configurations()
     # Configurations that only differ in threshold or contrast share the same preparation.
-    groups: dict[Config, list[str]] = {}
-    for name, config in configs.items():
-        groups.setdefault(replace(config, threshold=0, contrast=False), []).append(name)
+    prepared: dict[Config, list[Case]] = {}
     rows = []
-    for number, (shared, names) in enumerate(groups.items(), start=1):
-        cases = prepare(grid, manifest, periods, shared)
-        for name in names:
-            for case in cases:
-                counts, _ = measure(case, memory(case, configs[name]))
-                rows.append({"config_id": name} | counts)
-        print(f"group {number}/{len(groups)} done", flush=True)
+    for name, config in configs.items():
+        shared = replace(config, threshold=0, contrast=False)
+        if shared not in prepared:
+            prepared[shared] = prepare(
+                manifest, periods, shared, lambda p, c: describe(p, c.window, c.reference)
+            )
+        for case in prepared[shared]:
+            counts, _ = measure(case, memory(case, config))
+            rows.append({"config_id": name, "pair": pair_name(config)} | counts)
+        pd.DataFrame(rows).to_csv(args.out / "configurations.csv", index=False)
+        print(f"{name} measured", flush=True)
     results = pd.DataFrame(rows)
-    results.to_csv(args.out / "configurations.csv", index=False)
 
-    chosen = choose(results, max_lost_fraction=MAX_LOST_FRACTION)
-    held_out = leave_one_window_out(results, max_lost_fraction=MAX_LOST_FRACTION)
-    held_out.to_csv(args.out / "leave_one_window_out.csv", index=False)
-    cases = prepare(grid, manifest, periods, configs[chosen])
-    by_window, summary, decisions = evaluate_chosen(
-        cases, configs[chosen], repeats=args.repeats, seed=args.seed
-    )
-    by_window.to_csv(args.out / "policies.csv", index=False)
-    summary.to_csv(args.out / "summary.csv", index=False)
-    decisions.to_csv(args.out / "decisions.csv", index=False)
+    # Gap and wait change what the detector alerts of, so each pair is a separate choice.
+    chosen = {}
+    tables: dict[str, list[pd.DataFrame]] = {}
+
+    def save(name: str, pair: str, table: pd.DataFrame) -> None:
+        tables.setdefault(name, []).append(table.assign(pair=pair))
+        pd.concat(tables[name]).to_csv(args.out / f"{name}.csv", index=False)
+
+    for pair, own in results.groupby("pair"):
+        chosen[pair] = choose(own, max_lost_fraction=MAX_LOST_FRACTION)
+        if len(windows) > 1:
+            save("leave_one_window_out", pair, leave_one_window_out(own, MAX_LOST_FRACTION))
+        config = configs[chosen[pair]]
+        cases = prepared[replace(config, threshold=0, contrast=False)]
+        by_window, summary, decisions = evaluate_chosen(
+            cases, config, repeats=args.repeats, seed=args.seed
+        )
+        save("policies", pair, by_window)
+        save("summary", pair, summary)
+        save("decisions", pair, decisions)
+        print(f"{pair}: chosen {chosen[pair]}", flush=True)
+    for pair, name in chosen.items():
+        cases = prepared[replace(configs[name], threshold=0, contrast=False)]
+        save("robustness", pair, wrong_answers(cases, configs[name]))
+        print(f"{pair}: wrong answers done", flush=True)
 
     metadata = {
         "commit": git("rev-parse", "HEAD"),
@@ -425,6 +541,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             "max_lost_fraction": MAX_LOST_FRACTION,
             "lags": [str(lag) for lag in LAGS],
             "repeats": args.repeats,
+            "operator_error_rates": ERROR_RATES,
+            "operator_error_seeds": len(ERROR_SEEDS),
         },
         "smed_sha256": {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in smed_files.values()
@@ -439,7 +557,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         "peak_memory_mb": round(peak_memory_mb()),
     }
     (args.out / "run.json").write_text(json.dumps(metadata, indent=2), encoding="utf8")
-    print(f"chosen: {chosen}")
 
 
 if __name__ == "__main__":
