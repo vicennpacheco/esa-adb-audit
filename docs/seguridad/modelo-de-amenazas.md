@@ -63,7 +63,9 @@ Fecha: 2026-12-27 · Rama base: `fase4/integracion` · Referencia: [#35](https:/
   - Rechaza otros nombres de dominio con `TrustedHostMiddleware` (`127.0.0.1`, `localhost`), exige `Content-Type: application/json` en todo `POST` para bloquear formularios CSRF, añade `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` y `Cache-Control: no-store`, y desactiva `/docs` y `/redoc` para no cargar scripts externos (`src/esa_audit/tool/app.py:14-18,24,29-38`).
   - Valida las respuestas con `Literal["normal", "anomaly", "withdrawn"]` y `CHECK` en SQLite, usa consultas SQL parametrizadas (`?`), solo inserta filas nuevas en `answers` (sin `UPDATE` ni `DELETE`), vincula cada sesión a la huella SHA-256 de la fuente (`fingerprint`) y escapa toda la interfaz mediante `textContent` sin `innerHTML` (`src/esa_audit/tool/app.py:57`; `src/esa_audit/tool/session.py:16,29-33,45-51,72-109`; `src/esa_audit/tool/static/app.js:1`).
   - La carga de datos reales rechaza el periodo de test (`src/esa_audit/tool/sources.py:194-200`).
-- **Qué falta:** comprobar explícitamente la cabecera `Origin` (además de `Content-Type: application/json`) en peticiones `POST`, y añadir encadenamiento criptográfico (hash de cada fila con la anterior) sobre la tabla `answers` para detectar si alguien borra o altera el archivo `.sqlite` en disco fuera de la aplicación (#35).
+  - Cada POST exige el `Origin` exacto de la página (esquema, nombre y puerto). Si aparece `Sec-Fetch-Site`, debe indicar `same-origin`. Un programa local puede enviar ambas cabeceras a voluntad.
+  - Cada ejecución encadena decisiones y respuestas con SHA-256. Se comprueban todas al abrir y la activa antes de añadir filas. Una base antigua sin huellas se conserva y se pide otra ruta.
+- **Límites:** se detectan ediciones accidentales, borrados intermedios y cambios de orden. Quien pueda reescribir SQLite puede recalcular la cadena o borrar el final. Para detectar esos cambios, guarda fuera la salida de `--verify` al cerrar y compárala antes de continuar.
 
 ### 3.6 Respuestas falsas del operador que envenenan la memoria
 

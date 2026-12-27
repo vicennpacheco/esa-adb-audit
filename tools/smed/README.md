@@ -13,11 +13,15 @@ environment, because its pinned numeric stack (`numpy==2.2.6`, `pandas==2.3.3`,
   Never invokes `run_smed`, `eval_channel`, `warm_up`, `metrics_light`, or any metric code.
 - Uses the published SMED parameters (`query_length=100`, `reference_length=750`,
   `slide_length=5`, `k=1.5`, `p=0.1`) and replicates `warm_up` label exclusion (using only
-  labels prior to `--score-start`) and Tukey thresholding.
+  events that ended before `--score-start`) and Tukey thresholding.
 - **Test-split guard:** `--score-end` is mandatory and must not exceed the mission test
   cutoff (`2007-01-01` for `mission1`, `2001-10-01` for `mission2`). Violations fail
-  immediately before reading any channel files. There is intentionally no override flag
+  immediately before reading any channel files. The end is exclusive, so a sample exactly at the
+  cutoff is not scored. There is intentionally no override flag
   until the evaluation protocol is frozen.
+- **Mission folder:** the channels and the labels must be in one folder with the name of the
+  mission (`mission1/channels`, `mission1/labels.csv`). Otherwise the Mission1 cutoff could be
+  applied to Mission2 data. This is also checked before reading anything.
 - **Closed active spans:** Outputs a Parquet table with columns `start` and `end`
   (timezone-naive UTC `datetime64`), sorted and merged across channels. Semi-open runs
   `[a, b)` are stored as closed `[a, b - 1 µs]`. No span extends past `--score-end`, and
@@ -33,14 +37,14 @@ environment, because its pinned numeric stack (`numpy==2.2.6`, `pandas==2.3.3`,
 
 ```bash
 uv run --project tools/smed python tools/smed/run_smed.py \
-  --channels-dir DIR \
+  --channels-dir data/mission1/channels \
   --channels channel_41 channel_42 \
   --mission mission1 \
   --max-gap 10min \
   --warmup-start 2005-01-01T00:00:00 \
   --score-start 2006-01-01T00:00:00 \
   --score-end 2006-06-01T00:00:00 \
-  --labels labels.csv \
+  --labels data/mission1/labels.csv \
   --out active.parquet
 ```
 

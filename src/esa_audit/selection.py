@@ -15,6 +15,10 @@ _COUNTS = [
 ]
 
 
+class NoEligibleConfiguration(ValueError):
+    """Every configuration loses too many anomalies."""
+
+
 def temporal_windows(
     boundaries: Sequence[pd.Timestamp], *, test_start: pd.Timestamp
 ) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
@@ -59,7 +63,9 @@ def choose(results: pd.DataFrame, *, max_lost_fraction: float) -> str:
     lost_fraction = totals["lost_anomalies"] / totals["alerted_anomalies"]
     allowed = totals[lost_fraction <= max_lost_fraction].reset_index()
     if allowed.empty:
-        raise ValueError(f"No configuration loses at most {max_lost_fraction:.0%} of anomalies")
+        raise NoEligibleConfiguration(
+            f"No configuration loses at most {max_lost_fraction:.0%} of anomalies"
+        )
 
     # `known_rares` is the same for every config, so fewer alerts means a lower repetition rate.
     order = ["alerted_known_rares", "silenced_notifications", "config_id"]

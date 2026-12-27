@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from esa_audit import experiment
+from esa_audit.descriptors import simple_descriptor
 from esa_audit.episodes import build_notifications
-from esa_audit.experiment import Config, event_examples, run_window
+from esa_audit.experiment import Config
 from esa_audit.manifest import Manifest
 from esa_audit.memory import Example, NearestMemory
 from esa_audit.replay import replay
@@ -37,6 +41,20 @@ BASE_CONFIG = Config(
     threshold=0.1,
     contrast=True,
 )
+
+
+def event_examples(manifest, grid, *, window, reference, scale, **options):
+    """Call the current function, which takes the descriptor instead of the grid."""
+    descriptor = partial(simple_descriptor, grid, window=window, reference=reference, scale=scale)
+    return experiment.event_examples(manifest, descriptor, window=window, **options)
+
+
+def run_window(active, grid, manifest, config, *, scale, **options):
+    """Call the current function, which takes the descriptor instead of the grid."""
+    descriptor = partial(
+        simple_descriptor, grid, window=config.window, reference=config.reference, scale=scale
+    )
+    return experiment.run_window(active, manifest, config, descriptor=descriptor, **options)
 
 
 def _manifest(rows: list[tuple[object, ...]]) -> Manifest:
@@ -223,40 +241,15 @@ def test_future_alarm_does_not_create_past_notification_in_run_window() -> None:
     pd.testing.assert_frame_equal(orig, pert)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "episodes.build_notifications with wait=0 decides at w_start + max_duration "
-        "by peeking whether the active span continues strictly past that instant"
-    ),
-)
-def test_zero_wait_peeks_past_max_duration_at_exact_boundary() -> None:
-    t0, t1 = pd.Timestamp("2000-01-01 01:00:00"), pd.Timestamp("2000-01-01 03:00:00")
-    n_exact = build_notifications(
-        pd.DataFrame({"start": [t0], "end": [t1]}),
-        gap=HOUR,
-        wait=pd.Timedelta(0),
-        max_duration=2 * HOUR,
+def test_zero_wait_is_rejected() -> None:
+    # At max_duration, no wait would mean peeking whether the alarm continues.
+    active = pd.DataFrame(
+        {"start": [pd.Timestamp("2000-01-01")], "end": [pd.Timestamp("2000-01-02")]}
     )
-    n_ext = build_notifications(
-        pd.DataFrame({"start": [t0], "end": [t1 + pd.Timedelta("1s")]}),
-        gap=HOUR,
-        wait=pd.Timedelta(0),
-        max_duration=2 * HOUR,
-    )
-    pd.testing.assert_frame_equal(
-        n_exact[n_exact.decision_time <= t1].reset_index(drop=True),
-        n_ext[n_ext.decision_time <= t1].reset_index(drop=True),
-    )
+    with pytest.raises(ValueError, match="wait must be > 0"):
+        build_notifications(active, gap=HOUR, wait=pd.Timedelta(0), max_duration=2 * HOUR)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "replay.replay accepts NaT in events['end'] and silently falls back to "
-        "delivering operator feedback immediately at decision_time"
-    ),
-)
 def test_replay_rejects_nat_event_end() -> None:
     events = pd.DataFrame({"event_id": ["e1"], "category": ["rare"], "end": [pd.NaT]})
     notifications = pd.DataFrame(

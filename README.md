@@ -1,18 +1,92 @@
 # ESA-ADB Audit
 
-Satellite operators receive alarms about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alarm again.
+Satellite operators receive alerts about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alert again.
 
-ESA-ADB Audit aims to add an **operator memory** on top of an anomaly detector. When an operator marks an alarm as normal, similar alarms would be held back later, along with the past case that explains why. Because a memory like this could also hide real faults, the project will measure both effects on the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121).
+ESA-ADB Audit adds an **operator memory** on top of any anomaly detector. When the operator marks an alert as normal, later alerts that look like it are held back, next to the past case that explains why. A memory like this could also hide real faults. So the project measures both effects on the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121).
+
+![An alert held back by mistake, compared with the case behind it](docs/tool/held-back.png)
+
+*The operator tool running its demo. The telemetry in this picture is synthetic.*
+
+## Try it
+
+You need Git and [uv](https://docs.astral.sh/uv/), which installs the right Python version. From the root of the repository:
+
+```
+uv run --extra tool python -m esa_audit.tool --demo
+```
+
+It opens `http://127.0.0.1:8000`. The demo uses synthetic telemetry, so there is nothing to download. Press `→` for the next alert, then `N` (normal) or `F` (fault). The [tool README](src/esa_audit/tool/README.md) walks through its seven alerts and explains how to use real telemetry.
+
+## How it works
+
+```mermaid
+flowchart LR
+    T[Telemetry] --> D[Detector] --> E[Alert episodes] --> M{Memory}
+    M -->|shown| O[Operator]
+    M -->|held back| H[Held-back list]
+    O -->|normal or fault| M
+```
+
+- A detector flags telemetry. Nearby flags are grouped into episodes, and each episode asks for one decision after a fixed wait.
+- A causal descriptor summarises the telemetry up to that moment.
+- The memory holds the alert if its nearest normal case is close enough and every known fault is further away. Otherwise it shows it.
+- The operator's answer is added to the memory. Held-back alerts are never deleted and can be reviewed.
+- The tool and the evaluation use the same memory code.
+
+## How it is evaluated
+
+- Every result is counted per event, with numerator and denominator.
+- Two numbers always go together: repeated alerts about known harmless events, and faults missed because of the memory.
+- The memory is compared with silencing the same number of alerts at random, with a simple cooldown, and with a perfect memory that knows the true class.
+- A simulated operator answers only alerts that were shown, and only once the events end. Changing the future must not change a past decision; a test checks this.
+- Thresholds, gaps, waits and descriptors are chosen on training data only. The test period (Mission1 from 2007-01-01, Mission2 from 2001-10-01) stays closed until the protocol is frozen in a commit.
+- There are two exceptions so far. The number and classes of test events have been inspected, and the official GlobalSTD replica ran on the test period to check our data preparation. Only its aggregate figures were looked at.
+- A guard refuses a test run whose configuration is not the frozen one. The main test runs once. If a bug appears, both results are kept.
+
+The full protocol and success criteria are in the [design document](docs/superpowers/specs/2026-12-26-esa-adb-audit-design.md) (in Spanish).
 
 ## Status
 
-In development. **There are no results yet**, and neither the memory nor the operator tool is on `main`.
+In development. On `main`:
 
-Working on `main`: safe reading of the official archives, the event manifest, alarm episodes and notifications, the simulated operator, and event-level metrics.
+- Safe reading of the official archives, the event manifest, alert episodes and event-level metrics.
+- Detectors: GlobalSTD, SMED and the published Telemanom-ESA-Pruned predictions.
+- Simple and TSPulse descriptors, the memory, the simulated operator, the controls and the training-only selection.
+- The test-period guard and the operator tool.
 
-## Setup
+Not done yet: connecting the guard to the test run, freezing the protocol, the single test run and the final report.
 
-You need Git and [uv](https://docs.astral.sh/uv/), which installs the right Python version for you. Clone the repository and run these commands from its root:
+The official GlobalSTD replica on Mission1 light detects 7 of 29 anomalies, the same as the published figure.
+
+## Results
+
+There are no test results yet. They will appear here after the single test run.
+
+On training data the memory does **not** meet its goal yet. The goal is to avoid at least half of the repeated alerts, lose at most one fault, and be matched by fewer than 5 % of random silences. These are the main comparison of each round (SMED detector, 1 h gap, 6 h wait):
+
+| Round | Memory | Repeats avoided | Faults lost | Random silences as good |
+|---|---|---:|---:|---:|
+| [Mission1, first](docs/resultados/entrenamiento.md) | All channels | 5/25 | 2/48 | 25/2,000 |
+| [Mission1, second](docs/resultados/descriptor-v2.md) | Only channels that stand out | 11/25 | 4/48 | 0/2,000 |
+| [Mission2, transferred](docs/resultados/mission2.md) | All channels | 2/183 | 0/13 | 1,271/2,000 |
+
+A memory that knew the true class of each event would avoid 173/183 repeats on Mission2 and lose 0/13 faults. The [next phase](docs/superpowers/specs/2026-12-27-parecido-aprendido.md) looks for a better measure of similarity. The reports are in Spanish.
+
+## Code layout
+
+| Path | What it holds |
+|---|---|
+| `src/esa_audit/archive.py`, `manifest.py` | Archive verification, Parquet conversion, event labels |
+| `src/esa_audit/global_std.py`, `telemanom.py`, `tools/smed/` | Detectors |
+| `src/esa_audit/episodes.py`, `descriptors.py`, `memory.py` | Episodes, descriptors, operator memory |
+| `src/esa_audit/replay.py`, `evaluation.py`, `controls.py` | Simulated operator, metrics, controls |
+| `src/esa_audit/selection.py`, `protocol.py`, `verdict.py` | Training-only selection, test guard, verdict |
+| `src/esa_audit/tool/` | Local web tool for the operator |
+| `tools/tspulse/` | Frozen TSPulse descriptors, in their own environment |
+| `docs/` | Design, decisions and research notes (in Spanish) |
+
+## Preparing the data
 
 ```
 uv sync --locked
@@ -28,12 +102,11 @@ To prepare Mission1, download `ESA-Mission1.zip` from [Zenodo](https://zenodo.or
 uv run esa-audit prepare --zip ESA-Mission1.zip --mission mission1 --out data/mission1
 ```
 
-## Planned evaluation protocol
+The original channels are pickles, which can run code when opened. `prepare` checks the official MD5 of the ZIP before opening them, and converts them to Parquet. Data stays in `data/`, which Git ignores.
 
-- Parameters will be chosen on training data only, and frozen in a commit before any detector runs on the test period. The number and classes of test events have already been inspected; no detector output has.
-- Each decision will use only information available at that moment.
-- Repeated alarms avoided will always be reported together with the faults missed because of the memory.
-- The memory will be compared with silencing the same number of alarms at random.
+## Security
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability. This is a research project, not software for operating satellites.
 
 ## Data and credits
 

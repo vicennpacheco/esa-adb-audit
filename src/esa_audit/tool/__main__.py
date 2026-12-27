@@ -2,15 +2,17 @@
 
 import argparse
 import socket
+import sqlite3
 import sys
 import threading
 import webbrowser
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
 
 from esa_audit.manifest import TEST_START
-from esa_audit.tool.session import Session
+from esa_audit.tool.session import Session, verify_database
 from esa_audit.tool.sources import demo_source, mission1_source
 
 HOST = "127.0.0.1"
@@ -20,6 +22,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m esa_audit.tool", description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--demo", action="store_true", help="use synthetic telemetry")
+    source.add_argument("--verify", action="store_true", help="check the saved audit chains")
     source.add_argument("--data", type=Path, metavar="DIR", help="folder with Mission1 converted")
     parser.add_argument("--start", type=pd.Timestamp, default=pd.Timestamp("2004-11-01"))
     parser.add_argument(
@@ -36,6 +39,19 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
+    if args.verify:
+        try:
+            with closing(sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                db.execute("BEGIN")
+                runs = verify_database(db)
+            if not runs:
+                raise ValueError("No saved runs.")
+            for run, (count, digest) in runs.items():
+                print(f"Run {run}, {count} entries, SHA-256 {digest}")
+            return 0
+        except (ValueError, sqlite3.Error) as error:
+            print(f"Cannot verify {args.db}: {error}", file=sys.stderr)
+            return 1
     try:
         import uvicorn
 
@@ -63,7 +79,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Cannot open the data: {error}", file=sys.stderr)
             return 1
         args.db.parent.mkdir(parents=True, exist_ok=True)
-        session = Session(source, args.db)
+        try:
+            session = Session(source, args.db)
+        except (ValueError, sqlite3.Error) as error:
+            print(f"Cannot open {args.db}: {error}", file=sys.stderr)
+            return 1
 
         url = f"http://{HOST}:{args.port}"
         print(f"{source.name} ready at {url}", flush=True)

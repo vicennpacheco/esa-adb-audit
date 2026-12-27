@@ -11,6 +11,14 @@ import pytest
 import run_smed
 
 
+@pytest.fixture
+def tmp_path(tmp_path: Path) -> Path:
+    """Return an empty Mission1 folder: the runner only accepts data from the named mission."""
+    folder = tmp_path / "mission1"
+    folder.mkdir()
+    return folder
+
+
 def _make_periodic_channel(
     start: pd.Timestamp,
     n_samples: int,
@@ -168,6 +176,38 @@ def test_cli_test_split_guard_exits_nonzero(tmp_path: Path) -> None:
             ]
         )
     assert exc_info.value.code != 0
+
+
+def test_sample_exactly_at_the_end_is_not_scored(tmp_path: Path, monkeypatch) -> None:
+    """The first sample of the test period sits exactly at the cutoff and must stay out."""
+    cutoff = run_smed.TEST_START["mission1"]
+    step = pd.Timedelta("10s")
+    channel = _make_periodic_channel(cutoff - 2_600 * step, 2_601)
+    assert channel["timestamp"].iloc[-1] == cutoff
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    channel.to_parquet(channels_dir / "channel_41.parquet", index=False)
+    _write_labels_csv(tmp_path / "labels.csv", [])
+    lengths = []
+
+    def record(values, threshold):
+        lengths.append(len(values))
+        return original(values, threshold)
+
+    original = run_smed.run_windows
+    monkeypatch.setattr(run_smed, "run_windows", record)
+    run_smed.run_smed_channels(
+        channels_dir=channels_dir,
+        channels=["channel_41"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=cutoff - 2_600 * step,
+        score_start=cutoff - 1_300 * step,
+        score_end=cutoff,
+        labels_path=tmp_path / "labels.csv",
+        out_path=tmp_path / "active.parquet",
+    )
+    assert lengths == [1_300, 1_300]  # Warm-up and scoring, without the last sample.
 
 
 def test_future_changes_do_not_alter_past_alerts(tmp_path: Path) -> None:
@@ -386,6 +426,83 @@ def test_warmup_excludes_labeled_windows(tmp_path: Path) -> None:
 
     assert active_unlabeled.empty
     assert not active_labeled.empty
+
+
+@pytest.mark.parametrize("mission", ["mission1", "mission2"])
+def test_test_period_is_dropped_while_reading(tmp_path: Path, mission: str) -> None:
+    """Rows from the cutoff on never reach the program, whatever they contain."""
+    folder = tmp_path.with_name(mission)
+    (folder / "channels").mkdir(parents=True)
+    cutoff = run_smed.TEST_START[mission]
+    step = pd.Timedelta("10s")
+    channel = _make_periodic_channel(cutoff - 2_600 * step, 2_600)
+    # Unsorted rows in the test period: noticing them would mean having read them.
+    later = pd.DataFrame({"timestamp": [cutoff + step, cutoff], "value": [1e9, -1e9]})
+    channel = pd.concat([channel, later.astype({"value": np.float32})], ignore_index=True)
+    channel.to_parquet(folder / "channels" / "channel_18.parquet", index=False)
+    _write_labels_csv(folder / "labels.csv", [])
+    active = run_smed.run_smed_channels(
+        channels_dir=folder / "channels",
+        channels=["channel_18"],
+        mission=mission,
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=cutoff - 2_600 * step,
+        score_start=cutoff - 1_300 * step,
+        score_end=cutoff,
+        labels_path=folder / "labels.csv",
+        out_path=folder / "active.parquet",
+    )
+    assert active.empty
+
+
+@pytest.mark.parametrize(
+    ("channels_dir", "labels", "channel"),
+    [
+        # Scoring Mission2 as if it were Mission1 would reach its test period.
+        ("mission2/channels", "mission2/labels.csv", "channel_18"),
+        ("mission1/channels", "mission2/labels.csv", "channel_18"),
+        ("mission2/channels", "mission1/labels.csv", "channel_18"),
+        ("mission1/../mission2/channels", "mission1/../mission2/labels.csv", "channel_18"),
+        ("mission1/channels", "mission1/labels.csv", "../../mission2/channels/channel_18"),
+    ],
+)
+def test_data_from_another_mission_is_rejected_before_reading(
+    tmp_path: Path, monkeypatch, channels_dir: str, labels: str, channel: str
+) -> None:
+    """Nothing is read unless every path belongs to the folder of the mission."""
+
+    def fail(*args, **kwargs):
+        pytest.fail("It read a file before checking the folder")
+
+    monkeypatch.setattr(run_smed.pd, "read_csv", fail)
+    monkeypatch.setattr(run_smed.pd, "read_parquet", fail)
+    root = tmp_path.parent
+    with pytest.raises(ValueError, match="mission1"):
+        run_smed.run_smed_channels(
+            channels_dir=root / channels_dir,
+            channels=[channel],
+            mission="mission1",
+            max_gap=pd.Timedelta("1h"),
+            warmup_start=pd.Timestamp("2001-01-01"),
+            score_start=pd.Timestamp("2001-06-01"),
+            score_end=pd.Timestamp("2002-01-01"),
+            labels_path=root / labels,
+            out_path=root / "active.parquet",
+        )
+
+
+def test_warmup_only_uses_events_finished_before_scoring(tmp_path: Path) -> None:
+    """An event still open when scoring starts has not been confirmed by anyone yet."""
+    path = tmp_path / "labels.csv"
+    rows = [
+        ("done", "channel_1", "2006-01-01T00:00:00Z", "2006-01-02T00:00:00Z"),
+        # This interval ended, but its event goes on in another channel.
+        ("open", "channel_1", "2006-01-03T00:00:00Z", "2006-01-04T00:00:00Z"),
+        ("open", "channel_2", "2006-01-03T00:00:00Z", "2006-01-06T00:00:00Z"),
+    ]
+    _write_labels_csv(path, rows)
+    assert run_smed.load_prior_labels(path, pd.Timestamp("2006-01-05"))["ID"].tolist() == ["done"]
+    assert len(run_smed.load_prior_labels(path, pd.Timestamp("2006-01-07"))) == 3
 
 
 def test_multichannel_union_merges_and_handles_empty(tmp_path: Path) -> None:

@@ -245,7 +245,7 @@ class TestBuildNotifications:
         result = build_notifications(
             df,
             gap=pd.Timedelta("10min"),
-            wait=pd.Timedelta("0s"),
+            wait=pd.Timedelta("5min"),
             max_duration=pd.Timedelta("1h"),
         )
         expected = pd.DataFrame(
@@ -253,7 +253,7 @@ class TestBuildNotifications:
                 "notification_id": [0, 1],
                 "episode_id": [0, 1],
                 "window_start": _dt_col(["2007-01-01 00:00", "2007-01-02 00:00"]),
-                "decision_time": _dt_col(["2007-01-01 00:00", "2007-01-02 00:00"]),
+                "decision_time": _dt_col(["2007-01-01 00:05", "2007-01-02 00:05"]),
             }
         )
         pd.testing.assert_frame_equal(result, expected)
@@ -462,7 +462,7 @@ def test_match_notifications_property_against_brute_force() -> None:
         )
 
         gap = pd.Timedelta(seconds=int(rng.integers(0, 25)))
-        wait = pd.Timedelta(seconds=int(rng.integers(0, 25)))
+        wait = pd.Timedelta(seconds=int(rng.integers(1, 25)))
         max_duration = wait + pd.Timedelta(seconds=int(rng.integers(1, 50)))
 
         notifications = build_notifications(

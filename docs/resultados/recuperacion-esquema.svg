@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#1f2937">
+<title>Dos casos de entrenamiento: una avería puntual que la rejilla ya enseña y una recuperación que repite lo visto</title>
+<rect width="760" height="470" fill="#fff"/>
+<defs><marker id="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#1d4ed8"/></marker></defs>
+<text x="20" y="30" text-anchor="start" font-weight="600" fill="#1f2937" font-size="15">Avería puntual id_109, canal 41: se ve sin recuperar nada</text>
+<text x="20" y="66" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">Muestras</text>
+<text x="20" y="96" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">Anotación</text>
+<text x="20" y="126" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">Rejilla, 30 s</text>
+<text x="20" y="156" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">Alarma</text>
+<line x1="130" x2="130" y1="48" y2="162" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<text x="130" y="178" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">19:55:00</text>
+<line x1="280" x2="280" y1="48" y2="162" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<text x="280" y="178" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">19:55:30</text>
+<line x1="430" x2="430" y1="48" y2="162" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<text x="430" y="178" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">19:56:00</text>
+<line x1="580" x2="580" y1="48" y2="162" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<text x="580" y="178" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">19:56:30</text>
+<line x1="730" x2="730" y1="48" y2="162" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<text x="730" y="178" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">19:57:00</text>
+<rect x="340.75" y="85" width="34.55" height="14" fill="#fdba74" stroke="#9a3412"/>
+<circle cx="225.3" cy="62" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<circle cx="340.75" cy="62" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<circle cx="375.3" cy="62" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<circle cx="525.3" cy="62" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<circle cx="675.3" cy="62" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<circle cx="130" cy="122" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<circle cx="280" cy="122" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<circle cx="430" cy="122" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<circle cx="580" cy="122" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<circle cx="730" cy="122" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<rect x="430" y="145" width="150" height="14" fill="#93c5fd" stroke="#1d4ed8"/>
+<text x="20" y="202" text-anchor="start" font-weight="400" fill="#475569" font-size="13">La alarma empieza 11 s después de acabar la anotación. El criterio oficial no la cuenta.</text>
+<text x="20" y="250" text-anchor="start" font-weight="600" fill="#1f2937" font-size="15">Recuperación en id_85, canal 43: el punto anterior ya la enseñaba</text>
+<text x="20" y="286" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">Muestras</text>
+<text x="20" y="316" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">Anotación</text>
+<text x="20" y="346" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">Rejilla, 30 s</text>
+<line x1="180" x2="180" y1="268" y2="382" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<text x="180" y="398" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">02:46:30</text>
+<line x1="330" x2="330" y1="268" y2="382" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<text x="330" y="398" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">02:47:00</text>
+<line x1="480" x2="480" y1="268" y2="382" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<text x="480" y="398" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">02:47:30</text>
+<line x1="630" x2="630" y1="268" y2="382" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<text x="630" y="398" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">02:48:00</text>
+<rect x="130" y="305" width="288.75" height="14" fill="#fdba74" stroke="#9a3412"/>
+<circle cx="156.25" cy="282" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<circle cx="306.25" cy="282" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<circle cx="418.75" cy="282" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<circle cx="456.25" cy="282" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<circle cx="606.25" cy="282" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<circle cx="180" cy="342" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<circle cx="330" cy="342" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<circle cx="480" cy="342" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<circle cx="630" cy="342" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<path d="M418.75 290 L473 336" stroke="#1d4ed8" stroke-width="2" fill="none" marker-end="url(#m)"/>
+<text x="494" y="347" text-anchor="start" font-weight="400" fill="#1d4ed8" font-size="13">recuperada</text>
+<text x="20" y="422" text-anchor="start" font-weight="400" fill="#475569" font-size="13">Pasa lo mismo en las 8 recuperaciones: alargan 30 s algo que ya estaba en la rejilla.</text>
+<circle cx="28" cy="448" r="6" fill="#c2410c" stroke="#7c2d12" stroke-width="1.5"/>
+<text x="42" y="452" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">anotada</text>
+<circle cx="118" cy="448" r="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<text x="132" y="452" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">normal</text>
+</svg>

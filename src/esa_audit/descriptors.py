@@ -4,6 +4,12 @@ import numpy as np
 import pandas as pd
 
 
+def channel_size(vectors: np.ndarray) -> np.ndarray:
+    """Return how much each channel moves: the root mean square of its three numbers."""
+    by_channel = vectors.reshape(*vectors.shape[:-1], -1, 3)
+    return np.sqrt(np.square(by_channel).mean(axis=-1))
+
+
 def simple_descriptor(
     grid: pd.DataFrame,
     time: pd.Timestamp,
@@ -23,12 +29,12 @@ def simple_descriptor(
     start, split, stop = grid.index.searchsorted(
         [boundary - reference, boundary, time], side="right"
     )
-    past = grid.iloc[start:split]
-    recent = grid.iloc[split:stop]
+    values_so_far = grid.iloc[start:stop].to_numpy()
+    past, recent = values_so_far[: split - start], values_so_far[split - start :]
     result = np.full((len(grid.columns), 3), np.nan)
     for i, unit in enumerate(scales):
-        baseline = past.iloc[:, i].dropna().to_numpy(dtype=float)
-        values = recent.iloc[:, i].dropna().to_numpy(dtype=float)
+        baseline = past[~np.isnan(past[:, i]), i].astype(float)
+        values = recent[~np.isnan(recent[:, i]), i].astype(float)
         if not len(baseline) or not len(values):
             continue
 
