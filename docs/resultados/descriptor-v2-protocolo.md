@@ -89,6 +89,7 @@ Se ejecuta con `python -m esa_audit.dilution`, que exige que la medición de F h
 ## Límites conocidos
 - Cada caso se compara sobre un grupo de canales distinto, así que la distancia a un raro y a una avería no promedian siempre los mismos números.
 - Lo normal se aprende del pasado. Si el satélite cambia, se saldrán más canales. Se dará cuántos se salen de media en los avisos sin anotación, al lado de los 0,6 que saldrían por azar en calma.
+- **Alguna muestra anotada cuenta como normal.** La rejilla repite la última medida, pero la máscara solo tapa los puntos que caen dentro de la anotación. Una muestra anotada entre dos puntos pasa al siguiente sin tapar. En Mission1, 108 de 1.878 intervalos no contienen ningún punto de la rejilla; en Mission2, 46 de 4.758. Tapando un punto más, la escala de Mission1 cambia como mucho un 17,9 % en el corte de 2000-07-01 y un 5,9 % en el de 2005-01-01, las dos veces en el canal 75. La mediana de los canales cambia menos de un 0,001 %. **No se cambia ahora**, para no mover A, F y Mission2 a mitad del experimento. Se decidió antes de leer ningún resultado de F. Después habrá un análisis de sensibilidad aparte, que no sustituye a ninguna comparación principal.
 
 ## Aparte, sin tocar
 Los canales 64 y 65 disparan casi todas las alarmas de GlobalSTD fuera de anotaciones desde 2003. Es un problema del detector, no de la memoria, y esta ronda no lo cambia.
@@ -108,3 +109,4 @@ Los canales 64 y 65 disparan casi todas las alarmas de GlobalSTD fuera de anotac
 
 8. **Empates otra vez.** La suma también redondea, en el decimal 16. Ahora dos distancias a menos de 10⁻⁹ cuentan como empate, y en un empate se avisa. La medición en marcha solo vale si ninguna de sus decisiones estaba tan justa. Se comprueba repitiéndola y contando, antes de leer el resultado, los empates, umbrales y límites de canal a menos de 10⁻⁹. Si hay alguno, se repite con el código corregido y se conservan las dos.
 9. **Diagnóstico.** Se acota lo que permite concluir y se dan los silencios levantados con su total.
+10. **Límite de la máscara.** Se añade a «Límites conocidos» que alguna muestra anotada cuenta como normal, y que no se corrige durante el experimento.

@@ -78,7 +78,9 @@ Se enseñan todas y ninguna puede sustituir a la principal.
 | Transferidas: la configuración elegida en Mission1 para cada pareja, con A y con F, y con SMED y GlobalSTD | 16, incluida la principal |
 | Elegidas dentro de Mission2 con la misma rejilla y la misma regla, con A y con F | 16, tras probar 128 configuraciones |
 
-La transferida se ejecuta y se guarda **antes** que la elección dentro de Mission2. Igual que en Mission1, solo se elige entre las configuraciones con contraste, 64 de las 128, y las demás se enseñan. La comparación entre ambas dirá cuánto se pierde por no adaptar. Las elegidas dentro son optimistas, igual que en Mission1.
+Las transferidas se ejecutan y se guardan **antes** que la elección dentro de Mission2. Igual que en Mission1, solo se elige entre las configuraciones con contraste, 64 de las 128, y las demás se enseñan. La comparación entre ambas dirá cuánto se pierde por no adaptar. Las elegidas dentro son optimistas, igual que en Mission1.
+
+**Si una pareja secundaria no tiene configuración elegible en Mission1,** porque todas pierden más del 10 % de las averías, esa memoria no se transfiere para esa pareja. Se escribe «sin configuración elegible», no se sustituye por otra y se dice cuántas comparaciones quedan de las 16. Lo mismo vale para la elección dentro de Mission2. No es lo mismo que fallar: no se ha medido.
 
 Se dará también el resultado por clase, porque la 19 puede decidir el total ella sola.
 
@@ -89,21 +91,28 @@ Se dará también el resultado por clase, porque la 19 puede decidir el total el
 
 ## Qué concluiremos
 
-| Mission1 (segunda ronda) | Mission2 | Conclusión |
-|---|---|---|
-| Cumple | Cumple | La memoria generaliza en entrenamiento. Se propone congelarla para el test. |
-| Cumple | Falla | El resultado de Mission1 no se transfiere. No se presenta como un método general y se dice que en Mission1 ya se habían visto los casos. |
-| Falla | Cumple | Sirve en un satélite con mucha repetición, no en general. No rescata a Mission1, que es el resultado principal del diseño, y no se cambia el criterio. |
-| Falla | Falla | Esta memoria no sirve con este descriptor. Se publica así. |
-| Cualquiera | No evaluable | No se concluye nada. Se dan los recuentos y no se cambian las ventanas. |
+Depende de qué memoria se transfirió de verdad. **Si F no cumple en Mission1, Mission2 prueba A, y un éxito allí es de A, no de F.**
+
+| F en Mission1 | Se transfiere | La transferida en Mission2 | Conclusión |
+|---|---|---|---|
+| Cumple | F | Cumple | F generaliza en entrenamiento. Se propone congelarla para el test. |
+| Cumple | F | Falla | El resultado de F en Mission1 no se transfiere. No se presenta como un método general, y se dice que en Mission1 ya se habían visto los casos. |
+| Falla | A | Cumple | A sirve en un satélite con mucha repetición, no en general: en Mission1 no llegó. No dice nada bueno de F. No rescata a Mission1, que es el resultado principal del diseño, y no se cambia el criterio. |
+| Falla | A | Falla | Ni A ni F sirven con este descriptor. Se publica así. |
+| No evaluable | A | Cumple o falla | Lo mismo sobre A. De F no se concluye nada: no se pudo juzgar. |
+| Sin configuración elegible | A | Cumple o falla | Lo mismo sobre A. De F se dice que ninguna configuración respetó el máximo del 10 %. |
+| Cualquiera | F o A | No evaluable | No se concluye nada sobre Mission2. Se dan los recuentos y no se cambian las ventanas. |
+
+La otra memoria también se mide en Mission2, pero es secundaria: no puede cambiar la conclusión.
 
 En ningún caso se prueban después otras ventanas, umbrales o detectores en Mission2 para mejorar el resultado. Desde la primera ejecución, Mission2 también estará vista.
 
 ## Límites
-- **23 averías son pocas.** Perder 1 de 23 sería compatible con perder hasta un 19 % de verdad (límite superior al 95 %). Perder 0 de 23, con un 12 %. SMED puede avisar de menos.
+- **23 averías son pocas.** Perder 1 de 23 sería compatible con perder hasta un 19 % de verdad, y perder 0 de 23, con un 12 %. Son límites superiores unilaterales exactos al 95 %. El denominador real será el número de averías que SMED avise sin memoria, 23 o menos, así que los límites reales serán iguales o peores. Se calcularán con él.
 - **La última ventana no tiene averías.** Solo mide repeticiones.
 - **Se juntan tres ventanas** con historias muy distintas: 3, 9 y 15 meses.
 - **El operador simulado es casi perfecto,** como en Mission1.
+- **Alguna muestra anotada cuenta como normal.** La rejilla repite la última medida, pero la máscara solo tapa los puntos que caen dentro de la anotación. Una muestra anotada entre dos puntos pasa al siguiente sin tapar. En Mission1, 108 de 1.878 intervalos no contienen ningún punto de la rejilla; en Mission2, 46 de 4.758. El efecto en las escalas de Mission2 no se ha calculado. En Mission1 llega al 17,9 % en un canal (el 75, en el corte de 2000-07-01) y al 5,9 % en el de 2005-01-01; la mediana cambia menos de un 0,001 %. **No se cambia ahora**, para no mover A, F y Mission2 a mitad del experimento. Se decidió antes de leer ningún resultado de F. Después habrá un análisis de sensibilidad aparte, que no sustituye a ninguna comparación principal.
 
 ## Cómo se ejecuta
 En este orden. Nada de esto se ha lanzado todavía.
@@ -117,11 +126,19 @@ En este orden. Nada de esto se ha lanzado todavía.
      --max-gap 1h --warmup-start 2000-01-01 --score-start START --score-end END \
      --out data/mission2/smed/START_END.parquet
    ```
-3. Las configuraciones transferidas, una por pareja. A, y luego F con `--focus`:
+3. Las cuatro mediciones, cada una en su carpeta. Se empieza por la memoria transferida, y cada una se conserva entera antes de lanzar la siguiente. El programa se niega a escribir en una carpeta con archivos.
+
+   | Orden | Medición | Carpeta | Opciones |
+   |---|---|---|---|
+   | 1.º o 2.º | A, transferida | `data/m2-a-transferida` | `--configs ...` |
+   | 1.º o 2.º | F, transferida | `data/m2-f-transferida` | `--focus --configs ...` |
+   | 3.º | A, elegida dentro | `data/m2-a-elegida` | |
+   | 4.º | F, elegida dentro | `data/m2-f-elegida` | `--focus` |
+
    ```
-   uv run python -m esa_audit.training --mission mission2 --out data/m2-transferida-a --configs ...
+   uv run python -m esa_audit.training --mission mission2 --out CARPETA OPCIONES
    ```
-4. La elección dentro de Mission2: lo mismo sin `--configs`.
+   `--configs` recibe las elegidas en Mission1, una por pareja y siempre con contraste. Las tablas y las figuras dicen `transferred` o `chosen`.
 
 **Coste,** cronometrado por piezas con señales **sintéticas** del tamaño de Mission2. Un solo proceso:
 
@@ -139,3 +156,11 @@ El número de avisos no se sabe hasta ejecutar los detectores. Si GlobalSTD avis
 
 ## Cambios del protocolo
 **2026-12-27, tras la revisión de la segunda ronda de Mission1.** Aún no se había ejecutado nada en Mission2. La memoria transferida y las elegidas dentro llevan siempre contraste, y las máscaras solo usan eventos ya terminados, como en el protocolo de Mission1.
+
+**2026-12-27, tras la revisión independiente de Astra.** Aún no se había ejecutado nada en Mission2 y nadie había leído los resultados de F. La regla que decide qué memoria se transfiere no cambia.
+
+1. Cuatro carpetas de salida y su orden. Antes no se decía y una medición podía pisar otra.
+2. Qué pasa con una pareja sin configuración elegible.
+3. La tabla de conclusiones dice qué memoria se transfirió y separa «falla», «no evaluable» y «sin configuración elegible».
+4. Los límites del 12 % y el 19 % se describen bien, y se avisa de que el denominador real puede ser menor.
+5. Se añade el límite de la máscara.
