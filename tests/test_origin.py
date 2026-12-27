@@ -147,7 +147,11 @@ def add_sidecars(data: Path) -> None:
             "commit": "abc",
             "uncommitted_changes": False,
             "mission": "mission1",
-            "dates": {"score_start": start.isoformat(), "score_end": end.isoformat()},
+            "dates": {
+                "warmup_start": "2000-01-01T00:00:00",
+                "score_start": start.isoformat(),
+                "score_end": end.isoformat(),
+            },
             "channels": CHANNELS,
             "parameters": {"max_gap": "0 days 01:00:00"},
             "labels_sha256": {"labels.csv": sha256_file(data / "labels.csv")},
@@ -182,16 +186,21 @@ def ask_smed(data: Path) -> dict:
         ("uncommitted_changes", True),
         ("output_sha256", {}),
         ("mission", "mission2"),
-        ("dates", {"score_start": "2006-10-01", "score_end": "2006-12-01"}),
-        ("channels", CHANNELS[::-1]),
-        ("max_gap", None),
+        ("score_end", "2007-02-01T00:00:00"),
+        ("warmup_start", "2000-02-01T00:00:00"),
+        ("channels", CHANNELS[:1]),
+        ("max_gap", "0 days 00:10:00"),
         ("labels_sha256", {"labels.csv": "x"}),
     ],
 )
 def test_the_alarms_must_say_where_they_come_from(dataset, monkeypatch, field, value):
     note = ask_smed(dataset)
     assert note["commit"] == "abc"
-    changed = {"parameters": {}} if field == "max_gap" else {field: value}
+    changed = {field: value}
+    if field == "max_gap":
+        changed = {"parameters": changed}
+    elif field in ("score_end", "warmup_start"):
+        changed = {"dates": note["dates"] | changed}
     if field is None:
         monkeypatch.setattr(Path, "is_file", lambda self: self.suffix != ".json")
     else:
@@ -218,7 +227,7 @@ def steps(tmp_path, dataset, monkeypatch):
     script = load_script()
     monkeypatch.setattr(script, "CHANNELS", 2)
     monkeypatch.setattr(script, "HISTORY_START", START)
-    monkeypatch.setattr(script, "git", lambda *words: "" if words[0] == "status" else "abc")
+    monkeypatch.setattr(script, "git", lambda *words: "" if words[0] == "status" else "HEAD")
     folder = tmp_path / "new"
 
     def go(step: str, *options: str) -> None:
@@ -287,6 +296,26 @@ def test_the_alarms_and_the_grid_must_come_from_the_same_channels(steps, dataset
     finally:
         path.write_text(content, encoding="utf8")
     assert not list(folder.rglob("A.npz"))
+
+
+def test_the_alarms_may_come_from_another_clean_commit(steps, dataset):
+    go, _ = steps  # The commit of the measurement is "HEAD" and that of the alarms, "abc".
+    assert ask_smed(dataset)["commit"] == "abc"
+    go("preparar")
+
+
+def test_a_link_to_another_folder_is_refused(steps, dataset, monkeypatch):
+    go, folder = steps
+    resolve = Path.resolve
+
+    def linked(self, strict=False):
+        found = resolve(self, strict)
+        return found.parents[1] / "mission2" / "smed" if found.name == "smed" else found
+
+    monkeypatch.setattr(Path, "resolve", linked)
+    with pytest.raises(ValueError, match="resolves outside the mission1 folder"):
+        go("preparar")
+    assert not folder.exists()
 
 
 def test_the_folder_has_no_default(steps, capsys):

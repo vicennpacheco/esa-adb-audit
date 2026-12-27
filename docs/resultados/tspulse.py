@@ -9,6 +9,7 @@ import argparse
 import json
 from collections.abc import Callable, Sequence
 from functools import partial
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,14 @@ from esa_audit.memory import Example
 from esa_audit.origin import Origin, check_smed, load_checked, origin_of, save_checked
 from esa_audit.provenance import sha256_file
 from esa_audit.shape import CELLS, balance, cells
-from esa_audit.training import MISSIONS, git, open_telemetry, run_global_std
+from esa_audit.training import (
+    MISSIONS,
+    check_mission_folder,
+    git,
+    open_telemetry,
+    run_global_std,
+    window_name,
+)
 from esa_audit.training import Case as TrainingCase
 from esa_audit.weights import PARTS, REPEATS, distance_scale, history, passes_filter
 
@@ -62,7 +70,9 @@ def load_inputs(
     data: Path, folder: Path, *, build: bool
 ) -> tuple[list[Case], list[Origin], dict[str, dict]]:
     """Check the alarms and the grid. Return the windows, their origins and the SMED notes."""
-    source = data / "mission1"
+    windows = [window_name(*edges) for edges in pairwise(MISSIONS["mission1"].boundaries)]
+    alarm_files = [f"{name}.{kind}" for name in windows for kind in ("parquet", "json")]
+    source = check_mission_folder(data / "mission1", "mission1", smed=alarm_files)
     table = pd.read_csv(source / "channels.csv")
     channels = table.loc[table["Target"] == "YES", "Channel"].tolist()
     if len(channels) != CHANNELS:

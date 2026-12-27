@@ -8,11 +8,13 @@ Escrito el 27 de diciembre de 2026, antes del código y antes de medir. Son las 
 
 Los recuentos 7/24, 13/48 y 13/25 proceden de las alarmas anteriores y quedan como antecedentes y predicciones. La recuperación se compara con el A recalculado. Si cambian los denominadores, se exige evitar al menos la mitad de las repeticiones avisadas sin memoria, redondeando hacia arriba, y perder como máximo una avería en total, incluidas las de borde. No cambian los demás requisitos, umbrales ni condiciones de parada. Se publicarán las diferencias de recuentos y sus ID.
 
+SMED se lanza como la primera vez, con `--max-gap 1h` y `--warmup-start 2000-01-01`. Sus archivos pueden venir de un commit distinto del de la medición, siempre que no tuviera cambios sin confirmar. Se comprueban los tres datos y se anota el commit.
+
 La entrada se construye sobre la misma rejilla causal de 30 segundos de A, incluido su relleno previo con el último valor conocido. Las celdas sin valores finitos de esa rejilla se enmascaran sin relleno adicional. Las escalas de 3a se calculan sobre el primer recorte conjuntamente válido de cada ID confirmado antes del inicio de la ventana.
 
 El modelo se ejecuta desde la revisión fijada en caché, sin conexión. Una salida no finita con entrada válida, o una discrepancia entre las dos extracciones, impide medir.
 
-*Estos cuatro párrafos y la redacción del filtro 2 se añadieron tras la revisión de Astra, antes de extraer o medir nada.*
+*Los párrafos desde «Alarmas y control» y la redacción del filtro 2 se añadieron tras la revisión de Astra, antes de extraer o medir nada.*
 
 ## Qué se compara
 

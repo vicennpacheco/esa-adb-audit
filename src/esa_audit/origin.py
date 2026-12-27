@@ -18,7 +18,9 @@ from esa_audit.bench import CONFIG
 from esa_audit.provenance import sha256_file
 
 Origin = dict[str, Any]
-MAX_GAP = pd.Timedelta("1h")  # A longer gap without telemetry closes an alarm of SMED.
+# How SMED was run the first time.
+WARMUP_START = pd.Timestamp("2000-01-01")
+MAX_GAP = pd.Timedelta("1h")
 
 
 def origin_of(
@@ -83,7 +85,10 @@ def check_smed(
     channels: Sequence[str],
     labels_sha256: str,
 ) -> dict[str, Any]:
-    """Return the note that run_smed.py left beside its alarms, if they are the expected ones."""
+    """Return the note that run_smed.py left beside its alarms, if they are the expected ones.
+
+    Any commit is valid if it had no other changes: the code that measures may be newer.
+    """
     sidecar = path.with_suffix(".json")
     if not sidecar.is_file():
         raise ValueError(f"{path} has no JSON that says where it comes from")
@@ -93,8 +98,10 @@ def check_smed(
         "uncommitted_changes": note.get("uncommitted_changes"),
         "output_sha256": note.get("output_sha256"),
         "mission": note.get("mission"),
-        "dates": [dates.get("score_start"), dates.get("score_end")],
-        "channels": note.get("channels"),
+        "warmup_start": dates.get("warmup_start"),
+        "score_start": dates.get("score_start"),
+        "score_end": dates.get("score_end"),
+        "channels": sorted(note.get("channels", [])),  # Their order does not change the alarms.
         "max_gap": note.get("parameters", {}).get("max_gap"),
         "labels_sha256": note.get("labels_sha256"),
     }
@@ -102,8 +109,10 @@ def check_smed(
         "uncommitted_changes": False,
         "output_sha256": {path.name: sha256_file(path)},
         "mission": mission,
-        "dates": [start.isoformat(), end.isoformat()],
-        "channels": list(channels),
+        "warmup_start": WARMUP_START.isoformat(),
+        "score_start": start.isoformat(),
+        "score_end": end.isoformat(),
+        "channels": sorted(channels),
         "max_gap": str(MAX_GAP),
         "labels_sha256": {"labels.csv": labels_sha256},
     }
