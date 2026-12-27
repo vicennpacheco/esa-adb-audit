@@ -545,8 +545,9 @@ def test_run_json_records_hashes_legacy_smed_and_no_absolute_paths(results):
         p.with_suffix(".json").name: "origin not recorded" for p in smed_parquets
     }
     expected_outputs = {
-        p.name: _sha256(p) for p in sorted(out.iterdir()) if p.is_file() and p.name != "run.json"
+        p.name: _sha256(p) for p in out.iterdir() if p.name not in ("run.json", "grid.npy")
     }
+    assert "summary.csv" in expected_outputs
     assert metadata["outputs_sha256"] == expected_outputs
 
 

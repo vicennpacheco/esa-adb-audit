@@ -748,10 +748,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         save("robustness", pair, wrong_answers(cases, configs[name], test_start=mission.test_start))
         print(f"{pair}: wrong answers done", flush=True)
 
+    # grid.npy is left out: it is large, often deleted and rebuilt from the channels above.
     outputs_sha256 = {
         path.name: sha256_file(path)
         for path in sorted(args.out.iterdir())
-        if path.is_file() and path.name != "run.json"
+        if path.is_file() and path.name not in ("run.json", "grid.npy")
     }
     metadata = code | {
         "versions": {"python": platform.python_version()}
