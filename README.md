@@ -38,3 +38,7 @@ uv run esa-audit prepare --zip ESA-Mission1.zip --mission mission1 --out data/mi
 ## Data and credits
 
 The telemetry comes from the *ESA Anomaly Dataset* ([doi:10.5281/zenodo.15237121](https://doi.org/10.5281/zenodo.15237121)), published under [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/). It is not included in this repository. This project is independent and is not affiliated with or endorsed by ESA.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The dataset keeps its own license.

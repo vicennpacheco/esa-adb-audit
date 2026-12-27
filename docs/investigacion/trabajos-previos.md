@@ -29,12 +29,15 @@
   - **Inferencia:** Su búsqueda por similitud sin z-normalizar muestra por qué la magnitud es informativa, pero es un detector puro, no un filtro con feedback.
   - **Datos / Métricas / Cercanía:** ESA-ADB Mission 1. Sin repeticiones ni averías perdidas por supresión. **Distinto.**
 
-- **Estudio ESA de few-shot (contrato C4000141301) y Ruszczak et al. (2025)**, *The OPS-SAT benchmark for detecting anomalies in satellite telemetry*, Scientific Data 12:710 ([PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC12041257/)). *Texto completo XML en Europe PMC; nota: `nebula.esa.int` falló por DNS y no pudo abrirse.*
+- **Estudio ESA de few-shot (contrato C4000141301) y Ruszczak et al. (2025)**, *The OPS-SAT benchmark for detecting anomalies in satellite telemetry*, Scientific Data 12:710 ([PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC12041257/)). *Texto completo XML en Europe PMC.*
   - **Fuente:** Financiado por el contrato ESA `4000141301` (*"Few-shot anomaly detection in satellite telemetry"*). Publica OPSSAT-AD y evalúa 30 algoritmos clásicos y profundos en detección estándar.
-  - **Inferencia:** Lo publicado no evalúa supresión online de raros nominales con feedback, pero **no podemos descartar** entregables no públicos en `nebula.esa.int`.
+  - **Inferencia:** OPSSAT-AD no evalúa la supresión de raros nominales con feedback. El informe del estudio sí la trata (punto siguiente).
   - **Datos / Métricas / Cercanía:** OPS-SAT (OPSSAT-AD). Sin repeticiones ni pérdidas por filtro. **Distinto.**
 
-  - **Nota del director (Claude):** el [informe ejecutivo del estudio](https://nebula.esa.int/sites/default/files/2024-10/C4000141301ESR.pdf) no se pudo abrir, pero el extracto que mostró un buscador dice que aprender eventos raros nominales con módulos de memoria es posible, que se probó experimentalmente y que **no se evaluó cuantitativamente**. Si se confirma, es uno de los antecedentes más cercanos. Pendiente de leer antes de publicar.
+  - **Informe ejecutivo del estudio (KP Labs, 24-06-2024)** ([copia en el Archivo de Internet](https://web.archive.org/web/20250427030442/https://nebula.esa.int/sites/default/files/2024-10/C4000141301ESR.pdf); el dominio original ya no existe). *Texto completo leído el 2026-12-27.*
+    - **Fuente:** Define el mismo requisito **R7**: aprender de muestras nominales raras, como maniobras o eclipses, para no volver a detectarlas. DeepSAD, DevNet y DC-VAE-FPS no lo cumplen (0). Los módulos de memoria reciben 0,5, como prueba de concepto. Dice literalmente: *"Learning from rare nominal events is potentially possible using memory modules and it was proved experimentally, but we did not assess it quantitatively in this study."*
+    - **Datos / Métricas / Cercanía:** OPS-SAT y CATS (simulado), no ESA-ADB. Sin cifras de repeticiones ni de averías perdidas. **Parcial**, y uno de los antecedentes más cercanos: misma idea, declarada sin medir.
+  - **BOLERO, su continuación** (KP Labs, OHB Hellas y Eutelsat OneWeb) ([página de ESA](https://connectivity.esa.int/projects/bolero)). *Solo página del proyecto.* Aprendizaje continuo a bordo, validado con **datos sintéticos**. La página no da cifras ni menciona el feedback del operador. El informe final solo se entrega por solicitud, así que no podemos descartar que lo trate. **Parcial.**
 
 - **Helmsauer et al. (DLR, SpaceOps 2025, ID #217)**, *AI-based Novelty Detection in Space Operations: Three Years of Operational Experience and Progression at GSOC* ([PDF](https://elib.dlr.de/218257/)). *Texto completo leído (14 págs.).*
   - **Fuente:** Resume tres años de operación real de ATHMoS en GSOC. En la sección 4.3 señalan que los ingenieros reetiquetan falsos positivos como «nominales» para reentrenar, pero **cuando un evento raro aparece muy pocas veces, reentrenar no basta**. Añaden literalmente: *"we are currently developing an automatic classification algorithm to compare new detections against previously relabelled cases. If the system determines a strong similarity, it will suppress the detection accordingly."*
@@ -73,12 +76,13 @@
 ## 4. Conclusiones
 
 ### Respuesta directa
-**No la hemos encontrado.** En las fuentes revisadas hasta diciembre de 2026 **no aparece ninguna evaluación cuantitativa publicada** en ESA-ADB ni en otra telemetría espacial que mida cuánto reduce las alarmas repetidas sobre eventos raros nominales un filtro con feedback («esto es normal») y cuántas averías cuesta. El mecanismo *no es nuevo* (DLR ATHMoS lo desarrolla y NASA Telemanom propuso un umbral histórico), y en SOC (AACT, L2DHF) hay evaluaciones análogas; lo que falta es **evaluarlo en telemetría espacial continua bajo ESA-ADB**.
+**No la hemos encontrado.** En las fuentes revisadas hasta diciembre de 2026 **no aparece ninguna evaluación cuantitativa publicada** en ESA-ADB ni en otra telemetría espacial que mida cuánto reduce las alarmas repetidas sobre eventos raros nominales un filtro con feedback («esto es normal») y cuántas averías cuesta. El mecanismo *no es nuevo* (DLR ATHMoS lo desarrolla, KP Labs lo probó para ESA sin medirlo y NASA Telemanom propuso un umbral histórico), y en SOC (AACT, L2DHF) hay evaluaciones análogas; lo que falta es **evaluarlo en telemetría espacial continua bajo ESA-ADB**.
 
-### Los tres trabajos más cercanos
+### Los cuatro trabajos más cercanos
 1. **Helmsauer et al. (DLR ATHMoS, SpaceOps 2025):** mismo problema y supresión por similitud sobre casos reetiquetados, pero en desarrollo y sin cifras cuantitativas.
 2. **Turcotte et al. (AACT, CAMLIS 2026):** evaluación cuantitativa rigurosa (reducción de alertas vs. FNR, división temporal causal, retraso de etiquetas), pero en alertas discretas de SOC.
 3. **Hundman et al. (NASA Telemanom, KDD 2018):** propone suprimir patrones nominales recurrentes con feedback (`s_min`) en telemetría espacial, pero sin evaluación cuantitativa.
+4. **KP Labs para ESA (contrato C4000141301, 2024):** prueba módulos de memoria para no repetir raros nominales y declara que no lo midió.
 
 ### Qué puede afirmar honestamente nuestra contribución
 - Ser, **hasta donde sabemos**, la primera evaluación cuantitativa causal y reproducible del requisito R7 / apéndice C.2.5 en ESA-ADB (Missions 1 y 2), midiendo a la vez tasa de repetición de raros nominales y averías perdidas.
@@ -86,7 +90,7 @@
 
 ### Qué NO puede afirmar
 - Haber inventado la supresión por similitud con feedback del operador (ya descrita en DLR ATHMoS y, como repositorio validado AVAR, en SOC).
-- Que el filtro esté listo para satélites en operación ni que descarte resultados internos no públicos de ESA (no pudimos abrir `nebula.esa.int`).
+- Que el filtro esté listo para satélites en operación ni que descarte resultados internos no públicos de ESA (el informe final de BOLERO solo se entrega por solicitud).
 
 ### Ideas de la literatura que debemos adoptar
 1. **No entrenar con salidas propias (AACT):** no añadir episodios silenciados automáticamente a la memoria (nuestro diseño ya solo aprende de avisos emitidos).
