@@ -10,7 +10,7 @@ Escrito antes del código y antes de medir. Es la fila 2 de la [enmienda de la f
 |---|---|---|
 | 1 | H, la primera hora | Descartada. No se repite. |
 | **2** | **A con tres pesos (P)** | **Este protocolo.** |
-| 3a | A y TSPulse congelado, con igual peso | Solo si P no cumple. Tendrá su protocolo. |
+| 3a | A y TSPulse congelado, con igual peso | Solo si P no cumple. [Protocolo](tspulse-protocolo.md) y [resultado](tspulse.md). |
 | 3b | Solo TSPulse congelado | Igual. |
 
 A es el control. Fuera quedan A24, M, la cabeza opcional y cualquier sustituto.

@@ -49,7 +49,7 @@ En los datos guardados le pasa a **1 de 525 tramos**: Mission1, del 1 al 2 de se
 | F | Publicado | 135 | 11/25 | 4/48 | 0/2.000 |
 | F | Corregido | 134 | 11/25 | 4/48 | 0/2.000 |
 
-Aquí se alargó el tramo a mano. **Falta volver a ejecutar SMED** con el código corregido, que incluye además otro arreglo en cómo aprende su umbral.
+Aquí se alargó el tramo a mano. Al [volver a ejecutar SMED](tspulse.md) con el código corregido, que también cambia cómo aprende su umbral, salió exactamente la alarma que se había corregido a mano.
 
 ### Los demás fallos de esa revisión, en los datos de entrenamiento
 - **Eventos cortados por el límite de fechas:** 0 en las dos misiones.
