@@ -128,7 +128,7 @@ También cambia el arreglo que se proponía. Sin 64 y 65, dos momentos tranquilo
 | Hueco | 1 h o 6 h | 1 h | Con espera de 6 h la memoria rinde igual, y GlobalSTD detecta más averías sin ella: 35/53 frente a 28/53. A cambio, da más avisos: 7.244 frente a 2.987. |
 | Máximo de averías perdidas | 5 %, 10 % o 20 % | 10 % | Con 5 % la memoria casi no calla. Con 20 %, hueco 1 h y espera 6 h, SMED evita 10/25 pero pierde 7/48. |
 
-**Propuesta aparte, sin probar:** que la memoria compare solo los canales que se salen de lo normal, para que un evento pequeño no se diluya. Habría que escribir la regla antes de medirla, y volver a medir todo.
+**Propuesta aparte, sin probar:** que la memoria compare solo los canales que se salen de lo normal, para que un evento pequeño no se diluya. Habría que escribir la regla antes de medirla, y volver a medir todo. *Se probó en la [segunda ronda](descriptor-v2.md) y tampoco cumple.*
 
 ## Cómo se repite
 ```

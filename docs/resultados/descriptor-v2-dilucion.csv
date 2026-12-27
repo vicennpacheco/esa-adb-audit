@@ -1,0 +1,5 @@
+notification_id,event_id,decision_time,moved_channels,neighbor_a,distance_a,neighbor_f,distance_f,distance_f_to_anomaly,neighbor_changed,outcome,detector
+484,id_2,2001-08-30 13:42:00.000,1,id_23@6h,0.49101452344755325,id_23@8h,0.14635684009404254,0.08631737536788694,True,emitted: distance,global_std
+12,id_92,2004-04-29 00:13:45.456,0,id_37@8h,0.24084967966790674,,,,False,emitted: nothing stands out,smed
+36,id_8,2003-01-13 01:36:00.000,0,id_38@8h,0.3903659039571957,,,,False,emitted: nothing stands out,global_std
+2030,id_108,2006-05-10 22:32:00.000,1,id_21@6h,0.3100839708951535,id_21@6h,0.14461662110709633,0.3373441243620565,False,still silenced,global_std
