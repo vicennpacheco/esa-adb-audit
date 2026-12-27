@@ -63,7 +63,15 @@ The official GlobalSTD replica on Mission1 light detects 7 of 29 anomalies, the 
 
 There are no test results yet. They will appear here after the single test run.
 
-On Mission1 training data, the memory did not meet its goal in either of two rounds: [first](docs/resultados/entrenamiento.md), [second](docs/resultados/descriptor-v2.md) (in Spanish).
+On training data the memory does **not** meet its goal yet. The goal is to avoid at least half of the repeated alerts, lose at most one fault, and be matched by fewer than 5 % of random silences. These are the main comparison of each round (SMED detector, 1 h gap, 6 h wait):
+
+| Round | Memory | Repeats avoided | Faults lost | Random silences as good |
+|---|---|---:|---:|---:|
+| [Mission1, first](docs/resultados/entrenamiento.md) | All channels | 5/25 | 2/48 | 25/2,000 |
+| [Mission1, second](docs/resultados/descriptor-v2.md) | Only channels that stand out | 11/25 | 4/48 | 0/2,000 |
+| [Mission2, transferred](docs/resultados/mission2.md) | All channels | 2/183 | 0/13 | 1,271/2,000 |
+
+A memory that knew the true class of each event would avoid 173/183 repeats on Mission2 and lose 0/13 faults. The [next phase](docs/superpowers/specs/2026-12-27-parecido-aprendido.md) looks for a better measure of similarity. The reports are in Spanish.
 
 ## Code layout
 
