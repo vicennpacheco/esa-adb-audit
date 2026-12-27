@@ -6,19 +6,24 @@ There are three weights, the same for every channel. The only answers used are "
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from itertools import combinations
+from fractions import Fraction
 
 import numpy as np
 import pandas as pd
 
 from esa_audit.bench import CONFIG
+from esa_audit.dilution import nearest
 from esa_audit.experiment import Config
-from esa_audit.replay import AlwaysEmit, Policy
+from esa_audit.memory import TIE, Example, NearestMemory
+from esa_audit.replay import AlwaysEmit, Decision, FeedbackLabel, Policy
 from esa_audit.training import Case, edge_silenced, judge, measure, memory
 from esa_audit.verdict import MAX_LOST_ANOMALIES, Verdict
 
 FRACTIONS = [0.25, 0.5]  # Thresholds, as a part of the usual distance between past events.
 REPEATS = 2000
+PARTS = ["part_mean", "part_peak", "part_dispersion"]  # Of a squared distance.
+NOTES = ["notification_id", "to_normal", "to_anomaly", "near_threshold", "near_contrast", *PARTS]
+EDGE = 1e-12  # Closer than this to a limit, rounding could have changed the decision.
 
 
 # Learning.
@@ -86,12 +91,30 @@ def contributions(vector: np.ndarray, example: np.ndarray) -> np.ndarray:
 
 
 def distance_scale(vectors: np.ndarray) -> float | None:
-    """Return the median positive distance between past events, given one crop of each."""
-    distances = np.array(
-        [np.sqrt(np.mean(np.square(a - b))) for a, b in combinations(vectors, 2)], dtype=float
-    )
+    """Return the median positive distance between past events, given one crop of each.
+
+    The memory itself measures them, so that they are rounded like the distances of the alerts.
+    """
+    examples = [Example(str(i), vector, "normal") for i, vector in enumerate(vectors)]
+    distances = [
+        NearestMemory({}, threshold=0, contrast=True, examples=examples[i + 1 :])._distances(vector)
+        for i, vector in enumerate(vectors[:-1])
+    ]
+    distances = np.concatenate([np.empty(0), *distances])
     positive = distances[distances > 0]
     return float(np.median(positive)) if len(positive) else None
+
+
+def learn(
+    moments: pd.DataFrame, examples: Sequence[Example], ends: pd.Series
+) -> tuple[Fit, float | None]:
+    """Return the weights and the usual distance of an archive. Without examples there is none."""
+    if not examples:
+        return Fit(np.ones(3), 0, 0, learned=False), None
+    used = moments.set_index("key").loc[[example.key for example in examples]].reset_index()
+    crops, vectors = first_crops(used, np.stack([example.vector for example in examples]), ends)
+    fit = fit_weights(crops, vectors)
+    return fit, distance_scale(weigh(vectors, fit.weights))
 
 
 # First filter: does it recognize more without confusing more?
@@ -100,6 +123,18 @@ def distance_scale(vectors: np.ndarray) -> float | None:
 def improves(hits: int, confusions: int) -> bool:
     """Tell whether hits go up or confusions go down, and neither gets worse."""
     return bool(hits >= 0 and confusions <= 0 and (hits > 0 or confusions < 0))
+
+
+def exact_chance(bench: pd.DataFrame) -> Fraction:
+    """Add up the chances of hitting as fractions, so that a tie is seen as a tie."""
+    rares = bench[(bench["category"] == "rare") & bench["clear"] & ~bench["abstained"]]
+    return sum(
+        (
+            Fraction(int(row.own_class), int(row.normals + row.anomalies))
+            for row in rares.itertuples()
+        ),
+        Fraction(0),
+    )
 
 
 def passes_filter(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
@@ -121,8 +156,7 @@ def passes_filter(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
     table["passes"] = [
         improves(row.R_change, row.C_change) for row in table.itertuples(index=False)
     ]
-    beats_chance = new["hit"][rare].sum() > new["chance_hit"][rare].sum()
-    table.loc[0, "passes"] &= beats_chance
+    table.loc[0, "passes"] &= int(new["hit"][rare].sum()) > exact_chance(after)
     return table
 
 
@@ -136,6 +170,48 @@ def policy(case: Case, config: Config, fraction: float, scale: float | None) -> 
     return memory(case, replace(config, threshold=fraction * scale))
 
 
+def near_edges(to_normal: float, to_anomaly: float, threshold: float) -> tuple[bool, bool]:
+    """Tell whether rounding could decide the threshold or the contrast of a decision."""
+    return abs(to_normal - threshold) < EDGE, abs(to_normal - (to_anomaly - TIE)) < EDGE
+
+
+class Witness:
+    """Decide exactly like the memory and note why."""
+
+    def __init__(self, memory: NearestMemory, case: Case) -> None:
+        self.memory, self.case = memory, case
+        self.rows: list[dict[str, object]] = []
+
+    def decide(self, notification_id: int, time: pd.Timestamp) -> Decision:
+        """Repeat the decision of the memory and measure how far it was from its limits."""
+        decision = self.memory.decide(notification_id, time)
+        vector = self.case.vectors[notification_id]
+        to_normal, to_anomaly = (
+            nearest(self.memory, vector, label)[1] for label in ("normal", "anomaly")
+        )
+        limits = near_edges(to_normal, to_anomaly, self.memory._threshold)
+        row = {"notification_id": notification_id, "to_normal": to_normal, "to_anomaly": to_anomaly}
+        row |= dict(zip(["near_threshold", "near_contrast"], limits, strict=True))
+        if not decision.emit:
+            example = self.memory._examples[decision.reason].vector
+            row |= dict(zip(PARTS, contributions(vector, example), strict=True))
+        self.rows.append(row)
+        return decision
+
+    def learn(self, notification_id: int, label: FeedbackLabel, time: pd.Timestamp) -> None:
+        """Pass the answer on."""
+        self.memory.learn(notification_id, label, time)
+
+
+def replay_case(case: Case, chosen: Policy) -> pd.DataFrame:
+    """Return the decisions of a window and, if there was a memory, how it reached them."""
+    if not isinstance(chosen, NearestMemory):
+        return measure(case, chosen)[1]
+    witness = Witness(chosen, case)
+    decided = measure(case, witness)[1]
+    return decided.merge(pd.DataFrame(witness.rows, columns=NOTES), on="notification_id")
+
+
 def silence_trial(
     cases: Sequence[Case],
     scales: Sequence[float | None],
@@ -146,7 +222,7 @@ def silence_trial(
 ) -> tuple[Verdict, set[str], list[pd.DataFrame]]:
     """Replay every alert. Return the verdict, the anomalies hidden by an edge and the decisions."""
     decisions = [
-        measure(case, policy(case, config, fraction, scale))[1]
+        replay_case(case, policy(case, config, fraction, scale))
         for case, scale in zip(cases, scales, strict=True)
     ]
     verdict = judge(cases, decisions, repeats=repeats, seed=0)
@@ -154,7 +230,7 @@ def silence_trial(
 
 
 def eligible(verdict: Verdict, hidden: set[str]) -> bool:
-    """Apply every limit at once. An anomaly hidden by an edge counts as lost."""
+    """Apply the verdict and, apart from it, the veto of the anomalies hidden by an edge."""
     lost = verdict.lost_anomalies.rate.hits + len(hidden)
     return verdict.status == "useful" and lost <= MAX_LOST_ANOMALIES
 
@@ -165,6 +241,6 @@ def choose_threshold(trials: pd.DataFrame) -> float | None:
     if allowed.empty:
         return None
     order = allowed.sort_values(
-        ["lost", "avoided", "silenced", "fraction"], ascending=[True, False, True, True]
+        ["lost_total", "avoided", "silenced", "fraction"], ascending=[True, False, True, True]
     )
     return float(order["fraction"].iloc[0])

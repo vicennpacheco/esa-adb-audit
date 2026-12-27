@@ -1,6 +1,8 @@
 """Synthetic checks of the three learned weights. Expected numbers were worked out by hand."""
 
 import sys
+from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -21,9 +23,12 @@ from esa_audit.weights import (
     contributions,
     distance_scale,
     eligible,
+    exact_chance,
     first_crops,
     fit_weights,
     improves,
+    learn,
+    near_edges,
     passes_filter,
     policy,
     silence_trial,
@@ -155,10 +160,40 @@ def test_moving_whole_channels_changes_neither_weights_nor_distances():
 
 def test_the_scale_is_the_median_of_the_positive_distances():
     # Distances: 0, 3, 3, 9, 9 and 6. Without the zero, the median is 6.
-    assert distance_scale(vectors((0, 0, 0), (0, 0, 0), (3, 3, 3), (9, 9, 9))) == 6
+    assert distance_scale(vectors((0, 0, 0), (0, 0, 0), (3, 3, 3), (9, 9, 9))) == pytest.approx(6)
     assert distance_scale(vectors((1, 1, 1), (1, 1, 1))) is None
     assert distance_scale(vectors((1, 1, 1))) is None
     assert distance_scale(np.empty((0, 3))) is None
+
+
+@pytest.mark.parametrize(("fraction", "height"), [(0.25, -0.75), (0.5, -1.5)])
+def test_an_alert_exactly_at_the_threshold_is_silenced(fraction, height):
+    # The two past events are at 3. Rounding the scale in another way would emit the alert.
+    scale = distance_scale(vectors((0, 0, 0), (3, 3, 3)))
+    examples = [Example("n@0h", np.zeros(3), "normal"), Example("f@0h", np.full(3, 3), "anomaly")]
+    alerts = {i: np.full(3, height) for i in range(3)}
+    case = replace(small_case(), vectors=alerts, examples=examples)
+    decision = policy(case, CONFIG, fraction, scale).decide(0, START)
+    assert not decision.emit
+    decided = silence_trial([case], [scale], CONFIG, fraction, repeats=5)[2][0]
+    assert decided.near_threshold.all()
+    assert not decided.near_contrast.any()
+
+
+def test_a_decision_next_to_the_contrast_is_counted():
+    # The memory emits from 1e-9 before the tie, so that is the edge that matters.
+    assert near_edges(1.0, 1.0 + 1e-9, 5.0) == (False, True)
+    assert near_edges(1.0, 1.0 + 1e-6, 5.0) == (False, False)
+    assert near_edges(1.0, np.inf, 1.0 + 1e-13) == (True, False)
+    assert near_edges(np.inf, np.inf, 1.0) == (False, False)
+
+
+def test_an_archive_without_valid_examples_learns_nothing_and_emits():
+    moments = pd.DataFrame(columns=["key", "event_id", "label", "opening"])
+    fit, scale = learn(moments, [], pd.Series(dtype="datetime64[us]"))
+    assert not fit.learned and fit.weights.tolist() == [1, 1, 1]
+    assert (fit.anomalies, fit.normals, scale) == (0, 0, None)
+    assert isinstance(policy(small_case(), CONFIG, 0.5, scale), AlwaysEmit)
 
 
 def test_the_first_valid_crop_of_each_event_is_used():
@@ -271,7 +306,8 @@ def test_the_threshold_is_a_fraction_of_the_scale_and_no_scale_means_emit():
 # First filter.
 
 
-def bench(window: str, hits: int, rares: int, confused: int, faults: int, chance: float = 0.1):
+def bench(window: str, hits: int, rares: int, confused: int, faults: int, own=1, archive=10):
+    """Make a bench where `own` of the `archive` events are rares of the class asked for."""
     return pd.DataFrame(
         {
             "window": window,
@@ -280,7 +316,10 @@ def bench(window: str, hits: int, rares: int, confused: int, faults: int, chance
             "clear": True,
             "hit": [i < hits for i in range(rares)] + [False] * faults,
             "confused": [False] * rares + [i < confused for i in range(faults)],
-            "chance_hit": [chance] * rares + [0.0] * faults,
+            "abstained": False,
+            "own_class": own,
+            "normals": archive - 1,
+            "anomalies": 1,
         }
     )
 
@@ -305,10 +344,26 @@ def test_the_filter_repeats_the_comparison_without_each_window():
     assert single.passes.tolist() == [True, False, True]
 
 
-def test_the_filter_needs_more_hits_than_chance():
-    before = bench("a", 0, 4, 3, 5, chance=0.5)
-    assert not passes_filter(before, bench("a", 2, 4, 2, 5, chance=0.5)).passes.iloc[0]
-    assert passes_filter(before, bench("a", 3, 4, 2, 5, chance=0.5)).passes.iloc[0]
+@pytest.mark.parametrize(("hits", "expected"), [(8, False), (9, True)])
+def test_a_tie_with_chance_does_not_pass(hits, expected):
+    # Six rares in each window: 3 + 1.5 + 2 + 1.5 = 8. As floats the sum falls just below 8.
+    chances = [(6, 12), (3, 12), (4, 12), (3, 12)]
+    before, after = (
+        pd.concat([bench(str(i), n, 6, c, 5, *chance) for i, chance in enumerate(chances)])
+        for n, c in [(1, 3), (2, 2)]
+    )
+    after.loc[(after.window == "0") & (after.category == "rare"), "hit"] = [
+        i < hits - 6 for i in range(6)
+    ]
+    assert after.hit.sum() == hits
+    assert exact_chance(after) == 8
+    assert passes_filter(before, after).passes.iloc[0] == expected
+
+
+def test_an_abstention_has_no_chance():
+    table = bench("a", 0, 4, 0, 0, own=1, archive=3)
+    table.loc[0, "abstained"] = True
+    assert exact_chance(table) == Fraction(3, 3)
 
 
 def test_an_unclear_rare_does_not_count_in_the_filter():
@@ -358,9 +413,11 @@ def test_every_limit_must_hold(changes, expected):
     assert eligible(verdict(**changes), set()) is expected
 
 
-def test_an_anomaly_hidden_by_an_edge_counts_as_lost():
-    assert eligible(verdict(lost=0), {"edge"})
+def test_anomalies_hidden_by_an_edge_can_veto_a_useful_verdict():
+    assert verdict(lost=1).status == "useful"  # The verdict itself does not know about them.
     assert not eligible(verdict(lost=1), {"edge"})
+    assert not eligible(verdict(lost=0), {"edge", "other"})
+    assert eligible(verdict(lost=0), {"edge"})
 
 
 def test_ties_between_thresholds_follow_the_written_order():
@@ -368,13 +425,13 @@ def test_ties_between_thresholds_follow_the_written_order():
         {
             "fraction": [0.25, 0.5],
             "eligible": True,
-            "lost": [1, 1],
+            "lost_total": [1, 1],
             "avoided": [13, 14],
             "silenced": [20, 30],
         }
     )
     assert choose_threshold(rows) == 0.5
-    assert choose_threshold(rows.assign(lost=[0, 1])) == 0.25
+    assert choose_threshold(rows.assign(lost_total=[0, 1])) == 0.25
     assert choose_threshold(rows.assign(avoided=13)) == 0.25
     assert choose_threshold(rows.assign(avoided=13, silenced=20)) == 0.25
     assert choose_threshold(rows.assign(eligible=[True, False])) == 0.25
@@ -448,6 +505,23 @@ def test_the_measurement_runs_from_the_archive_to_the_choice():
     assert trials.fraction.tolist() == [0.25, 0.5]
     assert trials.known_rares.tolist() == [20, 20]
     assert trials.chosen.sum() == trials.eligible.any()
+    assert (trials.lost_total == trials.lost + trials.lost_at_edges).all()
+
+    # The three parts add up to the squared distance, for each winner and each silence.
+    parts = ["part_mean", "part_peak", "part_dispersion"]
+    asked = tables["eventos"]
+    np.testing.assert_allclose(asked[parts].sum(axis=1), asked.distance**2)
+    silences = tables["decisiones"][~tables["decisiones"].emitted]
+    assert len(silences)
+    np.testing.assert_allclose(silences[parts].sum(axis=1), silences.to_normal**2)
+
+    summary = tables["resumen"].set_index("bench")
+    assert summary.R["P"] > summary.R["A"]
+    # There is only one class of rares, so shuffling classes changes nothing.
+    assert (summary.permuted_as_good == 1000).all()
+    assert {"near_contrast", "R_chance", "C_chance"} <= set(summary)
+    assert tables["clases"].groupby("bench").R.sum().to_dict() == summary.R.to_dict()
+    assert set(tables["silencios_clase"].columns) >= {"event_class", "avoided", "lost"}
 
 
 def test_no_silence_is_tried_if_nothing_is_better_recognized():

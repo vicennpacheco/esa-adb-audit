@@ -2,7 +2,7 @@
 
 Escrito antes del código y antes de medir. Es la fila 2 de la [enmienda de la fase 6](../superpowers/specs/2026-12-27-enmienda-fase6.md), y usa la fórmula del paso 2 del [diseño](../superpowers/specs/2026-12-27-parecido-aprendido.md).
 
-**Será una medición exploratoria de ENTRENAMIENTO.** La lista se decidió después de ver el [diagnóstico](diagnostico-parecido.md) de Mission1. No es una validación independiente. **No se ejecuta hasta que lo ordene el director.**
+**Será una medición exploratoria de ENTRENAMIENTO.** La lista se decidió después de ver el [diagnóstico](diagnostico-parecido.md) de Mission1. No es una validación independiente. El usuario aprobó la enmienda y el director ordenó medir una sola vez, con los cambios de la última sección ya hechos.
 
 ## Lista cerrada
 
@@ -35,7 +35,7 @@ La idea: si una componente separa las averías de los normales más de lo que se
 ## Filtro 1: recuperación
 Con el mismo banco de A, en las cuatro ventanas de Mission1 y solo con SMED. P pasa si cumple todo:
 
-- R supera lo esperado al azar.
+- R supera lo esperado al azar. Un empate exacto no pasa.
 - R sube sin que suba C, o R queda igual y C baja.
 - Al quitar cada una de las cuatro ventanas, sigue mejorando al menos una de las dos sin empeorar la otra.
 
@@ -54,10 +54,12 @@ Un umbral cumple si a la vez:
 |---|---|
 | Averías y raros conocidos avisados sin memoria | al menos 10 de cada |
 | Repeticiones evitadas | al menos 13/25 |
-| Averías perdidas, contando las que oculte un borde entre ventanas | como mucho 1/48 |
+| Averías perdidas | como mucho 1/48 |
 | Sorteos que evitan tantas o más y pierden tantas o menos | menos de 100/2.000 |
 
-Los sorteos callan el mismo número de avisos en cada ventana, con semilla 0. Si cumplen los dos umbrales, se elige por este orden: menos averías perdidas, más repeticiones evitadas, menos silencios y menor umbral.
+**Veto de los bordes, aparte.** Una avería puede empezar en una ventana y tener su aviso en la siguiente. Si se calla ese aviso, ninguna ventana la cuenta como perdida. Aunque el umbral cumpla la tabla, no se puede elegir si las pérdidas ordinarias y las de borde suman más de una. Se publican las ordinarias, las de borde y el total. Los sorteos no cambian.
+
+Los sorteos callan el mismo número de avisos en cada ventana, con semilla 0. Si cumplen los dos umbrales, se elige por este orden: menos averías perdidas en total, más repeticiones evitadas, menos silencios y menor umbral.
 
 ## Cuándo parar
 - **Si P cumple,** se para la búsqueda y se registra la elección. La transferencia al entrenamiento de Mission2 se hará una vez, con prefijos locales y sin volver a elegir.
@@ -71,3 +73,15 @@ Son las predicciones de la enmienda:
 - **P no cumplirá las tres condiciones del filtro 2.**
 
 No son a ciegas: ya se sabe que solo la media y solo la dispersión dan 7/24 y 8/48 cada una, y que solo el pico da 4/24 y 15/48.
+
+## Cambios del 27 de diciembre de 2026, anteriores a medir
+Salen de la revisión del director y de Astra. Entonces P solo se había ejecutado con datos inventados.
+
+1. **Empate con el azar.** Se compara con fracciones exactas. En coma flotante, 8 aciertos frente a un azar de 8 pasaban el filtro por redondeo.
+2. **Escala.** La calcula la propia memoria, para que redondee igual que las distancias de los avisos.
+3. **Archivo sin ejemplos válidos.** Usa el respaldo y avisa siempre. Antes el programa se paraba.
+4. **Averías ocultas por un borde.** Quedan como veto independiente, explicado arriba.
+5. **Decisiones al límite.** Se cuentan las que quedan a menos de 1e-12 del umbral o del contraste, porque un redondeo podría cambiarlas. El límite del contraste está en 1e-9 por debajo del empate, como en la memoria.
+6. **Salidas que faltaban:** cuánto ponen la media, el pico y la dispersión en cada vecino ganador y en cada silencio; las 1.000 permutaciones de R; y el desglose por clase, con la 22 aparte.
+
+No cambian la fórmula, los umbrales, la parada ni las predicciones.
