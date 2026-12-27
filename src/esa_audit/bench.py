@@ -368,15 +368,14 @@ def open_grid(folder: Path, mission: str) -> tuple[pd.DataFrame, pd.Timestamp]:
     """Open the telemetry that an earlier run left on disk, after checking what it holds."""
     found = json.loads((folder / "run.json").read_text(encoding="utf8"))["parameters"]
     boundaries = MISSIONS[mission].boundaries
-    if (
-        found["mission"] != mission
-        or pd.Timedelta(found["grid_step"]) != MISSIONS[mission].step
-        or tuple(pd.to_datetime(found["boundaries"])) != boundaries
-    ):
+    # The first runs only knew Mission1 and did not save its name.
+    same_mission = found.get("mission", "mission1") == mission
+    if not same_mission or tuple(pd.to_datetime(found["boundaries"])) != boundaries:
         raise ValueError(f"The run in {folder} does not match {mission}")
     start = pd.Timestamp(found["history_start"])
     index = pd.date_range(start, boundaries[-1], freq=MISSIONS[mission].step, inclusive="left")
     values = np.load(folder / "grid.npy", mmap_mode="r")
+    # With another grid step the number of rows would differ and this would fail.
     return pd.DataFrame(values, index=index, columns=found["channels"], copy=False), start
 
 
