@@ -44,7 +44,7 @@ from esa_audit.manifest import TEST_START, Manifest, build_manifest
 from esa_audit.memory import Example, NearestMemory
 from esa_audit.replay import AlwaysEmit, Cooldown, Policy
 from esa_audit.robustness import run_robustness
-from esa_audit.selection import choose, temporal_windows
+from esa_audit.selection import NoEligibleConfiguration, choose, temporal_windows
 from esa_audit.verdict import Verdict, evaluate_verdict
 
 DAY = pd.Timedelta("1D")
@@ -460,7 +460,11 @@ def leave_one_window_out(results: pd.DataFrame, max_lost_fraction: float) -> pd.
     rows = []
     for window in results["window"].unique():
         others = results[results["window"] != window]
-        chosen = choose_main(others, max_lost_fraction)
+        try:
+            chosen = choose_main(others, max_lost_fraction)
+        except NoEligibleConfiguration:
+            rows.append(pd.DataFrame({"config_id": ["none eligible"], "window": [window]}))
+            continue
         rows.append(results[(results["window"] == window) & (results["config_id"] == chosen)])
     return pd.concat(rows, ignore_index=True)
 
@@ -589,7 +593,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--configs",
         nargs="+",
-        choices=configurations(),
+        choices=[name for name in configurations() if name.endswith("-contrast")],
         metavar="CONFIG",
         help="use these configurations, one per gap and wait pair, instead of choosing here",
     )
@@ -604,6 +608,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         configs = {name: configs[name] for name in args.configs}
         if len({pair_name(config) for config in configs.values()}) < len(args.configs):
             parser.error("Expected one configuration per gap and wait pair")
+    # Mixing two measurements in one folder would lose the first one.
+    if args.out.exists() and any(args.out.iterdir()):
+        parser.error(f"Expected a new or empty folder, found files in {args.out}")
+    selection = "transferred" if args.configs else "chosen"
+    memory_name = "F" if args.focus else "A"
     boundaries = list(args.boundaries or mission.boundaries)
     began = time.perf_counter()
     # Read now: the files may change while this runs.
@@ -662,23 +671,29 @@ def main(argv: Sequence[str] | None = None) -> None:
         for case in prepared[shared]:
             counts, _ = measure(case, memory(case, config))
             rows.append({"config_id": name, "pair": pair_name(config)} | counts)
-        pd.DataFrame(rows).to_csv(args.out / "configurations.csv", index=False)
+        pd.DataFrame(rows).assign(selection=selection if args.configs else "candidate").to_csv(
+            args.out / "configurations.csv", index=False
+        )
         print(f"{name} measured", flush=True)
     results = pd.DataFrame(rows)
 
     # Gap and wait change what the detector alerts of, so each pair is a separate choice.
-    chosen = {}
+    chosen: dict[str, str | None] = {}
     tables: dict[str, list[pd.DataFrame]] = {}
 
     def save(name: str, pair: str, table: pd.DataFrame) -> None:
-        tables.setdefault(name, []).append(table.assign(pair=pair))
+        tables.setdefault(name, []).append(table.assign(pair=pair, selection=selection))
         pd.concat(tables[name]).to_csv(args.out / f"{name}.csv", index=False)
 
     for pair, own in results.groupby("pair"):
-        if args.configs:
-            chosen[pair] = own["config_id"].iloc[0]
-        else:
-            chosen[pair] = choose_main(own, MAX_LOST_FRACTION)
+        try:
+            chosen[pair] = (
+                own["config_id"].iloc[0] if args.configs else choose_main(own, MAX_LOST_FRACTION)
+            )
+        except NoEligibleConfiguration:
+            chosen[pair] = None
+            print(f"{pair}: no eligible configuration", flush=True)
+            continue
         if len(windows) > 1 and not args.configs:
             save("leave_one_window_out", pair, leave_one_window_out(own, MAX_LOST_FRACTION))
         config = configs[chosen[pair]]
@@ -690,11 +705,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         save("summary", pair, summary)
         save("decisions", pair, decisions)
         for detector, verdict in verdicts.items():
-            title = f"TRAINING, not test: {mission.name}, {detector}, {pair}"
+            title = (
+                f"TRAINING, not test: {mission.name}, {selection}, memory {memory_name}, "
+                f"{detector}, {pair}"
+            )
             path = args.out / f"{pair}-{detector}.svg"
             path.write_text(render_svg(verdict, title=title), encoding="utf8")
-        print(f"{pair}: chosen {chosen[pair]}", flush=True)
+        print(f"{pair}: {selection} {chosen[pair]}, memory {memory_name}", flush=True)
     for pair, name in chosen.items():
+        if name is None:
+            continue
         cases = prepared[replace(configs[name], threshold=0, contrast=False)]
         save("robustness", pair, wrong_answers(cases, configs[name], test_start=mission.test_start))
         print(f"{pair}: wrong answers done", flush=True)
@@ -705,7 +725,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         "parameters": {
             "mission": mission.name,
             "grid_step": str(mission.step),
-            "transferred": bool(args.configs),
             "boundaries": [str(date.date()) for date in boundaries],
             "history_start": str(args.history_start),
             "channels": channels,
@@ -727,7 +746,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             name: {key: str(value) for key, value in vars(config).items()}
             for name, config in configs.items()
         },
-        "chosen": chosen,
+        selection: chosen,
         "focus_cases": [
             focus_summary(case, config)
             for config, cases in prepared.items()

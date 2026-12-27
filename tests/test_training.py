@@ -7,12 +7,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from esa_audit import dilution
+from esa_audit import dilution, training
 from esa_audit.evaluation import Rate
 from esa_audit.experiment import HOUR, prepare_window
 from esa_audit.grid import STEP
 from esa_audit.manifest import TEST_START, Manifest
 from esa_audit.replay import AlwaysEmit
+from esa_audit.selection import NoEligibleConfiguration
 from esa_audit.training import (
     MISSIONS,
     Case,
@@ -142,6 +143,15 @@ def test_summary_has_every_variant_and_control(results):
     # Each window starts empty and has a single repeat, so an empty memory never helps here.
     assert std.loc["empty+contrast", "alerted_known_rares"] == 2
     assert set(std.verdict) == {"not_evaluable"}
+
+
+def test_tables_say_what_was_chosen_here(results):
+    tables = results[1]
+    assert set(tables["configurations.csv"].selection) == {"candidate"}
+    for name in ("summary", "policies", "decisions", "robustness", "leave_one_window_out"):
+        assert set(tables[f"{name}.csv"].selection) == {"chosen"}
+    figure = (results[0] / "out" / "gap1h-wait6h-smed.svg").read_text(encoding="utf8")
+    assert "mission1, chosen, memory A" in figure
 
 
 def test_robustness_covers_both_error_rates(results):
@@ -299,8 +309,11 @@ def test_mission2_never_uses_its_test_period(tmp_path):
     assert set(clean["configurations.csv"].config_id) == set(TRANSFERRED)
     assert "leave_one_window_out.csv" not in clean
     metadata = json.loads((folder / "out" / "run.json").read_text(encoding="utf8"))
-    assert sorted(metadata["chosen"].values()) == sorted(TRANSFERRED)
-    assert metadata["parameters"]["transferred"] is True
+    assert "chosen" not in metadata
+    assert sorted(metadata["transferred"].values()) == sorted(TRANSFERRED)
+    assert all((table["selection"] == "transferred").all() for table in clean.values())
+    figure = (folder / "out" / "gap1h-wait6h-smed.svg").read_text(encoding="utf8")
+    assert "mission2, transferred, memory A" in figure
     assert metadata["parameters"]["mission"] == "mission2"
     summary = clean["summary.csv"].set_index(["detector", "pair", "policy"])
     main_row = summary.loc[("global_std", "gap1h-wait6h", "history+learning+contrast")]
@@ -308,10 +321,55 @@ def test_mission2_never_uses_its_test_period(tmp_path):
     assert (main_row.baseline_known_rares, main_row.alerted_known_rares) == (2, 0)
 
 
-def test_only_one_configuration_per_pair_can_be_transferred(tmp_path):
-    same_pair = [TRANSFERRED[0], TRANSFERRED[0].replace("t0.5", "t1")]
+@pytest.mark.parametrize(
+    "names",
+    [
+        [TRANSFERRED[0], TRANSFERRED[0].replace("t0.5", "t1")],  # Two for the same pair.
+        [TRANSFERRED[0].replace("contrast", "simple")],  # The main memory always has contrast.
+    ],
+)
+def test_configurations_that_cannot_be_transferred(tmp_path, names):
     with pytest.raises(SystemExit):
-        run(tmp_path / "mission1", tmp_path / "out", "--configs", *same_pair)
+        run(tmp_path / "mission1", tmp_path / "out", "--configs", *names)
+
+
+def test_a_measurement_never_overwrites_another(tmp_path, capsys):
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "summary.csv").write_text("earlier", encoding="utf8")
+    with pytest.raises(SystemExit):
+        run(tmp_path / "mission1", tmp_path / "out")
+    assert "empty" in capsys.readouterr().err
+    assert (tmp_path / "out" / "summary.csv").read_text(encoding="utf8") == "earlier"
+
+
+def test_a_pair_without_an_eligible_configuration_is_reported(tmp_path, monkeypatch, capsys):
+    few = {name: configurations()[name] for name in TRANSFERRED}
+    monkeypatch.setattr(training, "configurations", lambda: few)
+    choose = training.choose_main
+
+    def never_for_the_second_pair(results, max_lost_fraction):
+        if results.config_id.iloc[0] == TRANSFERRED[1]:
+            raise NoEligibleConfiguration("none")
+        return choose(results, max_lost_fraction)
+
+    monkeypatch.setattr(training, "choose_main", never_for_the_second_pair)
+    tables = run(write_dataset(tmp_path / "mission1"), tmp_path / "out")
+    assert set(tables["summary.csv"].pair) == set(tables["robustness.csv"].pair) == {"gap1h-wait6h"}
+    held_out = tables["leave_one_window_out.csv"].groupby("pair").config_id.agg(set)
+    assert held_out["gap1h-wait6h"] == {TRANSFERRED[0]}
+    metadata = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf8"))
+    assert metadata["chosen"] == {"gap1h-wait6h": TRANSFERRED[0], "gap6h-wait1h": None}
+    assert "gap6h-wait1h: no eligible configuration" in capsys.readouterr().out
+
+
+def test_leave_one_out_says_when_nothing_is_eligible():
+    row = ("a-contrast", "std", 10, 9, 5, 5, 5)
+    columns = ["config_id", "detector", "alerted_anomalies", "lost_anomalies"]
+    columns += ["alerted_known_rares", "known_rares", "silenced_notifications"]
+    table = pd.DataFrame([row, row], columns=columns).assign(window=["w1", "w2"])
+    held_out = leave_one_window_out(table, 0.1)
+    assert held_out.window.tolist() == ["w1", "w2"]
+    assert held_out.config_id.tolist() == ["none eligible"] * 2
 
 
 def test_alarms_last_one_cell_of_the_grid():
