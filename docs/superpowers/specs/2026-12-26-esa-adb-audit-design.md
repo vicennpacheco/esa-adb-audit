@@ -171,7 +171,7 @@ Si no se cumple, o ningún detector es evaluable, se publica igual.
 - Los agentes escriben el código. Claude dirige e integra. El usuario revisa y decide.
 - Exigente: Astra (esfuerzo medio) u Opus. Media: Gemini Neon (esfuerzo medio). Básica: DeepSeek por OpenCode. Mínima: Copilot.
 - Una rama y un PR por tarea. Evaluador, memoria y operador los revisa un modelo de otro proveedor.
-- **Puerta de comprensión:** antes de fusionar, el usuario explica qué hace el cambio y por qué. Las preguntas y respuestas se guardan en `docs/entrevista/`.
+- **Puerta de comprensión:** antes de fusionar, Claude explica al usuario qué hace el cambio y por qué. El estudio a fondo se hace al terminar, antes de las entrevistas (decisión del usuario del 2026-12-27). Las preguntas y respuestas se guardan en `docs/entrevista/`.
 - `AGENTS.md` contiene las reglas; `CLAUDE.md` remite a él. Los skills se crean cuando un proceso se repita.
 - Las decisiones importantes se anotan en `docs/decisiones/`.
 
