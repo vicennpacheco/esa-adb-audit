@@ -40,9 +40,13 @@ Parquet overhead and compression). Read one channel at a time for up to
 
 For the combined descriptor, call `esa_audit.combined.block_scale` separately
 on each block's examples strictly before the evaluation window. Pass those
-two fixed median L2 norms as `simple_scale` and `tspulse_scale` to
-`combined_descriptor` for both history and queries. A zero median or no
-complete example cannot define a scale. For block changes with L2 norms
-a and b and historical scales s and t, the memory's squared distance is
-`((a/s)^2 + (b/t)^2) / 2`. This preserves changes in magnitude and gives
-each block equal weight for a change of one historical scale.
+two fixed median pairwise distances as `simple_scale` and `tspulse_scale` to
+`combined_descriptor` for both history and queries. Fewer than two complete
+examples, or a zero median, cannot define a scale. For block changes with L2
+norms a and b and historical scales s and t, the memory's squared distance is
+`((a/s)^2 + (b/t)^2) / 2`, so a typical difference weighs the same in each block.
+
+The scale is a distance, not a vector norm. TSPulse vectors are nearly parallel:
+on 22 training events of Mission1 light their median norm is 46.5 but the median
+distance between two of them is 3.1. Dividing by the norm left TSPulse with 0.4%
+of the median squared distance.
