@@ -35,14 +35,17 @@ def validate_test_guard(mission: str, score_end: pd.Timestamp) -> None:
 
 
 def load_prior_labels(path: Path, score_start: pd.Timestamp) -> pd.DataFrame:
-    """Read the annotations known before scoring starts, cut at that moment."""
+    """Read the annotations of events that ended before scoring starts.
+
+    An open event is not known yet: the operator confirms it when it ends.
+    """
     labels = pd.read_csv(path)
     for column in ("StartTime", "EndTime"):
         labels[column] = pd.to_datetime(labels[column], format="mixed", utc=True).dt.tz_localize(
             None
         )
-    labels = labels[labels["StartTime"] < score_start]
-    return labels.assign(EndTime=labels["EndTime"].clip(upper=score_start))
+    ends = labels.groupby("ID")["EndTime"].transform("max")
+    return labels[ends < score_start]
 
 
 def run_windows(values: pd.Series, threshold: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

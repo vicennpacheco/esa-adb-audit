@@ -13,7 +13,7 @@ environment, because its pinned numeric stack (`numpy==2.2.6`, `pandas==2.3.3`,
   Never invokes `run_smed`, `eval_channel`, `warm_up`, `metrics_light`, or any metric code.
 - Uses the published SMED parameters (`query_length=100`, `reference_length=750`,
   `slide_length=5`, `k=1.5`, `p=0.1`) and replicates `warm_up` label exclusion (using only
-  labels prior to `--score-start`) and Tukey thresholding.
+  events that ended before `--score-start`) and Tukey thresholding.
 - **Test-split guard:** `--score-end` is mandatory and must not exceed the mission test
   cutoff (`2007-01-01` for `mission1`, `2001-10-01` for `mission2`). Violations fail
   immediately before reading any channel files. The end is exclusive, so a sample exactly at the
