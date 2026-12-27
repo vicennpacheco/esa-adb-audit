@@ -188,8 +188,9 @@ def mission(tmp_path):
     light["2000-01-02 06:00:10"] = light["2000-01-02 08:00:10"] = 100
     light["2000-01-02 10:00:00":"2000-01-02 10:05:00"] = 100
     light["2000-01-03":] = 1e6
-    folder = tmp_path / "channels"
-    folder.mkdir()
+    root = tmp_path / "mission1"
+    folder = root / "channels"
+    folder.mkdir(parents=True)
     for name, values in [("channel_41", light), ("channel_12", other)]:
         table = pd.DataFrame({"timestamp": times, "value": values.to_numpy()})
         table.to_parquet(folder / f"{name}.parquet")
@@ -201,13 +202,13 @@ def mission(tmp_path):
         ("id_4", "channel_41", "2000-01-03 06:00:00", "2000-01-03 06:00:00"),
     ]
     labels = pd.DataFrame(rows, columns=["ID", "Channel", "StartTime", "EndTime"])
-    labels.to_csv(tmp_path / "labels.csv", index=False)
+    labels.to_csv(root / "labels.csv", index=False)
     types = pd.DataFrame({"ID": ["id_1", "id_2", "id_3", "id_4"], "Category": "Anomaly"})
     types = types.assign(Class="class_1", Subclass="", Length=["Point"] * 2 + ["Subsequence"] * 2)
-    types.to_csv(tmp_path / "anomaly_types.csv", index=False)
+    types.to_csv(root / "anomaly_types.csv", index=False)
     channels = pd.DataFrame({"Channel": ["channel_12", "channel_41"], "Target": "YES"})
-    channels.to_csv(tmp_path / "channels.csv", index=False)
-    return tmp_path
+    channels.to_csv(root / "channels.csv", index=False)
+    return root
 
 
 def test_measurement_tells_both_ways_of_detecting_apart(mission):

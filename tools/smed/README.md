@@ -24,9 +24,10 @@ environment, because its pinned numeric stack (`numpy==2.2.6`, `pandas==2.3.3`,
   applied to Mission2 data. This is also checked before reading anything.
 - **Closed active spans:** Outputs a Parquet table with columns `start` and `end`
   (timezone-naive UTC `datetime64`), sorted and merged across channels. Semi-open runs
-  `[a, b)` are stored as closed `[a, b - 1 µs]`. No span extends past `--score-end`, and
-  any telemetry gap strictly greater than `--max-gap` closes the active span at the last
-  sample before the gap.
+  `[a, b)` are stored as closed `[a, b - 1 µs]`. Because a gap strictly greater than
+  `--max-gap` cannot be known until `--max-gap` has elapsed without telemetry, an active
+  span remains open until `last_sample + --max-gap` (including after the final sample),
+  always clipped to strictly before `--score-end` (`--score-end - 1 µs`).
 - **Alarm time differs from the original:** SMED needs a full window of 100 samples to decide.
   The original code dates the alarm at the first sample of that window, before the alarm could
   exist. We date it at the last one. To compare with published figures, use the original dating.
