@@ -117,6 +117,7 @@ def test_load_frozen_rejects_missing_extra_and_bad_runs(tmp_path: Path):
         {"gap": "100"},
         {"gap": "NaT"},
         {"wait": "2h", "max_duration": "2h"},
+        {"wait": "0s"},
         {"window": "0s"},
         {"threshold": -0.1},
         {"threshold": float("nan")},

@@ -83,8 +83,8 @@ def load_frozen(path: Path | str) -> FrozenProtocol:
         dur[key] = pd.Timedelta(val)
     zero = pd.Timedelta(0)
     gap, wait, max_dur, window, ref = dur.values()
-    if not (gap >= zero and wait >= zero and max_dur > wait and window > zero and ref > zero):
-        raise ValueError("Durations must satisfy gap>=0, wait>=0, max_duration>wait, window/ref>0")
+    if not (gap >= zero and wait > zero and max_dur > wait and window > zero and ref > zero):
+        raise ValueError("Durations must satisfy gap>=0, wait>0, max_duration>wait, window/ref>0")
 
     threshold = raw["threshold"]
     if isinstance(threshold, bool) or not (math.isfinite(threshold) and threshold >= 0):

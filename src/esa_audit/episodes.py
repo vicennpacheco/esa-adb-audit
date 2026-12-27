@@ -93,8 +93,9 @@ def build_notifications(
         raise ValueError("gap, wait, and max_duration must not be NaT")
     if gap_td < pd.Timedelta(0):
         raise ValueError(f"gap must be >= 0, got {gap_td}")
-    if wait_td < pd.Timedelta(0):
-        raise ValueError(f"wait must be >= 0, got {wait_td}")
+    # With no wait, a decision at max_duration would need to know if the alarm continues.
+    if wait_td <= pd.Timedelta(0):
+        raise ValueError(f"wait must be > 0, got {wait_td}")
     if max_dur_td <= wait_td:
         raise ValueError(f"max_duration must be > wait, got {max_dur_td} <= {wait_td}")
 

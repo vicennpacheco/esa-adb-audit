@@ -80,6 +80,8 @@ def _build_event_lookup(events: pd.DataFrame) -> dict[str, tuple[str, pd.Timesta
             raise ValueError(f"Unknown event category: {category!r}")
         if eid in lookup:
             raise ValueError(f"Duplicate event_id in events: {eid!r}")
+        if pd.isna(end):
+            raise ValueError(f"Event {eid!r} has no end time (NaT)")
         lookup[eid] = (str(category), pd.Timestamp(end))
     return lookup
 
