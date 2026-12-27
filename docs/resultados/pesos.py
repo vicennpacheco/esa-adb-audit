@@ -210,7 +210,8 @@ def run(cases: list[Case], *, repeats: int = REPEATS) -> dict[str, pd.DataFrame]
 
     before, archives = ask(cases, as_a(cases), "A", PARTS)
     after, own = ask(cases, weighted, "P", PARTS)
-    table = pd.concat([before, after], ignore_index=True)
+    # In each window, first A and then P.
+    table = pd.concat([before, after]).sort_values("window", kind="stable", ignore_index=True)
     results = {
         "ajuste": pd.DataFrame(fits),
         "resumen": summary(table, archives | own),

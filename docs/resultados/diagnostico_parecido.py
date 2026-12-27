@@ -65,7 +65,7 @@ class Case:
 
     def __init__(self, data: Path, saved: Path, mission: str, start, end) -> None:
         self.name = window_name(start, end)
-        self.start = start
+        self.start, self.end = start, end
         self.folder = saved / mission / self.name
         self.manifest = load_manifest(data, mission, before=MISSIONS[mission].boundaries[-1])
         self.active = pd.read_parquet(data / "smed" / f"{self.name}.parquet")

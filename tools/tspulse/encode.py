@@ -6,6 +6,7 @@ only be measured if both runs give exactly the same numbers.
 
 import argparse
 import hashlib
+import os
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +21,10 @@ def describe(encoder, crops):
     for vector, values in zip(vectors, crops, strict=True):
         known = np.isfinite(values)
         if known.any(axis=0).all():
-            vector[:] = encoder(np.where(known, values, np.float32(0)), known)
+            found = encoder(np.where(known, values, np.float32(0)), known)
+            if found.shape != vector.shape or not np.isfinite(found).all():
+                raise SystemExit(f"Expected {vector.size} finite numbers from a valid crop")
+            vector[:] = found
     return vectors
 
 
@@ -36,6 +40,8 @@ def main(argv=None):
     parser.add_argument("--folder", required=True, type=Path, help="holds <window>/cells.npz")
     parser.add_argument("--check", action="store_true", help="repeat and compare every number")
     args = parser.parse_args(argv)
+    # Set it before the libraries of the model are imported, inside `load_encoder`.
+    os.environ["HF_HUB_OFFLINE"] = "1"
 
     for path in sorted(args.folder.glob("*/cells.npz")):
         folder, digest = path.parent, hashlib.sha256(path.read_bytes()).hexdigest()
@@ -44,18 +50,22 @@ def main(argv=None):
             with np.load(folder / "tspulse.npz") as file:
                 saved = dict(file)
         current = bool(saved) and saved["cells_sha256"] == digest and saved["revision"] == REVISION
-        if args.check and not current:
+        if saved and not current:
+            raise SystemExit(f"{folder.name}: tspulse.npz was made with other cells or model")
+        if args.check and not saved:
             raise SystemExit(f"{folder.name}: extract these cells before checking them")
         if current and (saved["checked"] or not args.check):
             continue  # Nothing left to do in this window.
         with np.load(path) as cells:
-            encoder = load_encoder(cells["alerts"].shape[2], threads=THREADS)
+            encoder = load_encoder(cells["alerts"].shape[2], threads=THREADS, offline=True)
             vectors = {name: describe(encoder, cells[name]) for name in ("alerts", "examples")}
+            origin = cells["origin"]
         if args.check:
             for name, repeated in vectors.items():
                 if not np.array_equal(repeated, saved[name], equal_nan=True):
                     raise SystemExit(f"{folder.name}: the two runs differ. Do not measure")
-        save(folder, **vectors, cells_sha256=digest, revision=REVISION, checked=args.check)
+        notes = {"cells_sha256": digest, "revision": REVISION, "checked": args.check}
+        save(folder, origin=origin, **vectors, **notes)
         print(f"{folder.name}: {len(vectors['alerts'])} + {len(vectors['examples'])}", flush=True)
 
 

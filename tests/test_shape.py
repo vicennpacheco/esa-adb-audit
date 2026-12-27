@@ -265,31 +265,3 @@ def test_alerts_without_shape_are_never_silenced():
     assert summary.abstained[["3a", "3b"]].tolist() == [summary.abstained["A"] + 40] * 2
     assert (summary.R[["3a", "3b"]] == 0).all()
     assert "silencios" not in tables
-
-
-# Files between the two programs.
-
-
-def test_vectors_must_come_from_these_cells(tmp_path):
-    script = load_script()
-    case = ShapedCase(40, 80, 1.0, "clear")
-    folder = tmp_path / case.name
-    folder.mkdir()
-    alerts, archive = len(case.window.notes), len(case.moments)
-    np.savez(folder / "cells.npz", alerts=np.zeros((alerts, 512, 1)))
-    digest = script.sha256_file(folder / "cells.npz")
-    vectors = np.ones((archive, 240), dtype="float32")
-    vectors[0] = np.nan
-    saved = {"alerts": np.ones((alerts, 240)), "examples": vectors, "revision": script.REVISION}
-    np.savez(folder / "tspulse.npz", cells_sha256=digest, checked=True, **saved)
-    found, kept = script.saved_vectors(tmp_path, case)
-    assert list(found) == case.window.notes.notification_id.tolist()
-    assert [example.key for example in kept] == case.moments.key.tolist()[1:]
-    for wrong in [
-        {"cells_sha256": "other", "checked": True},
-        {"cells_sha256": digest, "checked": False},
-        {"cells_sha256": digest, "checked": True, "revision": "other"},
-    ]:
-        np.savez(folder / "tspulse.npz", **(saved | wrong))
-        with pytest.raises(ValueError, match="Extract"):
-            script.saved_vectors(tmp_path, case)

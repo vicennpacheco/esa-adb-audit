@@ -14,7 +14,7 @@ needs_model = pytest.mark.skipif(os.getenv("TEST_TSPULSE") != "1", reason="requi
 
 def write(folder: Path, alerts: np.ndarray, examples: np.ndarray) -> Path:
     folder.mkdir(parents=True)
-    np.savez(folder / "cells.npz", alerts=alerts, examples=examples)
+    np.savez(folder / "cells.npz", alerts=alerts, examples=examples, origin="{}")
     return folder
 
 
@@ -31,7 +31,9 @@ def fake(values, mask):
 def fake_model(monkeypatch):
     calls = []
 
-    def encoder(count, threads):
+    def encoder(count, threads, offline):
+        assert offline
+
         def run(values, mask):
             calls.append(count)
             return fake(values, mask)
@@ -65,13 +67,44 @@ def test_a_finished_window_is_not_repeated(tmp_path, fake_model):
     assert not list(tmp_path.glob("*/partial"))
 
 
-def test_vectors_of_other_cells_are_made_again(tmp_path, fake_model):
+def test_vectors_of_other_cells_are_never_mixed(tmp_path, fake_model):
     folder = write(tmp_path / "a", noise(1), noise(1))
     encode.main(["--folder", str(tmp_path)])
-    before = np.load(folder / "tspulse.npz")["alerts"]
-    np.savez(folder / "cells.npz", alerts=noise(1, seed=5), examples=noise(1))
+    before = (folder / "tspulse.npz").read_bytes()
+    np.savez(folder / "cells.npz", alerts=noise(1, seed=5), examples=noise(1), origin="{}")
+    with pytest.raises(SystemExit, match="other cells"):
+        encode.main(["--folder", str(tmp_path)])
+    assert (folder / "tspulse.npz").read_bytes() == before
+
+
+def test_the_vectors_keep_the_origin_of_their_cells(tmp_path, fake_model):
+    folder = write(tmp_path / "a", noise(1), noise(1))
+    np.savez(folder / "cells.npz", alerts=noise(1), examples=noise(1), origin='{"window": "a"}')
     encode.main(["--folder", str(tmp_path)])
-    assert not np.array_equal(np.load(folder / "tspulse.npz")["alerts"], before)
+    assert str(np.load(folder / "tspulse.npz")["origin"]) == '{"window": "a"}'
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        np.append(np.ones(479, "float32"), np.float32(np.nan)),
+        np.append(np.ones(479, "float32"), np.float32(np.inf)),
+        np.ones(1, "float32"),  # NumPy would copy it to the whole row.
+    ],
+)
+def test_a_valid_input_needs_a_whole_finite_output(tmp_path, monkeypatch, wrong):
+    folder = write(tmp_path / "a", noise(1), noise(1))
+    monkeypatch.setattr(encode, "load_encoder", lambda *_, **__: lambda values, mask: wrong)
+    with pytest.raises(SystemExit, match="480 finite"):
+        encode.main(["--folder", str(tmp_path)])
+    assert not (folder / "tspulse.npz").exists()
+
+
+def test_the_extraction_works_offline(tmp_path, fake_model, monkeypatch):
+    monkeypatch.setenv("HF_HUB_OFFLINE", "0")
+    write(tmp_path / "a", noise(1), noise(1))
+    encode.main(["--folder", str(tmp_path)])  # `fake_model` checks its own argument.
+    assert os.environ["HF_HUB_OFFLINE"] == "1"
 
 
 def test_the_second_run_marks_the_vectors_only_if_they_are_identical(
@@ -81,7 +114,7 @@ def test_the_second_run_marks_the_vectors_only_if_they_are_identical(
     encode.main(["--folder", str(tmp_path)])
     assert not np.load(folder / "tspulse.npz")["checked"]
 
-    def slightly(count, threads):
+    def slightly(count, threads, offline):
         return lambda values, mask: np.nextafter(fake(values, mask), np.float32(np.inf))
 
     with monkeypatch.context() as patch:
@@ -100,7 +133,7 @@ def test_the_second_run_marks_the_vectors_only_if_they_are_identical(
 def model():
     if os.getenv("TEST_TSPULSE") != "1":
         pytest.skip("requires model weights")
-    return encode.load_encoder(1, encode.THREADS)
+    return encode.load_encoder(1, threads=encode.THREADS, offline=True)
 
 
 def ask(model, signal: np.ndarray) -> np.ndarray:
@@ -136,3 +169,15 @@ def test_two_processes_give_the_same_vectors(tmp_path):
     subprocess.run([*command, "--check"], check=True)
     saved = np.load(folder / "tspulse.npz")
     assert saved["checked"] and np.isfinite(saved["alerts"]).all()
+
+
+@needs_model
+def test_without_the_model_in_the_cache_it_fails_instead_of_downloading(tmp_path):
+    write(tmp_path / "a", noise(1), noise(1))
+    command = [sys.executable, str(Path(encode.__file__)), "--folder", str(tmp_path)]
+    environment = os.environ | {"HF_HOME": str(tmp_path / "empty"), "HF_HUB_OFFLINE": "0"}
+    environment.pop("HF_HUB_CACHE", None)
+    done = subprocess.run(command, env=environment, capture_output=True, text=True, check=False)
+    assert done.returncode != 0
+    assert "offline" in done.stderr or "local" in done.stderr
+    assert not list(tmp_path.glob("empty/**/*.safetensors"))

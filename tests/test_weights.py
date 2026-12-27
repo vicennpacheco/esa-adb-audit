@@ -401,6 +401,10 @@ def verdict(avoided: int = 13, lost: int = 1, as_good: int = 99, **base: int):
     [
         ({}, True),
         ({"avoided": 12}, False),
+        ({"rares": 24, "avoided": 12}, True),  # Half, rounded up, whatever the denominator.
+        ({"rares": 24, "avoided": 11}, False),
+        ({"rares": 27, "avoided": 13}, False),
+        ({"rares": 27, "avoided": 14}, True),
         ({"lost": 0}, True),
         ({"lost": 2}, False),
         ({"as_good": 100}, False),

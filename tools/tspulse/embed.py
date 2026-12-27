@@ -16,7 +16,7 @@ LENGTH = 512
 WIDTH = 240
 
 
-def load_encoder(count, threads=4):
+def load_encoder(count, threads=4, offline=False):
     import torch
     from tsfm_public.models.tspulse import TSPulseForReconstruction
     from tsfm_public.models.tspulse.utils.helpers import get_embeddings
@@ -29,6 +29,7 @@ def load_encoder(count, threads=4):
         mask_type="user",
         use_safetensors=True,
         trust_remote_code=False,
+        local_files_only=offline,
     ).eval()
 
     @torch.inference_mode()

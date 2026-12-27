@@ -1,12 +1,14 @@
 """Measure the frozen TSPulse descriptors as tspulse-protocolo.md says. Training data only.
 
-There are three steps: `celdas` cuts the input of the model, tools/tspulse/encode.py runs the
-model in its own environment and `medir` compares 3a and 3b with A.
-Do not run any of them on real data until the director orders it.
+There are three steps: `preparar` describes every alert with A and cuts the input of the model,
+tools/tspulse/encode.py runs the model in its own environment and `medir` compares 3a and 3b
+with A. Do not run any of them on real data until the director orders it.
 """
 
 import argparse
-from collections.abc import Callable
+import json
+from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -14,41 +16,121 @@ import pandas as pd
 from diagnostico_parecido import Case, compare
 from pesos import as_a, ask, by_group, load_cases, save, summary, try_silences
 
-from esa_audit.bench import open_grid
+from esa_audit.bench import open_grid, vector_for
 from esa_audit.memory import Example
+from esa_audit.origin import Origin, check_smed, load_checked, origin_of, save_checked
 from esa_audit.provenance import sha256_file
-from esa_audit.shape import balance, cells
+from esa_audit.shape import CELLS, balance, cells
+from esa_audit.training import MISSIONS, git, open_telemetry, run_global_std
 from esa_audit.training import Case as TrainingCase
-from esa_audit.training import git
 from esa_audit.weights import PARTS, REPEATS, distance_scale, history, passes_filter
 
 REVISION = "b12164578f7b893ada0028c00d292ba10383d25a"
+WIDTH = 240  # Numbers that the model gives for each channel.
+CHANNELS = 58
+HISTORY_START = pd.Timestamp("2000-01-01")
 Shapes = tuple[dict[int, np.ndarray], list[Example]]
 
 
-def save_cells(case: Case, grid: pd.DataFrame, root: Path) -> None:
-    """Cut the input of the model for every alert and every example of a window."""
-    folder = root / case.name
-    if (folder / "cells.npz").exists():
+def build_grid(source: Path, channels: list[str], folder: Path) -> None:
+    """Put the telemetry before the test on the grid of A. The note is written at the end."""
+    if (folder / "run.json").exists():
         return
     folder.mkdir(parents=True, exist_ok=True)
-    openings = {"alerts": case.window.notes.window_start, "examples": case.moments.opening}
-    # Rename at the end: a file that exists is always complete.
-    with (folder / "partial").open("wb") as file:
-        np.savez(file, **{k: np.stack([cells(grid, s) for s in v]) for k, v in openings.items()})
-    (folder / "partial").replace(folder / "cells.npz")
-    print(f"{case.name}: {len(openings['alerts'])} + {len(openings['examples'])}", flush=True)
-
-
-def saved_vectors(root: Path, case: Case) -> Shapes:
-    """Return the vectors of the alerts and the examples that have one."""
-    folder = root / case.name
-    with np.load(folder / "tspulse.npz") as file:
-        saved = dict(file)
-    same = (
-        saved["cells_sha256"] == sha256_file(folder / "cells.npz") and saved["revision"] == REVISION
+    mission, hashes = MISSIONS["mission1"], {}
+    open_telemetry(
+        source / "channels",
+        channels,
+        folder / "grid.npy",
+        start=HISTORY_START,
+        end=mission.boundaries[-1],
+        step=mission.step,
+        hashes=hashes,
     )
-    if not (same and saved["checked"]):
+    parameters = {
+        "mission": mission.name,
+        "boundaries": [str(date.date()) for date in mission.boundaries],
+        "history_start": str(HISTORY_START),
+        "channels": channels,
+    }
+    note = {"parameters": parameters, "channels_sha256": hashes}
+    note["grid_sha256"] = sha256_file(folder / "grid.npy")
+    (folder / "run.json").write_text(json.dumps(note, indent=2), encoding="utf8")
+
+
+def load_inputs(
+    data: Path, folder: Path, *, build: bool
+) -> tuple[list[Case], list[Origin], dict[str, dict]]:
+    """Check the alarms and the grid. Return the windows, their origins and the SMED notes."""
+    source = data / "mission1"
+    table = pd.read_csv(source / "channels.csv")
+    channels = table.loc[table["Target"] == "YES", "Channel"].tolist()
+    if len(channels) != CHANNELS:
+        raise ValueError(f"Expected {CHANNELS} channels, found {len(channels)}")
+    names = ("labels.csv", "anomaly_types.csv", "channels.csv")
+    annotations = {name: sha256_file(source / name) for name in names}
+    alarms = {}
+    cases = load_cases(data, folder)
+    for case in cases:
+        path = source / "smed" / f"{case.name}.parquet"
+        labels = annotations["labels.csv"]
+        alarms[case.name] = check_smed(
+            path, "mission1", case.start, case.end, channels=channels, labels_sha256=labels
+        )
+
+    if build:  # After checking the alarms: it takes a while.
+        build_grid(source, channels, folder / "rejilla")
+    grid = json.loads((folder / "rejilla" / "run.json").read_text(encoding="utf8"))
+    if grid["grid_sha256"] != sha256_file(folder / "rejilla" / "grid.npy"):
+        raise ValueError("The grid has changed since it was built")
+    origins = []
+    for case in cases:
+        if alarms[case.name]["channels_sha256"] != grid["channels_sha256"]:
+            raise ValueError(f"{case.name}: the alarms and the grid differ in channels_sha256")
+        smed = alarms[case.name]["output_sha256"][f"{case.name}.parquet"]
+        origin = origin_of(
+            case,
+            mission="mission1",
+            channels=channels,
+            grid=grid["grid_sha256"],
+            smed=smed,
+            annotations=annotations,
+        )
+        origins.append(origin)
+    return cases, origins, alarms
+
+
+def prepare(case: Case, origin: Origin, grid: pd.DataFrame) -> None:
+    """Describe every alert and every example with A, and cut the input of the model."""
+    case.folder.mkdir(parents=True, exist_ok=True)
+    openings = {"alerts": case.window.notes.window_start, "examples": case.moments.opening}
+    for name, size in {"A": (3 * grid.shape[1],), "cells": (CELLS, grid.shape[1])}.items():
+        path = case.folder / f"{name}.npz"
+        if path.exists():
+            load_checked(path, origin, size)
+            continue
+        describe = partial(cells, grid)
+        if name == "A":
+            spans = case.manifest.intervals
+            _, scale = run_global_std(grid, spans, start=case.start, end=case.end)
+            describe = partial(vector_for, "A", grid, scale=scale)
+        rows = {key: np.stack([describe(time) for time in own]) for key, own in openings.items()}
+        save_checked(path, origin, **rows)
+        print(f"{case.name} {name}: {len(rows['alerts'])} + {len(rows['examples'])}", flush=True)
+
+
+def saved_vectors(case: Case, origin: Origin) -> Shapes:
+    """Return the vectors of the alerts and the examples that have one."""
+    path, width = case.folder / "cells.npz", len(origin["channels"])
+    crops = load_checked(path, origin, (CELLS, width))
+    saved = load_checked(case.folder / "tspulse.npz", origin, (WIDTH * width,))
+    valid = saved["cells_sha256"] == sha256_file(path) and saved["revision"] == REVISION
+    valid = valid and saved["checked"]
+    for name in ("alerts", "examples"):
+        # Only a crop with an empty channel may lack its vector, and then it lacks it all.
+        whole = np.isfinite(crops[name]).any(axis=1).all(axis=1)
+        valid = valid and (np.isfinite(saved[name]) == whole[:, None]).all()
+    if not valid:
         raise ValueError(f"Extract and check {case.name} again: its vectors are not valid")
     # The model works in float32 and the memory in float64.
     vectors, archive = saved["alerts"].astype(float), saved["examples"].astype(float)
@@ -134,30 +216,67 @@ def run(
     return results
 
 
-def main() -> None:
-    """Cut the cells or measure, both on Mission1."""
+def differences(before: pd.DataFrame, now: pd.DataFrame) -> pd.DataFrame:
+    """Compare what A alerted of and recognized with the earlier alarms and with these."""
+
+    def events(table: pd.DataFrame) -> dict[str, set[str]]:
+        rare, fault = table.category == "rare", table.category == "anomaly"
+        groups = {
+            "rares": rare,
+            "clear_rares": rare & table.clear,
+            "anomalies": fault,
+            "R": rare & table.clear & table.hit,
+            "C": fault & table.confused,
+        }
+        return {name: set(table.event_id[chosen]) for name, chosen in groups.items()}
+
+    old, new = events(before[before.bench == "A"]), events(now[now.bench == "A"])
+    return pd.DataFrame(
+        {
+            "what": name,
+            "before": len(old[name]),
+            "now": len(new[name]),
+            "gone": " ".join(sorted(old[name] - new[name])),
+            "added": " ".join(sorted(new[name] - old[name])),
+        }
+        for name in old
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Prepare the descriptors or measure, both on Mission1."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True, help="folder with the missions")
-    parser.add_argument("--saved", type=Path, default=Path("data/diagnostico-parecido"))
-    parser.add_argument("--vectors", type=Path, default=Path("data/tspulse-vectores"))
+    parser.add_argument("--folder", type=Path, required=True, help="new folder of descriptors")
     steps = parser.add_subparsers(dest="step", required=True)
-    cut = steps.add_parser("celdas", help="cut the input of the model")
-    cut.add_argument("--run", type=Path, required=True, help="earlier run with its grid.npy")
-    ask_all = steps.add_parser("medir", help="compare 3a and 3b with A")
-    ask_all.add_argument("--out", type=Path, required=True, help="new folder for the tables")
-    args = parser.parse_args()
+    steps.add_parser("preparar", help="describe with A and cut the input of the model")
+    final = steps.add_parser("medir", help="compare 3a and 3b with A")
+    final.add_argument("--previous", type=Path, required=True, help="earlier eventos.csv with A")
+    final.add_argument("--out", type=Path, required=True, help="new folder for the tables")
+    args = parser.parse_args(argv)
     if git("status", "--porcelain"):
         parser.error("Commit every change first: the result must belong to one commit")
-    cases = load_cases(args.data, args.saved)
-    if args.step == "celdas":
-        grid, _ = open_grid(args.run, "mission1")
-        for case in cases:
-            save_cells(case, grid, args.vectors)
+    cases, origins, alarms = load_inputs(args.data, args.folder, build=args.step == "preparar")
+    if args.step == "preparar":
+        grid, _ = open_grid(args.folder / "rejilla", "mission1")
+        for case, origin in zip(cases, origins, strict=True):
+            prepare(case, origin, grid)
         return
-    shapes = {case.name: saved_vectors(args.vectors, case) for case in cases}
-    inputs = {case.name: sha256_file(args.vectors / case.name / "tspulse.npz") for case in cases}
+
+    shapes, files, notes = {}, {}, {}
+    for case, origin in zip(cases, origins, strict=True):
+        load_checked(case.folder / "A.npz", origin, (3 * CHANNELS,))
+        shapes[case.name] = saved_vectors(case, origin)
+        names = ("A", "cells", "tspulse")
+        files[case.name] = {name: sha256_file(case.folder / f"{name}.npz") for name in names}
+        notes[case.name] = {name: origin[name] for name in ("grid", "smed", "annotations")}
+        own = alarms[case.name]
+        notes[case.name]["smed_note"] = {k: own[k] for k in ("commit", "dates", "parameters")}
+    previous = pd.read_csv(args.previous)
     args.out.mkdir(parents=True)  # It fails if a measurement is already there.
-    save(run(cases, lambda case: shapes[case.name]), args.out, revision=REVISION, vectors=inputs)
+    tables = run(cases, lambda case: shapes[case.name])
+    tables["antecedentes"] = differences(previous, tables["eventos"])
+    save(tables, args.out, revision=REVISION, files=files, origins=notes)
 
 
 if __name__ == "__main__":
