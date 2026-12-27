@@ -105,6 +105,35 @@ En ningún caso se prueban después otras ventanas, umbrales o detectores en Mis
 - **Se juntan tres ventanas** con historias muy distintas: 3, 9 y 15 meses.
 - **El operador simulado es casi perfecto,** como en Mission1.
 
+## Cómo se ejecuta
+En este orden. Nada de esto se ha lanzado todavía.
+
+1. Rellenar «Memoria transferida» y guardarlo en un commit.
+2. SMED, una vez por ventana (`START` y `END` son sus bordes):
+   ```
+   uv run --locked --project tools/smed python tools/smed/run_smed.py --mission mission2 \
+     --channels-dir data/mission2/channels --labels data/mission2/labels.csv \
+     --channels $(awk -F, '$5=="YES"{print $1}' data/mission2/channels.csv) \
+     --max-gap 1h --warmup-start 2000-01-01 --score-start START --score-end END \
+     --out data/mission2/smed/START_END.parquet
+   ```
+3. Las configuraciones transferidas, una por pareja. A, y luego F con `--focus`:
+   ```
+   uv run python -m esa_audit.training --mission mission2 --out data/m2-transferida-a --configs ...
+   ```
+4. La elección dentro de Mission2: lo mismo sin `--configs`.
+
+**Coste,** cronometrado por piezas con señales **sintéticas** del tamaño de Mission2. Un solo proceso:
+
+| Paso | Tiempo | Memoria |
+|---|---:|---:|
+| SMED, 47 canales y tres ventanas | unos 20 min | 0,6 GB |
+| Parte fija de cada medición (rejilla, GlobalSTD, descriptores del histórico) | unos 2 min | en torno a 1,2 GB, estimado |
+| Por cada 1.000 avisos de una pareja, con A y la rejilla completa | hasta 1,6 min | |
+| Lo mismo con F | hasta 6 min | |
+
+El número de avisos no se sabe hasta ejecutar los detectores. Si GlobalSTD avisara tanto como en Mission1 (unos 20.000 sumando parejas), serían como mucho 35 min con A y 2 h con F. En Mission1 esta misma cuenta da el doble de lo que se tardó de verdad.
+
 ## Memoria transferida
 *Pendiente: se rellena con el resultado de la segunda ronda, antes de ejecutar nada en Mission2.*
 
