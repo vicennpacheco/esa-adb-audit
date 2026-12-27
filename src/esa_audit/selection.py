@@ -22,7 +22,7 @@ def temporal_windows(
     windows = list(pairwise(boundaries))
     if not windows or not all(start < end for start, end in windows):
         raise ValueError("Boundaries must be at least two increasing dates")
-    if boundaries[-1] > test_start:
+    if not boundaries[-1] <= test_start:
         raise ValueError(f"Boundary {boundaries[-1]} is after the test start {test_start}")
     return windows
 
@@ -31,8 +31,12 @@ def choose(results: pd.DataFrame, *, max_lost_fraction: float) -> str:
     """Return the config that repeats least among those losing few enough anomalies.
 
     `results` has one row of counts per config, detector and window (see `_KEYS` and `_COUNTS`).
+    Episode parameters (`gap`, `wait`, `max_duration`) must be fixed before calling `choose`,
+    so every config shares the same baseline `alerted_anomalies` per detector and window.
     Ties go to the config that silences least, then to the smallest `config_id`.
     """
+    if not 0 <= max_lost_fraction <= 1:
+        raise ValueError(f"max_lost_fraction must be between 0 and 1, got {max_lost_fraction}")
     if results[_KEYS + _COUNTS].isna().any(axis=None):
         raise ValueError("Results contain missing values")
     pairs = [results["detector"], results["window"]]
@@ -40,6 +44,11 @@ def choose(results: pd.DataFrame, *, max_lost_fraction: float) -> str:
         raise ValueError("Every config needs exactly one row per detector and window")
     if (results.groupby(["detector", "window"])["known_rares"].nunique() != 1).any():
         raise ValueError("Known rare events must not depend on the config")
+    if (results.groupby(["detector", "window"])["alerted_anomalies"].nunique() != 1).any():
+        raise ValueError(
+            "Baseline alerted_anomalies must not depend on the config; "
+            "fix gap, wait, and max_duration before choosing memory parameters"
+        )
 
     # Add up counts first: averaging percentages would give tiny windows too much weight.
     totals = results.groupby("config_id")[_COUNTS].sum()

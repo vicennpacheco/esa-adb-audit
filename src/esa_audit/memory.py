@@ -52,6 +52,8 @@ class NearestMemory:
             raise ValueError("Descriptors must be nonempty vectors of equal length")
 
     def _add(self, example: Example) -> None:
+        if example.label not in ("normal", "anomaly"):
+            raise ValueError(f"Unknown feedback label: {example.label!r}")
         if example.key in self._examples:
             raise ValueError(f"Duplicate example key: {example.key}")
         if not np.isfinite(example.vector).all():
