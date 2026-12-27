@@ -1,0 +1,112 @@
+# Protocolo de Mission2: ¿sirve la memoria en otro satélite?
+
+> Son datos de **entrenamiento** de Mission2, no del test, que empieza el 2001-10-01. Este documento se guarda antes del código y antes de pasar ningún detector o memoria por esa telemetría.
+
+**La idea.** Mission1 ya la hemos mirado dos veces. Mission2 no. Si una memoria fijada en Mission1 funciona en Mission2 sin tocar nada, es una prueba de que generaliza. Es lo que pedía el diseño (sección 7).
+
+## Qué se ha mirado ya de Mission2
+Solo lo anterior a 2001-10-01, y nada de detectores ni memorias:
+
+- **Etiquetas:** cuántos eventos hay, cuándo, cuánto duran, de qué clase son y cuántos canales tocan.
+- **Telemetría:** cada cuánto llegan las muestras, si hay cortes o huecos, y el rango y la dispersión de cada canal.
+
+El repositorio contiene además cifras publicadas de otros detectores en el test de Mission2. No se han usado para nada de lo que sigue.
+
+| Antes del test, canales objetivo | Mission1 | Mission2 |
+|---|---:|---:|
+| Averías | 63 | 25 |
+| Raros | 42 | 257 |
+| Raros de una clase ya vista | 34 de 42 | 239 de 257 |
+| Clases con averías y raros a la vez | 2 | 0 |
+| Duración mediana, raros / averías | 4 h 30 min / 4 h 3 min | 1 h 6 min / 1 h 1 min |
+| Canales medianos, raros / averías | 12 / 3 | 19 / 5 |
+
+En Mission2, 4 averías son de clase «unknown» y una sola clase, la 19, tiene 108 de los 257 raros.
+
+## Comparación principal
+**La memoria transferida de Mission1, con SMED, hueco 1 h y espera 6 h, sin elegir nada en Mission2.** Es la memoria con contraste, histórico y aprendizaje.
+
+### Qué memoria se transfiere
+Lo decide solo la [segunda ronda en Mission1](descriptor-v2-protocolo.md), con esta regla:
+
+1. Si F cumple allí sus tres criterios en su comparación principal, se transfiere **F** con la referencia y el umbral que la regla de siempre haya elegido para hueco 1 h y espera 6 h.
+2. En cualquier otro caso (falla, no es evaluable o ninguna configuración es elegible), se transfiere **A**, tal como quedó en la primera ronda: referencia de 7 días y umbral 0,5.
+
+El contraste va siempre puesto. **Antes de ejecutar SMED en Mission2 se anota al final de este documento, en un commit, qué memoria sale y con qué umbral.**
+
+### Qué se considera éxito
+El criterio del diseño, sin cambios. Para poder juzgar, SMED tiene que avisar sin memoria de al menos 10 averías y 10 raros conocidos. Entonces la memoria tiene que cumplir las tres:
+
+- evitar al menos la mitad de los raros conocidos avisados;
+- perder como mucho 1 avería;
+- que menos del 5 % de los silencios al azar la igualen.
+
+## Ventanas
+Se cuentan semestres hacia atrás desde el inicio del test. Lo que sobra al principio, tres meses, es el calentamiento.
+
+| Ventana | Averías | Raros | Raros conocidos | Conocidos sin solape con averías | Historia previa: averías / raros |
+|---|---:|---:|---:|---:|---:|
+| 2000-04-01 a 2000-10-01 | 17 | 86 | 78 | 77 | 2 / 57 |
+| 2000-10-01 a 2001-04-01 | 6 | 59 | 57 | 54 | 19 / 143 |
+| 2001-04-01 a 2001-10-01 | 0 | 55 | 54 | 54 | 25 / 202 |
+| **Total** | **23** | **200** | **189** | **185** | |
+
+**Por qué bastan tres meses.** Mission2 da una muestra cada 18 s: son unas 437.000 por canal. Medio año de Mission1 da 173.000 en un canal de 90 s y 526.000 en uno de 30 s. Además, la memoria empieza ya con 57 raros vistos.
+
+También se miró, solo con las etiquetas, empezar en julio como en Mission1. Quedarían 11 averías y SMED tendría que avisar de 10 para poder juzgar. Es un motivo de tamaño de muestra, no de resultados.
+
+Ningún evento cruza el borde entre dos ventanas.
+
+## Qué cambia respecto a Mission1
+**Solo la rejilla: 18 s en lugar de 30 s.** Los 47 canales tienen una muestra cada 18 s, sin cortes de más de 2 min 10 s ni valores vacíos. Con 30 s se perderían 2 de cada 5. La regla vale para las dos misiones: *la rejilla usa el ritmo del canal más rápido*. En Mission1 eso da los 30 s de siempre. También es el paso oficial del benchmark para Mission2.
+
+**Lo demás se transfiere tal cual**, aunque algunas cosas encajen peor. Adaptarlas sería ajustar Mission2:
+
+- **Referencia de 7 días.** En Mission2 los eventos son mucho más seguidos: en los 7 días anteriores a cada uno ya han terminado 3 de mediana. «Lo normal» incluirá restos de otros eventos.
+- **Espera de 6 h y ventana de 9 h.** El evento típico dura 1 h, así que la decisión llega cuando ya ha terminado y el evento ocupa una novena parte de la ventana.
+- **SMED** cuenta muestras, no horas. Sus 100 muestras son 30 min aquí, frente a 50 min o 2 h 30 min en Mission1. Se dejan sus parámetros publicados y `--max-gap 1h`.
+- **Momentos tranquilos de F.** Quedan al menos 221 de 300 en todas las ventanas. El mínimo es 100.
+- **Canales 25 a 28.** Sus valores son del orden de 10⁻¹¹. No hace falta tratarlos aparte: el descriptor y GlobalSTD dividen por la escala de cada canal, y SMED aprende un umbral por canal con cálculos de 64 bits.
+
+No cambian los umbrales, el máximo del 10 % al elegir, los ejemplos históricos ni los controles.
+
+## Comparaciones secundarias
+Se enseñan todas y ninguna puede sustituir a la principal.
+
+| Qué | Cuántas |
+|---|---:|
+| Transferidas: la configuración elegida en Mission1 para cada pareja, con A y con F, y con SMED y GlobalSTD | 16, incluida la principal |
+| Elegidas dentro de Mission2 con la misma rejilla y la misma regla, con A y con F | 16, tras probar 128 configuraciones |
+
+La transferida se ejecuta y se guarda **antes** que la elección dentro de Mission2. La comparación entre ambas dirá cuánto se pierde por no adaptar. Las elegidas dentro son optimistas, igual que en Mission1.
+
+Se dará también el resultado por clase, porque la 19 puede decidir el total ella sola.
+
+## Qué esperamos, escrito antes de mirar
+- **Evitará una parte mayor de repeticiones que en Mission1,** seguramente más de la mitad. Hay muchos más ejemplos y las mismas clases vuelven cada pocos días.
+- **Lo más probable es que falle por perder más de 1 avería.** 17 de las 23 caen en la primera ventana, cuando la memoria solo conoce 2 averías anteriores y el contraste apenas tiene con qué comparar. Además, las averías mueven pocos canales, que es donde ya falló en Mission1.
+- **Que ninguna clase mezcle averías y raros no ayuda directamente:** la memoria no ve las clases. En Mission1 las averías perdidas tampoco eran de la clase del raro que las calló.
+
+## Qué concluiremos
+
+| Mission1 (segunda ronda) | Mission2 | Conclusión |
+|---|---|---|
+| Cumple | Cumple | La memoria generaliza en entrenamiento. Se propone congelarla para el test. |
+| Cumple | Falla | El resultado de Mission1 no se transfiere. No se presenta como un método general y se dice que en Mission1 ya se habían visto los casos. |
+| Falla | Cumple | Sirve en un satélite con mucha repetición, no en general. No rescata a Mission1, que es el resultado principal del diseño, y no se cambia el criterio. |
+| Falla | Falla | Esta memoria no sirve con este descriptor. Se publica así. |
+| Cualquiera | No evaluable | No se concluye nada. Se dan los recuentos y no se cambian las ventanas. |
+
+En ningún caso se prueban después otras ventanas, umbrales o detectores en Mission2 para mejorar el resultado. Desde la primera ejecución, Mission2 también estará vista.
+
+## Límites
+- **23 averías son pocas.** Perder 1 de 23 sería compatible con perder hasta un 19 % de verdad (límite superior al 95 %). Perder 0 de 23, con un 12 %. SMED puede avisar de menos.
+- **La última ventana no tiene averías.** Solo mide repeticiones.
+- **Se juntan tres ventanas** con historias muy distintas: 3, 9 y 15 meses.
+- **El operador simulado es casi perfecto,** como en Mission1.
+
+## Memoria transferida
+*Pendiente: se rellena con el resultado de la segunda ronda, antes de ejecutar nada en Mission2.*
+
+## Cambios del protocolo
+Ninguno todavía. Cualquier cambio se anota aquí, con la fecha y lo que ya se había visto.
