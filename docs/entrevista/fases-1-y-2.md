@@ -27,3 +27,8 @@ Las respuestas son del usuario, con sus palabras.
 > No, porque al operador no le llega el aviso y no puede responder.
 
 *Dato:* en la clase 22 (Mission1, entrenamiento), una memoria tosca que callara toda la clase tras el primer «normal» perdería 14 de las 17 averías. Es un ejemplo, no nuestra memoria.
+
+## ¿Por qué comprobar la huella antes de abrir los sensores, y no después? (PR 7)
+> Porque si está modificado, al abrirlo ya podría ejecutar código malo y meter algún malware.
+
+*Matiz:* la huella demuestra que tenemos el mismo archivo que publicó la ESA. No demuestra que sea inofensivo: en la ESA confiamos.
