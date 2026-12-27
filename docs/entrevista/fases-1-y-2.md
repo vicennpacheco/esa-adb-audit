@@ -37,3 +37,8 @@ Las respuestas son del usuario, con sus palabras.
 > Mi proyecto enseña tanto lo bueno como lo malo.
 
 *Se puede añadir:* lo bueno son los avisos repetidos que quita, y lo malo, las averías que calla. KP Labs probó la idea para la ESA, pero escribió que no la midió («we did not assess it quantitatively in this study»).
+
+## ¿Por qué repetir primero un resultado que ya se conoce? (PR 9)
+> Porque si ya se conoce, así vemos si hemos fallado.
+
+*Dato:* repetimos el resultado oficial de GlobalSTD en Mission1 light y coincide: 7 de 29 averías y F0,5 de 0,211.
