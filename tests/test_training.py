@@ -1,5 +1,6 @@
 """End-to-end check of the training measurement on small synthetic telemetry."""
 
+import hashlib
 import json
 import shutil
 
@@ -503,3 +504,63 @@ def test_an_anomaly_silenced_across_the_edge_is_reported():
     assert edge_silenced([before, after], emitted) == set()
     silenced = [emitted[0], emitted[1].assign(emitted=False)]
     assert edge_silenced([before, after], silenced) == {"fault"}
+
+
+def _sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _strings_in(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for key, value in obj.items():
+            yield from _strings_in(key)
+            yield from _strings_in(value)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _strings_in(item)
+
+
+def test_run_json_records_hashes_legacy_smed_and_no_absolute_paths(results):
+    root, _ = results
+    data = root / "mission1"
+    out = root / "out"
+    metadata = json.loads((out / "run.json").read_text(encoding="utf-8"))
+
+    assert "data_dir" not in metadata
+    for text in _strings_in(metadata):
+        assert not training.Path(text).is_absolute(), f"Absolute path leaked in run.json: {text!r}"
+        assert root.name not in text
+
+    assert metadata["labels_sha256"] == {
+        name: _sha256(data / name) for name in ("labels.csv", "anomaly_types.csv", "channels.csv")
+    }
+    assert metadata["channels_sha256"] == {
+        f"{name}.parquet": _sha256(data / "channels" / f"{name}.parquet") for name in CHANNELS
+    }
+    smed_parquets = sorted((data / "smed").glob("*.parquet"))
+    assert metadata["smed_sha256"] == {p.name: _sha256(p) for p in smed_parquets}
+    assert metadata["smed_json_sha256"] == {
+        p.with_suffix(".json").name: "origin not recorded" for p in smed_parquets
+    }
+    expected_outputs = {
+        p.name: _sha256(p) for p in out.iterdir() if p.name not in ("run.json", "grid.npy")
+    }
+    assert "summary.csv" in expected_outputs
+    assert metadata["outputs_sha256"] == expected_outputs
+
+
+def test_run_json_records_smed_json_hash_when_present(tmp_path):
+    data = write_dataset(tmp_path / "mission1")
+    parquets = sorted((data / "smed").glob("*.parquet"))
+    sidecar = parquets[0].with_suffix(".json")
+    sidecar.write_text('{"mission": "mission1"}\n', encoding="utf-8")
+
+    out = tmp_path / "out"
+    run(data, out, "--configs", TRANSFERRED[0])
+    metadata = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    assert metadata["smed_json_sha256"] == {
+        sidecar.name: _sha256(sidecar),
+        parquets[1].with_suffix(".json").name: "origin not recorded",
+    }

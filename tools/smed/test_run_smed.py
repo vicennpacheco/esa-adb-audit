@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -577,3 +580,138 @@ def test_only_allowed_tsadbench_imports() -> None:
 
     assert ("tsadbench.detectors.smed.core", "run_algorithm") in imported_tsadbench
     assert ("tsadbench.detectors.smed.distance", "best_match") in imported_tsadbench
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_provenance_json_records_metadata_and_sha256(tmp_path: Path) -> None:
+    """Running SMED writes an accompanying JSON with config, git state and SHA-256 digests."""
+    warmup_start = pd.Timestamp("2006-06-01 00:00:00")
+    n_warmup, n_score = 1_300, 1_500
+    df1 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=10, seed=51)
+    df2 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=10, seed=52)
+    df1.loc[n_warmup + 950 : n_warmup + 1_000, "value"] += np.float32(8.0)
+
+    score_start = df1["timestamp"].iloc[n_warmup]
+    score_end = df1["timestamp"].iloc[-1]
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    ch1 = channels_dir / "channel_41.parquet"
+    ch2 = channels_dir / "channel_42.parquet"
+    df1.to_parquet(ch1, index=False)
+    df2.to_parquet(ch2, index=False)
+
+    labels_path = tmp_path / "labels.csv"
+    _write_labels_csv(labels_path, [])
+
+    out_path = tmp_path / "2006-06-01_2006-06-02.parquet"
+    run_smed.run_smed_channels(
+        channels_dir=channels_dir,
+        channels=["channel_41", "channel_42"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=labels_path,
+        out_path=out_path,
+    )
+
+    json_path = out_path.with_suffix(".json")
+    assert json_path.is_file()
+    assert not list(tmp_path.glob("*.tmp"))
+
+    meta = json.loads(json_path.read_text(encoding="utf-8"))
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=Path(run_smed.__file__).parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert meta["commit"] == head
+    assert isinstance(meta["uncommitted_changes"], bool)
+    assert meta["mission"] == "mission1"
+    assert meta["dates"] == {
+        "warmup_start": warmup_start.isoformat(),
+        "score_start": score_start.isoformat(),
+        "score_end": score_end.isoformat(),
+    }
+    assert meta["channels"] == ["channel_41", "channel_42"]
+    assert meta["parameters"] == {
+        "max_gap": str(pd.Timedelta("10min")),
+        "query_length": run_smed.QUERY_LENGTH,
+        "reference_length": run_smed.REFERENCE_LENGTH,
+        "slide_length": run_smed.SLIDE_LENGTH,
+        "tukey_k": run_smed.TUKEY_K,
+        "tukey_p": run_smed.TUKEY_P,
+    }
+    assert {"python", "numpy", "pandas", "pyarrow", "tsadbench"} <= set(meta["versions"])
+    assert meta["labels_sha256"] == {"labels.csv": _sha256(labels_path)}
+    assert meta["channels_sha256"] == {
+        "channel_41.parquet": _sha256(ch1),
+        "channel_42.parquet": _sha256(ch2),
+    }
+    assert meta["output_sha256"] == {out_path.name: _sha256(out_path)}
+
+
+def test_provenance_changes_no_alarms(tmp_path: Path) -> None:
+    """Provenance recording produces the exact same alarm spans as before on synthetic data."""
+    warmup_start = pd.Timestamp("2006-06-01 00:00:00")
+    n_warmup, n_score = 1_400, 1_800
+    df1 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=10, seed=101)
+    df2 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=10, seed=202)
+    df1.loc[900:960, "value"] += np.float32(50.0)
+    df1.loc[n_warmup + 950 : n_warmup + 1_010, "value"] += np.float32(8.0)
+    df2.loc[n_warmup + 970 : n_warmup + 1_030, "value"] += np.float32(8.0)
+    df2.loc[n_warmup + 1_400 : n_warmup + 1_450, "value"] += np.float32(7.0)
+    df1.loc[n_warmup + 1_200 :, "timestamp"] += pd.Timedelta("30min")
+
+    score_start = df2["timestamp"].iloc[n_warmup]
+    score_end = df2["timestamp"].iloc[-1]
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    df1.to_parquet(channels_dir / "channel_41.parquet", index=False)
+    df2.to_parquet(channels_dir / "channel_42.parquet", index=False)
+
+    labels_path = tmp_path / "labels.csv"
+    _write_labels_csv(
+        labels_path,
+        [
+            {
+                "ID": "wu1",
+                "Channel": "channel_41",
+                "StartTime": df1["timestamp"].iloc[900].isoformat(),
+                "EndTime": df1["timestamp"].iloc[960].isoformat(),
+            }
+        ],
+    )
+
+    # Golden spans recorded from the unmodified runner before adding provenance.
+    expected_before = pd.DataFrame(
+        {
+            "start": pd.to_datetime(["2006-06-01T06:32:20", "2006-06-01T07:47:20"]),
+            "end": pd.to_datetime(["2006-06-01T07:02:19.999999", "2006-06-01T08:12:19.999999"]),
+        },
+        dtype="datetime64[us]",
+    )
+
+    out_path = tmp_path / "active.parquet"
+    active = run_smed.run_smed_channels(
+        channels_dir=channels_dir,
+        channels=["channel_41", "channel_42"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=labels_path,
+        out_path=out_path,
+    )
+    saved = pd.read_parquet(out_path)
+    pd.testing.assert_frame_equal(active, expected_before)
+    pd.testing.assert_frame_equal(saved, expected_before)

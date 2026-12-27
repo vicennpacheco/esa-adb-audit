@@ -8,7 +8,6 @@ docs/resultados/mission2-protocolo.md.
 """
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -42,6 +41,12 @@ from esa_audit.global_std import detect, fit_global_std
 from esa_audit.grid import STEP, annotated_mask, flags_to_active, resample_channel
 from esa_audit.manifest import TEST_START, Manifest, build_manifest
 from esa_audit.memory import Example, NearestMemory, stands_out
+from esa_audit.provenance import (
+    ORIGIN_NOT_RECORDED,
+    read_csv_hashed,
+    read_parquet_hashed,
+    sha256_file,
+)
 from esa_audit.replay import AlwaysEmit, Cooldown, Policy
 from esa_audit.robustness import run_robustness
 from esa_audit.selection import NoEligibleConfiguration, choose, temporal_windows
@@ -155,12 +160,26 @@ def configurations() -> dict[str, Config]:
     return configs
 
 
-def load_manifest(data: Path, mission: str, *, before: pd.Timestamp) -> Manifest:
+def load_manifest(
+    data: Path,
+    mission: str,
+    *,
+    before: pd.Timestamp,
+    hashes: dict[str, str] | None = None,
+    channels: pd.DataFrame | None = None,
+) -> Manifest:
     """Build the event tables from annotations that start before the limit."""
-    labels = pd.read_csv(data / "labels.csv")
+    labels, labels_sha = read_csv_hashed(data / "labels.csv")
     starts = pd.to_datetime(labels["StartTime"], format="mixed", utc=True).dt.tz_localize(None)
-    types = pd.read_csv(data / "anomaly_types.csv")
-    channels = pd.read_csv(data / "channels.csv")
+    types, types_sha = read_csv_hashed(data / "anomaly_types.csv")
+    channels_sha = None
+    if channels is None:
+        channels, channels_sha = read_csv_hashed(data / "channels.csv")
+    if hashes is not None:
+        hashes["labels.csv"] = labels_sha
+        hashes["anomaly_types.csv"] = types_sha
+        if channels_sha is not None:
+            hashes["channels.csv"] = channels_sha
     return build_manifest(labels[starts < before], types, channels, mission=mission, subset="full")
 
 
@@ -172,6 +191,7 @@ def open_telemetry(
     start: pd.Timestamp,
     end: pd.Timestamp,
     step: pd.Timedelta,
+    hashes: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """Put telemetry in [start, end) on a regular grid, kept on disk to save memory."""
     index = pd.date_range(start, end, freq=step, inclusive="left")
@@ -180,9 +200,11 @@ def open_telemetry(
         np.lib.format.write_array_header_1_0(file, layout)
         for name in channels:
             # The filter drops later rows while reading, so they never reach this program.
-            channel = pd.read_parquet(
+            channel, digest = read_parquet_hashed(
                 directory / f"{name}.parquet", filters=[("timestamp", "<", end)]
             )
+            if hashes is not None:
+                hashes[f"{name}.parquet"] = digest
             resample_channel(channel, index).to_numpy(dtype="<f4").tofile(file)
     return pd.DataFrame(np.load(path, mmap_mode="r"), index=index, columns=channels, copy=False)
 
@@ -622,13 +644,21 @@ def main(argv: Sequence[str] | None = None) -> None:
     limit = windows[-1][1]
 
     # Check these first: they come from another program and the rest takes a while.
-    smed_files = {window: data / "smed" / f"{window_name(*window)}.parquet" for window in windows}
-    smed = {window: pd.read_parquet(path) for window, path in smed_files.items()}
+    smed, smed_sha256, smed_json_sha256 = {}, {}, {}
+    for window in windows:
+        path = data / "smed" / f"{window_name(*window)}.parquet"
+        smed[window], smed_sha256[path.name] = read_parquet_hashed(path)
+        sidecar = path.with_suffix(".json")
+        smed_json_sha256[sidecar.name] = (
+            sha256_file(sidecar) if sidecar.is_file() else ORIGIN_NOT_RECORDED
+        )
 
     args.out.mkdir(parents=True, exist_ok=True)
-    manifest = load_manifest(data, mission.name, before=limit)
-    table = pd.read_csv(data / "channels.csv")
+    labels_sha256: dict[str, str] = {}
+    table, labels_sha256["channels.csv"] = read_csv_hashed(data / "channels.csv")
+    manifest = load_manifest(data, mission.name, before=limit, hashes=labels_sha256, channels=table)
     channels = table.loc[table["Target"] == "YES", "Channel"].tolist()
+    channels_sha256: dict[str, str] = {}
     grid = open_telemetry(
         data / "channels",
         channels,
@@ -636,6 +666,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         start=args.history_start,
         end=limit,
         step=mission.step,
+        hashes=channels_sha256,
     )
 
     periods = []
@@ -717,6 +748,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         save("robustness", pair, wrong_answers(cases, configs[name], test_start=mission.test_start))
         print(f"{pair}: wrong answers done", flush=True)
 
+    # grid.npy is left out: it is large, often deleted and rebuilt from the channels above.
+    outputs_sha256 = {
+        path.name: sha256_file(path)
+        for path in sorted(args.out.iterdir())
+        if path.is_file() and path.name not in ("run.json", "grid.npy")
+    }
     metadata = code | {
         "versions": {"python": platform.python_version()}
         | {name: version(name) for name in ("numpy", "pandas", "pyarrow")},
@@ -736,9 +773,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             "operator_error_rates": ERROR_RATES,
             "operator_error_seeds": len(ERROR_SEEDS),
         },
-        "smed_sha256": {
-            path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in smed_files.values()
-        },
+        "labels_sha256": labels_sha256,
+        "channels_sha256": channels_sha256,
+        "smed_sha256": smed_sha256,
+        "smed_json_sha256": smed_json_sha256,
+        "outputs_sha256": outputs_sha256,
         "seed": args.seed,
         "configurations": {
             name: {key: str(value) for key, value in vars(config).items()}
@@ -754,7 +793,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "seconds": round(time.perf_counter() - began, 1),
         "peak_memory_mb": round(peak_memory_mb()),
     }
-    (args.out / "run.json").write_text(json.dumps(metadata, indent=2), encoding="utf8")
+    (args.out / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf8")
 
 
 if __name__ == "__main__":
