@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from esa_audit.memory import Example, NearestMemory
+from esa_audit.descriptors import channel_size
+from esa_audit.memory import Example, NearestMemory, stands_out
 from esa_audit.replay import Decision, replay
 
 NOW = pd.Timestamp("2000")
@@ -148,3 +149,15 @@ def test_a_tie_that_rounding_would_break_is_emitted():
     for usual in (None, np.ones(58)):
         assert decide(alert, examples[0], threshold=1, usual=usual) == Decision(False, "rare")
         assert decide(alert, *examples, threshold=1, usual=usual) == Decision(True)
+
+
+def test_a_channel_at_its_limit_does_not_stand_out_because_of_rounding():
+    # The limit is the size of a quiet moment. The same three numbers in another order can round
+    # to a slightly larger size, and that is not beyond the limit.
+    usual = channel_size(np.array([0.1, 0.2, 0.7]))
+    same = np.array([0.7, 0.1, 0.2])
+    usual = np.nextafter(usual, 0)  # The worst case: one rounding step below.
+    assert (channel_size(same) > usual).all()
+    assert not stands_out(same, usual).any()
+    assert stands_out(same * 1.001, usual).all()
+    assert decide(same, Example("rare", same, "normal"), usual=usual) == Decision(True)

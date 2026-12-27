@@ -9,8 +9,13 @@ import pandas as pd
 from esa_audit.descriptors import channel_size
 from esa_audit.replay import Decision, FeedbackLabel
 
-# Distances closer than this are a tie. Rounding could order them either way, so we alert.
+# Numbers closer than this are equal: rounding could order them either way.
 TIE = 1e-9
+
+
+def stands_out(vectors: np.ndarray, usual: np.ndarray) -> np.ndarray:
+    """Tell which channels go beyond their usual size. Being just at the limit is not enough."""
+    return channel_size(vectors) > usual + TIE
 
 
 @dataclass(frozen=True)
@@ -88,7 +93,7 @@ class NearestMemory:
             # `vecdot` gives bit for bit the norm that the operator tool shows; `axis=1` does not.
             return np.sqrt(np.vecdot(differences, differences)) / np.sqrt(vector.size)
         # A channel counts if it stands out in the alert or in the example.
-        counts = (channel_size(examples) > self._usual) | (channel_size(vector) > self._usual)
+        counts = stands_out(examples, self._usual) | stands_out(vector, self._usual)
         squares = np.square(differences).reshape(*counts.shape, 3)
         # One root at the end: rounding one per channel would break exact ties.
         total = (squares * counts[:, :, np.newaxis]).sum(axis=(1, 2))
@@ -102,7 +107,7 @@ class NearestMemory:
 
         if not self._examples:
             return Decision(True)
-        if self._usual is not None and not (channel_size(vector) > self._usual).any():
+        if self._usual is not None and not stands_out(vector, self._usual).any():
             return Decision(True)  # Nothing stands out, so there is nothing to recognize.
         distances = self._distances(vector)
         is_normal = np.array([e.label == "normal" for e in self._examples.values()])
@@ -112,7 +117,7 @@ class NearestMemory:
             return Decision(True)
         to_anomalies = np.where(is_normal, np.inf, distances)
         if self._contrast and to_normals[nearest] >= to_anomalies.min() - TIE:
-            return Decision(True)
+            return Decision(True)  # As close to an anomaly, or closer.
         return Decision(False, list(self._examples)[nearest])
 
     def learn(self, notification_id: int, label: FeedbackLabel, time: pd.Timestamp) -> None:

@@ -41,7 +41,7 @@ from esa_audit.figure import render_svg
 from esa_audit.global_std import detect, fit_global_std
 from esa_audit.grid import STEP, annotated_mask, flags_to_active, resample_channel
 from esa_audit.manifest import TEST_START, Manifest, build_manifest
-from esa_audit.memory import Example, NearestMemory
+from esa_audit.memory import Example, NearestMemory, stands_out
 from esa_audit.replay import AlwaysEmit, Cooldown, Policy
 from esa_audit.robustness import run_robustness
 from esa_audit.selection import NoEligibleConfiguration, choose, temporal_windows
@@ -329,9 +329,7 @@ def memory(case: Case, config: Config, *, history: bool = True, learning: bool =
 
 def moved_channels(case: Case) -> pd.Series:
     """Count the channels that stand out in each notification."""
-    return pd.Series(
-        {i: int((channel_size(v) > case.usual).sum()) for i, v in case.vectors.items()}
-    )
+    return pd.Series({i: int(stands_out(v, case.usual).sum()) for i, v in case.vectors.items()})
 
 
 def decision_table(case: Case, decided: pd.DataFrame) -> pd.DataFrame:
