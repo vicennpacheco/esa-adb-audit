@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="254" viewBox="0 0 680 254" role="img" aria-labelledby="title desc">
+  <title id="title">Descriptores que cambian al limitar el relleno</title>
+  <desc id="desc">De 105 eventos, cambian cinco con cinco o diez ritmos, 51 con diez minutos, tres con una hora y ninguno con seis horas.</desc>
+  <rect width="680" height="254" rx="12" fill="#f3f7fa"/>
+  <g font-family="system-ui, sans-serif" fill="#132f44">
+    <text x="22" y="33" font-size="19" font-weight="bold">¿Cuántos descriptores cambian al limitar el relleno?</text>
+    <text x="22" y="57" font-size="15">Mission1 · entrenamiento · una hora después del inicio de cada evento</text>
+    <path d="M153 75V232" stroke="#718391"/>
+    <g fill="#086d70">
+      <rect x="154" y="80" width="40" height="18"/>
+      <rect x="154" y="113" width="40" height="18"/>
+      <rect x="154" y="146" width="408" height="18" fill="#aa4915"/>
+      <rect x="154" y="179" width="24" height="18"/>
+    </g>
+    <g font-size="16">
+      <text x="22" y="95">5 × ritmo</text><text x="205" y="95">5/105</text>
+      <text x="22" y="128">10 × ritmo</text><text x="205" y="128">5/105</text>
+      <text x="22" y="161">10 minutos</text><text x="573" y="161">51/105</text>
+      <text x="22" y="194">1 hora</text><text x="189" y="194">3/105</text>
+      <text x="22" y="227">6 horas</text><text x="165" y="227">0/105</text>
+    </g>
+  </g>
+</svg>
