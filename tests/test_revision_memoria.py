@@ -175,14 +175,7 @@ def test_temporal_windows_rejects_nat_test_start() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "episodes.build_notifications uses bisect_left on span ends: a future span "
-        "within `gap` retroactively creates a past notification at w_start + max_duration"
-    ),
-)
-def test_future_alarm_retroactively_creates_past_notification_in_run_window() -> None:
+def test_future_alarm_does_not_create_past_notification_in_run_window() -> None:
     times = pd.date_range("2000-01-01", periods=12, freq=HOUR)
     grid = pd.DataFrame({"x": 0.0}, index=times, dtype="float32")
     grid.loc[times[[4, 6]], "x"] = 1.0
