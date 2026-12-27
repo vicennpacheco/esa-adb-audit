@@ -61,7 +61,9 @@ The official GlobalSTD replica on Mission1 light detects 7 of 29 anomalies, the 
 
 ## Results
 
-No results of the memory have been published yet. They will appear here after the single test run.
+There are no test results yet. They will appear here after the single test run.
+
+On Mission1 training data, the memory did not meet its goal in either of two rounds: [first](docs/resultados/entrenamiento.md), [second](docs/resultados/descriptor-v2.md) (in Spanish).
 
 ## Code layout
 

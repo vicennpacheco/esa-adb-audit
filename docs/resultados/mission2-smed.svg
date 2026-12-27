@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="350" viewBox="0 0 760 350" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#1f2937">
+<title>Mission2, entrenamiento: las cuatro memorias frente a callar al azar</title>
+<rect width="760" height="350" fill="#fff"/>
+<text x="20" y="26" text-anchor="start" font-weight="600" fill="#1f2937" font-size="15">ENTRENAMIENTO, no test. Mission2, SMED, hueco 1 h y espera 6 h</text>
+<text x="20" y="108" text-anchor="start" font-weight="600" fill="#1f2937" font-size="13">A transferida</text>
+<text x="20" y="124" text-anchor="start" font-weight="400" fill="#475569" font-size="12">principal</text>
+<text x="20" y="158" text-anchor="start" font-weight="600" fill="#1f2937" font-size="13">F transferida</text>
+<text x="20" y="174" text-anchor="start" font-weight="400" fill="#475569" font-size="12">secundaria</text>
+<text x="20" y="208" text-anchor="start" font-weight="600" fill="#1f2937" font-size="13">A elegida dentro</text>
+<text x="20" y="224" text-anchor="start" font-weight="400" fill="#475569" font-size="12">secundaria, optimista</text>
+<text x="20" y="258" text-anchor="start" font-weight="600" fill="#1f2937" font-size="13">F elegida dentro</text>
+<text x="20" y="274" text-anchor="start" font-weight="400" fill="#475569" font-size="12">secundaria, optimista</text>
+<text x="170" y="56" text-anchor="start" font-weight="600" fill="#1f2937" font-size="13">Repeticiones evitadas (más es mejor)</text>
+<line x1="170" x2="170" y1="84" y2="292" stroke="#94a3b8"/>
+<line x1="369.333" x2="369.333" y1="84" y2="292" stroke="#475569" stroke-dasharray="5 4"/>
+<text x="369.333" y="78" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">mínimo 92</text>
+<rect x="170" y="96" width="4.33333" height="22" fill="#0f766e"/>
+<path d="M188.304 99 l8 8 l-8 8 l-8 -8 z" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="203.304" y="112" font-weight="600" stroke="#fff" stroke-width="5" paint-order="stroke">2/183</text>
+<rect x="170" y="146" width="210.167" height="22" fill="#0f766e"/>
+<path d="M374.477 149 l8 8 l-8 8 l-8 -8 z" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="389.477" y="162" font-weight="600" stroke="#fff" stroke-width="5" paint-order="stroke">97/183</text>
+<rect x="170" y="196" width="10.8333" height="22" fill="#0f766e"/>
+<path d="M192.359 199 l8 8 l-8 8 l-8 -8 z" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="207.359" y="212" font-weight="600" stroke="#fff" stroke-width="5" paint-order="stroke">5/183</text>
+<rect x="170" y="246" width="117" height="22" fill="#0f766e"/>
+<path d="M285.229 249 l8 8 l-8 8 l-8 -8 z" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="300.229" y="262" font-weight="600" stroke="#fff" stroke-width="5" paint-order="stroke">54/183</text>
+<text x="520" y="56" text-anchor="start" font-weight="600" fill="#1f2937" font-size="13">Averías perdidas (menos es mejor)</text>
+<line x1="520" x2="520" y1="84" y2="292" stroke="#94a3b8"/>
+<line x1="554" x2="554" y1="84" y2="292" stroke="#475569" stroke-dasharray="5 4"/>
+<text x="554" y="78" text-anchor="middle" font-weight="400" fill="#475569" font-size="12">máximo 1</text>
+<path d="M534.552 99 l8 8 l-8 8 l-8 -8 z" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="549.552" y="112" font-weight="600" stroke="#fff" stroke-width="5" paint-order="stroke">0/13</text>
+<rect x="520" y="146" width="136" height="22" fill="#0f766e"/>
+<path d="M619.433 149 l8 8 l-8 8 l-8 -8 z" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="663" y="162" font-weight="600" stroke="#fff" stroke-width="5" paint-order="stroke">4/13</text>
+<path d="M544.208 199 l8 8 l-8 8 l-8 -8 z" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="559.208" y="212" font-weight="600" stroke="#fff" stroke-width="5" paint-order="stroke">0/13</text>
+<path d="M549.818 249 l8 8 l-8 8 l-8 -8 z" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="564.818" y="262" font-weight="600" stroke="#fff" stroke-width="5" paint-order="stroke">0/13</text>
+<rect x="20" y="315" width="22" height="13" fill="#0f766e"/>
+<text x="49" y="326" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">memoria</text>
+<path d="M128 313 l8 8 l-8 8 l-8 -8 z" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="143" y="326" text-anchor="start" font-weight="400" fill="#1f2937" font-size="13">media de 2.000 silencios al azar, callando el mismo número de avisos</text>
+</svg>
