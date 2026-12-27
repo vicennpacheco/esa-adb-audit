@@ -507,14 +507,6 @@ def test_usual_sizes_rejects_first_at_or_after_start_future_leakage() -> None:
         usual_sizes(_probe, empty, first=start, start=start, window=HOUR)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "tools/smed/run_smed.py:windows_to_spans retroactively ends an alarm at before_gap once "
-        "a future sample arrives past max_gap, letting future telemetry after decision_time flip "
-        "past event matching, operator feedback, and subsequent memory decisions"
-    ),
-)
 def test_smed_windows_to_spans_is_causal_at_decision_time() -> None:
     """Telemetry arriving strictly after decision_time must not change past matches or decisions."""
     run_smed = _load_run_smed()
@@ -571,6 +563,50 @@ def test_smed_windows_to_spans_is_causal_at_decision_time() -> None:
 
     pd.testing.assert_frame_equal(spans_a, spans_b)
     assert emitted_a == emitted_b
+
+
+def test_smed_windows_to_spans_truncation_property_and_score_end_clip() -> None:
+    """Truncating telemetry at any T must not alter spans clipped to (-inf, T], nor pass score_end."""
+    run_smed = _load_run_smed()
+    max_gap = pd.Timedelta("10min")
+    t0 = pd.Timestamp("2006-03-01 00:00:00")
+    # 130 samples: gap <= max_gap after 105, gap == max_gap after 111, gap > max_gap after 117.
+    times = pd.Series(pd.date_range(t0, periods=130, freq="1min"))
+    times.iloc[106:] += pd.Timedelta("4min")  # step = 5min <= 10min
+    times.iloc[112:] += pd.Timedelta("9min")  # step = 10min == max_gap
+    times.iloc[118:] += pd.Timedelta("30min")  # step = 31min > max_gap
+    score_end = times.iloc[-1] + pd.Timedelta("2min")  # shorter than max_gap after last sample
+
+    first = np.arange(0, 30, 5, dtype=np.int32)  # last = 99, 104, 109, 114, 119, 124
+    labels = np.array([0, 1, 1, 1, 0, 1], dtype=np.int8)
+    full = run_smed.merge_spans(
+        run_smed.windows_to_spans(times, first, labels, max_gap=max_gap, score_end=score_end)
+    )
+    assert (full["end"] < score_end).all()
+    assert full["end"].iloc[-1] == score_end - TICK
+
+    def _clip(df: pd.DataFrame, cutoff: pd.Timestamp) -> pd.DataFrame:
+        out = df[df["start"] <= cutoff].copy()
+        out["end"] = out["end"].clip(upper=cutoff)
+        return out.reset_index(drop=True)
+
+    probes = [score_end - TICK, times.iloc[-1], times.iloc[-1] + pd.Timedelta("1min")]
+    for idx in (105, 111, 117):
+        tb, ta = times.iloc[idx], times.iloc[idx + 1]
+        probes.extend(
+            [tb, tb + TICK, tb + max_gap - TICK, tb + max_gap, tb + max_gap + TICK, ta - TICK, ta]
+        )
+    for cutoff in probes:
+        if cutoff >= score_end:
+            continue
+        t_sub = times[times <= cutoff].reset_index(drop=True)
+        valid = first + run_smed.QUERY_LENGTH - 1 < len(t_sub)
+        sub = run_smed.merge_spans(
+            run_smed.windows_to_spans(
+                t_sub, first[valid], labels[valid], max_gap=max_gap, score_end=score_end
+            )
+        )
+        pd.testing.assert_frame_equal(_clip(full, cutoff), _clip(sub, cutoff))
 
 
 def test_load_manifest_does_not_truncate_multichannel_event_end(tmp_path: Path) -> None:
@@ -773,6 +809,26 @@ def test_smed_learn_threshold_query_window_end_not_off_by_one() -> None:
     th_empty = run_smed.learn_threshold(warmup, empty_labels)
     th_after = run_smed.learn_threshold(warmup, after_label)
     assert th_after == pytest.approx(th_empty)
+
+
+def test_smed_learn_threshold_query_window_end_boundary() -> None:
+    """Window [first, first + QUERY_LENGTH - 1] excludes a label at its last sample, not after."""
+    run_smed = _load_run_smed()
+    times = pd.date_range("2006-01-01", periods=1_200, freq="10s")
+    values = np.sin(np.arange(1_200) * 0.1).astype(np.float32)
+    # Last window is first=1095 (samples 1095..1194); spike in 1190..1194 belongs only to it.
+    values[1_190:1_195] += np.float32(50.0)
+    warmup = pd.DataFrame({"timestamp": times, "value": values})
+    empty_labels = pd.DataFrame(columns=["ID", "Channel", "StartTime", "EndTime"])
+    just_after = pd.DataFrame(
+        [{"ID": "e1", "Channel": "c", "StartTime": times[1_195], "EndTime": times[1_195]}]
+    )
+    at_end = pd.DataFrame(
+        [{"ID": "e1", "Channel": "c", "StartTime": times[1_194], "EndTime": times[1_194]}]
+    )
+    th_empty = run_smed.learn_threshold(warmup, empty_labels)
+    assert run_smed.learn_threshold(warmup, just_after) == pytest.approx(th_empty)
+    assert run_smed.learn_threshold(warmup, at_end) < th_empty / 10.0
 
 
 def test_smed_validate_test_guard_rejects_nat() -> None:

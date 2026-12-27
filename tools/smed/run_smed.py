@@ -112,7 +112,7 @@ def learn_threshold(warmup: pd.DataFrame, labels: pd.DataFrame) -> float:
     annotated = np.zeros(len(first), dtype=bool)
     for label in labels.itertuples():
         starts_before_end = times[first] <= label.EndTime.to_datetime64()
-        ends_after_start = times[first + QUERY_LENGTH] >= label.StartTime.to_datetime64()
+        ends_after_start = times[first + QUERY_LENGTH - 1] >= label.StartTime.to_datetime64()
         annotated |= starts_before_end & ends_after_start
     if annotated.all():
         raise ValueError("No warm-up windows without annotations")
@@ -124,23 +124,42 @@ def learn_threshold(warmup: pd.DataFrame, labels: pd.DataFrame) -> float:
 
 
 def windows_to_spans(
-    times: pd.Series, first: np.ndarray, labels: np.ndarray, *, max_gap: pd.Timedelta
+    times: pd.Series,
+    first: np.ndarray,
+    labels: np.ndarray,
+    *,
+    max_gap: pd.Timedelta,
+    score_end: pd.Timestamp | None = None,
 ) -> pd.DataFrame:
-    """Turn window labels into closed spans.
+    """Turn window labels into causal closed spans.
 
     The original code dates each window at its first sample. We use its last one, because
     before that moment SMED could not have raised the alarm. A label holds until the next
-    window is complete, or until telemetry stops for longer than max_gap.
+    window is complete, or until max_gap elapses after the last sample before a longer gap
+    (or after the final sample), clipped to strictly before score_end.
     """
+    if pd.isna(max_gap) or max_gap < pd.Timedelta(0):
+        raise ValueError(f"max_gap must be a non-negative duration, got {max_gap!r}")
     times = times.reset_index(drop=True)
     last = first + QUERY_LENGTH - 1
     before_gap = np.flatnonzero(times.diff().to_numpy() > max_gap) - 1
+    limit = None if score_end is None else score_end - MICROSECOND
     spans = []
     for window in np.flatnonzero(labels):
         begin = last[window]
-        following = last[min(window + 1, len(last) - 1)]
-        gaps = before_gap[(before_gap >= begin) & (before_gap < following)]
-        end = times[gaps[0]] if len(gaps) else times[following] - MICROSECOND
+        has_next = window + 1 < len(last)
+        stop = last[window + 1] if has_next else len(times) - 1
+        gaps = before_gap[(before_gap >= begin) & (before_gap < stop)]
+        if len(gaps):
+            end = times[gaps[0]] + max_gap
+            if has_next:
+                end = min(end, times[stop] - MICROSECOND)
+        elif has_next:
+            end = times[stop] - MICROSECOND
+        else:
+            end = times[stop] + max_gap
+        if limit is not None:
+            end = min(end, limit)
         spans.append((times[begin], max(times[begin], end)))
     return pd.DataFrame(spans, columns=["start", "end"], dtype="datetime64[us]")
 
@@ -204,7 +223,11 @@ def run_smed_channels(
                 raise ValueError(f"Channel {name} has non-finite values in {part}")
         threshold = learn_threshold(warmup, labels[labels["Channel"] == name])
         alarms, first, _ = run_windows(scored["value"], threshold)
-        spans.append(windows_to_spans(scored["timestamp"], first, alarms, max_gap=max_gap))
+        spans.append(
+            windows_to_spans(
+                scored["timestamp"], first, alarms, max_gap=max_gap, score_end=score_end
+            )
+        )
 
     active = merge_spans(pd.concat(spans))
     out_path.parent.mkdir(parents=True, exist_ok=True)
