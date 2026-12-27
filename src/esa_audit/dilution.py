@@ -17,10 +17,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from esa_audit.descriptors import channel_size, simple_descriptor
+from esa_audit.descriptors import simple_descriptor
 from esa_audit.grid import STEP
 from esa_audit.manifest import TEST_START
-from esa_audit.memory import NearestMemory
+from esa_audit.memory import NearestMemory, stands_out
 from esa_audit.replay import Decision, FeedbackLabel, replay
 from esa_audit.selection import temporal_windows
 from esa_audit.training import (
@@ -83,7 +83,7 @@ class Both:
         self, notification_id: int, time: pd.Timestamp, decision: Decision
     ) -> dict[str, object]:
         vector = self.case.vectors[notification_id]
-        moved = int((channel_size(vector) > self.case.usual).sum())
+        moved = int(stands_out(vector, self.case.usual).sum())
         row = {
             "notification_id": notification_id,
             "decision_time": time,

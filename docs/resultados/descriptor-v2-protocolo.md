@@ -108,3 +108,8 @@ Los canales 64 y 65 disparan casi todas las alarmas de GlobalSTD fuera de anotac
 
 8. **Empates otra vez.** La suma también redondea, en el decimal 16. Ahora dos distancias a menos de 10⁻⁹ cuentan como empate, y en un empate se avisa. La medición en marcha solo vale si ninguna de sus decisiones estaba tan justa. Se comprueba repitiéndola y contando, antes de leer el resultado, los empates, umbrales y límites de canal a menos de 10⁻⁹. Si hay alguno, se repite con el código corregido y se conservan las dos.
 9. **Diagnóstico.** Se acota lo que permite concluir y se dan los silencios levantados con su total.
+
+**2026-12-27, tras repetir la medición de `905b65e`.** Los seis CSV salieron idénticos. Se leyó solo el recuento del punto 8, no los resultados: de 2.535.056 decisiones, 27 callaron con un empate, ninguna estaba en el límite del umbral y 8.718 tenían algún canal del aviso justo en su límite de lo normal. También había 162 límites en los ejemplos.
+
+10. **Esa medición no vale,** según la regla del punto 8. Se conserva y se repite con el código corregido.
+11. **Límite de canal.** Quedarse justo en el límite no es salirse. Ahora un canal se sale solo si lo supera en más de 10⁻⁹, la misma tolerancia que en los empates.
