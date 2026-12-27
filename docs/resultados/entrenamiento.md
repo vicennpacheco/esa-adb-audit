@@ -91,6 +91,7 @@ Los números de esta sección se reproducen con [diagnostico.py](diagnostico.py)
 - **No predice el test.** Hay 30 raros conocidos, y 14 están en la primera ventana, de medio año. Un par de eventos cambia las conclusiones.
 - **Son ocho comparaciones** (cuatro parejas y dos detectores) tras probar 64 configuraciones. El control aleatorio no corrige esa búsqueda.
 - **El operador simulado es casi perfecto** y nunca contesta a los avisos sin anotación.
+- **En los cortes de telemetría se repite la última medida sin límite.** Son pocos ([estudio de cortes](../investigacion/cortes.md)), y la decisión sigue abierta.
 - **No dice que una memoria no pueda funcionar.** Dice que esta, con este descriptor, no llega.
 
 ## Decisiones para el usuario
