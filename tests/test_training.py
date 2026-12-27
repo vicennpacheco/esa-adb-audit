@@ -1,0 +1,207 @@
+"""End-to-end check of the training measurement on small synthetic telemetry."""
+
+import json
+import shutil
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from esa_audit.experiment import HOUR, prepare_window
+from esa_audit.manifest import Manifest
+from esa_audit.training import (
+    configurations,
+    leave_one_window_out,
+    load_manifest,
+    main,
+    open_telemetry,
+    random_control,
+    run_global_std,
+)
+
+START, FIRST, SECOND, LIMIT = pd.to_datetime(
+    ["2006-10-01", "2006-11-01", "2006-12-01", "2007-01-01"]
+)
+CHANNELS = ["channel_1", "channel_2"]
+# (id, category, class, first day counted from START). Days 92 and later belong to the test.
+EVENTS = [
+    ("rare_1", "Rare Event", "class_1", 10),
+    ("fault_1", "Anomaly", "class_2", 18),
+    ("rare_2", "Rare Event", "class_1", 35),
+    ("fault_2", "Anomaly", "class_2", 45),
+    ("rare_3", "Rare Event", "class_1", 65),
+    ("fault_3", "Anomaly", "class_2", 75),
+    ("rare_test", "Rare Event", "class_1", 100),
+]
+
+
+def write_dataset(directory, *, poison=False):
+    """Rare events push both channels up; faults push channel_2 down. Each lasts 5 hours."""
+    (directory / "channels").mkdir(parents=True)
+    (directory / "smed").mkdir()
+    times = pd.date_range(START, "2007-02-01", freq="10min")
+    values = np.random.default_rng(0).normal(0, 1, (len(times), 2))
+    labels, types = [], []
+    for name, category, event_class, day in EVENTS:
+        start = START + pd.Timedelta(days=day)
+        end = start + 5 * HOUR
+        inside = (times >= start) & (times <= end)
+        values[inside] += (30, 30) if category == "Rare Event" else (0, -30)
+        types.append((name, event_class, "subclass_1", category))
+        for channel in CHANNELS:
+            labels.append((name, channel, f"{start.isoformat()}Z", f"{end.isoformat()}Z"))
+    if poison:
+        values[times >= LIMIT] = 1e9
+        labels = [row for row in labels if row[0] != "rare_test"]
+    for i, name in enumerate(CHANNELS):
+        pd.DataFrame({"timestamp": times, "value": values[:, i]}).to_parquet(
+            directory / "channels" / f"{name}.parquet"
+        )
+    pd.DataFrame(labels, columns=["ID", "Channel", "StartTime", "EndTime"]).to_csv(
+        directory / "labels.csv", index=False
+    )
+    pd.DataFrame(types, columns=["ID", "Class", "Subclass", "Category"]).to_csv(
+        directory / "anomaly_types.csv", index=False
+    )
+    pd.DataFrame({"Channel": CHANNELS, "Target": "YES"}).to_csv(
+        directory / "channels.csv", index=False
+    )
+    for name, day in [("2006-11-01_2006-12-01", 35), ("2006-12-01_2007-01-01", 65)]:
+        alarm = START + pd.Timedelta(days=day)
+        pd.DataFrame({"start": [alarm], "end": [alarm + HOUR]}).to_parquet(
+            directory / "smed" / f"{name}.parquet"
+        )
+    return directory
+
+
+def run(data, out):
+    main(
+        ["--data", str(data), "--out", str(out), "--repeats", "20", "--history-start", str(START)]
+        + ["--boundaries", *(str(date.date()) for date in (FIRST, SECOND, LIMIT))]
+    )
+    return {path.name: pd.read_csv(path) for path in sorted(out.glob("*.csv"))}
+
+
+@pytest.fixture(scope="module")
+def results(tmp_path_factory):
+    root = tmp_path_factory.mktemp("training")
+    return root, run(write_dataset(root / "data"), root / "out")
+
+
+def test_end_to_end_silences_the_repeats_and_keeps_the_faults(results):
+    root, tables = results
+    grid = tables["configurations.csv"]
+    assert len(grid) == len(configurations()) * 2 * 2  # detectors x windows
+    metadata = json.loads((root / "out" / "run.json").read_text(encoding="utf8"))
+    assert {"commit", "versions", "parameters", "seconds", "peak_memory_mb"} <= set(metadata)
+    chosen = grid[(grid.config_id == metadata["chosen"]) & (grid.detector == "global_std")]
+    assert chosen.alerted_anomalies.sum() == 2
+    assert chosen.lost_anomalies.sum() == 0
+    assert chosen.baseline_known_rares.sum() == chosen.known_rares.sum() == 2
+    assert chosen.alerted_known_rares.sum() == 0
+
+
+def test_summary_has_every_variant_and_control(results):
+    summary = results[1]["summary.csv"]
+    assert summary.groupby("detector").size().tolist() == [11, 11]
+    std = summary[summary.detector == "global_std"].set_index("policy")
+    assert std.loc["always_emit", "alerted_known_rares"] == 2
+    assert std.loc["perfect_class", "alerted_known_rares"] == 0
+    # An empty memory has to see the first repeat before it can silence the second one... and
+    # here each window starts empty, so it never can.
+    assert std.loc["empty+contrast", "alerted_known_rares"] == 2
+
+
+def test_nothing_from_the_test_period_changes_the_results(results, tmp_path):
+    poisoned = run(write_dataset(tmp_path / "data", poison=True), tmp_path / "out")
+    assert poisoned.keys() == results[1].keys()
+    for name, table in poisoned.items():
+        pd.testing.assert_frame_equal(table, results[1][name])
+
+
+def test_loaders_stop_before_the_limit(tmp_path):
+    data = write_dataset(tmp_path / "data", poison=True)
+    grid = open_telemetry(
+        data / "channels", CHANNELS, tmp_path / "grid.npy", start=START, end=LIMIT
+    )
+    assert grid.index[-1] == LIMIT - pd.Timedelta("30s")
+    assert grid.to_numpy().max() < 1000
+    clean = load_manifest(write_dataset(tmp_path / "clean"), before=LIMIT)
+    assert "rare_test" not in set(clean.events.event_id)
+    assert (clean.intervals.start < LIMIT).all()
+
+
+def test_missing_smed_window_stops_the_run(tmp_path):
+    data = write_dataset(tmp_path / "data")
+    shutil.rmtree(data / "smed")
+    with pytest.raises(FileNotFoundError):
+        run(data, tmp_path / "out")
+
+
+def test_boundaries_in_the_test_period_are_rejected_before_reading(tmp_path):
+    with pytest.raises(ValueError, match="test start"):
+        main(
+            ["--data", str(tmp_path), "--out", str(tmp_path)]
+            + ["--boundaries", "2006-01-01", "2007-01-02"]
+        )
+
+
+def test_global_std_only_learns_from_before_the_window():
+    index = pd.date_range(FIRST, periods=8, freq="30s")
+    grid = pd.DataFrame({"x": np.array([0, 1, 0, 1, 0, 9, 0, 1], dtype="float32")}, index=index)
+    none = pd.DataFrame(columns=["channel", "start", "end"])
+    active, scale = run_global_std(grid, none, start=index[4], end=index[7])
+    assert scale["x"] == 0.5
+    assert active.start.tolist() == [index[5]]
+    grid.loc[index[7], "x"] = 1000
+    assert run_global_std(grid, none, start=index[4], end=index[7])[0].equals(active)
+
+
+def test_every_configuration_looks_further_back_than_it_waits():
+    grid = configurations()
+    assert len(grid) == 64
+    # Otherwise a spike at the instant that opens the notification would be invisible.
+    assert all(config.window > config.wait for config in grid.values())
+
+
+def test_leave_one_window_out_never_scores_the_window_used_to_choose():
+    columns = ["config_id", "detector", "window", "alerted_anomalies", "lost_anomalies"]
+    columns += ["alerted_known_rares", "known_rares", "silenced_notifications"]
+    table = pd.DataFrame(
+        [
+            ("a", "std", "w1", 10, 0, 0, 5, 5),
+            ("a", "std", "w2", 10, 9, 5, 5, 5),
+            ("b", "std", "w1", 10, 0, 4, 5, 1),
+            ("b", "std", "w2", 10, 0, 4, 5, 1),
+        ],
+        columns=columns,
+    )
+    held_out = leave_one_window_out(table, max_lost_fraction=0.1)
+    # Without w1, "a" loses too much; without w2, "a" looks perfect and then fails on w2.
+    assert list(zip(held_out.window, held_out.config_id, strict=True)) == [("w1", "b"), ("w2", "a")]
+    assert held_out.lost_anomalies.tolist() == [0, 9]
+
+
+def test_random_control_silences_as_many_notifications_and_is_reproducible():
+    times = pd.date_range(FIRST, periods=60, freq=HOUR)
+    events = pd.DataFrame(
+        {
+            "event_id": ["old", "rare", "fault"],
+            "category": ["rare", "rare", "anomaly"],
+            "event_class": ["A", "A", "B"],
+            "start": times[[0, 20, 40]],
+            "end": times[[1, 21, 41]],
+            "split": "train",
+        }
+    )
+    truth = Manifest(events, events[["event_id", "start", "end"]].assign(channel="x"))
+    active = pd.DataFrame({"start": times[[20, 40]], "end": times[[21, 41]]})
+    config = configurations()["gap1h-wait1h-ref24h-t0.125-contrast"]
+    window = prepare_window(
+        active, truth, config, start=times[10], end=times[59], test_start=times[59]
+    )
+    draws = random_control([(window, 1)], repeats=200, seed=7)
+    # One of the two is silenced each time: either the repeat or the fault, never both.
+    assert (draws.alerted_known_rares == draws.lost_anomalies).all()
+    assert 0.3 < draws.lost_anomalies.mean() < 0.7
+    pd.testing.assert_frame_equal(draws, random_control([(window, 1)], repeats=200, seed=7))
