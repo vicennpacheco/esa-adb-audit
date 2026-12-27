@@ -50,6 +50,13 @@ Para cada ventana de entrenamiento y cada canal objetivo de Mission1 y Mission2,
 | Mediana despreciable, con cambios apreciables solo en canales y ventanas concretos | El efecto está localizado. No se modifican ni sustituyen las mediciones ya cerradas; se documentan esos canales y ventanas como límite cuantificado antes de congelar el protocolo del test. |
 | Cambios apreciables en una parte amplia de los canales o ventanas | La estimación de escala es sensible a las muestras entre puntos de rejilla. No se sobrescriben los resultados previos, pero antes de congelar el protocolo del test se documenta el hallazgo y se valora aparte su efecto sobre GlobalSTD y sobre el descriptor. |
 
+## Números fijados antes de medir
+
+Se escribieron el 2026-12-27, antes de ejecutar nada sobre telemetría real. Deciden qué fila de cada tabla se aplica.
+
+- **Análisis A.** «Apenas varían» significa que, en el total de cada misión, detector y configuración, las averías avisadas, las averías perdidas y las repeticiones evitadas cambian como mucho en 1 cada una. Un cambio mayor, en cualquier sentido, es «sustancial».
+- **Análisis B.** Un canal y ventana tiene un cambio «apreciable» si `abs_relative_change` supera 0,05. «Despreciable» exige que ninguno lo supere y que la mediana no pase de 0,01. «Parte amplia» es más del 10 % de los pares canal-ventana.
+
 ## Cómo se ejecuta
 Un solo comando ejecuta ambos análisis sobre entrenamiento, se niega a leer cualquier periodo que toque el test y escribe únicamente `margin.csv` y `mask.csv` en la carpeta de salida:
 
