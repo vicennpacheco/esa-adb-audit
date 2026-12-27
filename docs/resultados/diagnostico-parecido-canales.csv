@@ -11,8 +11,6 @@ mission1,id_198,rare,right,False,6,0.8378,3
 mission1,id_199,anomaly,winner,False,3,0.0017,2
 mission1,id_200,anomaly,winner,True,7,0.8641,3
 mission1,id_59,rare,winner,False,15,0.7456,6
-mission1,id_60,rare,winner,True,15,0.6940,6
-mission1,id_60,rare,right,True,15,0.6940,6
 mission1,id_61,anomaly,winner,True,2,0.0010,2
 mission1,id_62,anomaly,winner,True,2,0.0368,3
 mission1,id_63,anomaly,winner,True,5,0.5879,2

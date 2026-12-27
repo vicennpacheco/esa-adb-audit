@@ -13,7 +13,9 @@ from esa_audit.bench import (
     coverage,
     crop_descriptor,
     first_alerts,
+    has_sample,
     last_active,
+    lost_together,
     open_grid,
     permuted_hits,
     ranking,
@@ -293,6 +295,18 @@ def test_a_crop_sees_an_event_only_inside_its_limits():
     assert not sees(event, START, START + 0.9 * HOUR)
 
 
+def test_an_annotation_between_two_samples_holds_none():
+    step, second = pd.Timedelta("30s"), 1 / 3600
+    between, on_time = spans(("x", second, 2 * second)), spans(("x", 29 * second, 31 * second))
+    assert sees(between, START, START + HOUR)
+    assert not has_sample(between, START, START + HOUR, step)
+    assert has_sample(on_time, START, START + HOUR, step)
+    # The crop leaves out its first instant and keeps the last one.
+    assert not has_sample(spans(("x", 0, 0)), START, START + HOUR, step)
+    assert has_sample(spans(("x", 1, 1)), START, START + HOUR, step)
+    assert not has_sample(on_time, START, START + pd.Timedelta("29s"), step)
+
+
 # What explains an error, seen afterwards.
 
 
@@ -338,6 +352,25 @@ def test_an_answer_at_the_very_instant_of_the_decision_is_too_late(end, in_time)
     )
     table = viability(window, {0: np.zeros(3), 1: np.zeros(3)}, set()).set_index("event_id")
     assert table.any_normal.to_dict() == {"r1": False, "r2": in_time}
+
+
+def test_two_rares_can_lose_together_a_fault_that_neither_loses_alone():
+    # One long fault with two alerts. Each alert also covers a different rare event.
+    # The fault has two pieces, because a rare event that overlaps it would not be scored.
+    intervals = spans(("r1", 1, 2), ("r2", 31, 32), ("f", 0, 0.5), ("f", 33, 40), ("o", -99, -98))
+    kinds = {name: ("rare", "x") for name in ["r1", "r2", "o"]} | {"f": ("anomaly", "x")}
+    window = prepare_window(
+        spans(("r1", 0, 2), ("r2", 31, 34))[["start", "end"]],
+        make_manifest(kinds, intervals),
+        CONFIG,
+        start=START,
+        end=START + 9 * DAY,
+        test_start=START + 9 * DAY,
+    )
+    table = viability(window, {0: np.zeros(3), 1: np.zeros(3)}, {"x"})
+    assert table.would_lose.tolist() == ["", ""]
+    assert lost_together(window, {"r1"}) == lost_together(window, {"r2"}) == set()
+    assert lost_together(window, {"r1", "r2"}) == {"f"}
 
 
 def test_an_unusable_vector_is_not_a_precedent():

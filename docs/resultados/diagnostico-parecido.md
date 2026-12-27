@@ -127,7 +127,7 @@ Suponiendo que siempre se avisa y el operador siempre responde:
 
 **El archivo no impide llegar a la mitad en ninguna misión.** Que se pueda no demuestra que alguna distancia lo consiga. El que falta en Mission1 es id_59.
 
-En Mission2, callar por completo esos 5 raros perdería 4 de las 13 averías (id_618, id_623, id_626 e id_639), con cualquier distancia. Callar a la vez todos los demás no perdería ninguna.
+En Mission2, callar por completo esos 5 raros perdería 4 de las 13 averías (id_618, id_623, id_626 e id_639), con cualquier distancia. Callar a la vez los otros 178 no perdería ninguna: se ha comprobado con todos juntos, ventana a ventana ([unión](diagnostico-parecido-union.csv)). En Mission1, callar los 25 a la vez tampoco.
 
 ## Algo que no buscábamos: la clase 22
 *Esto no estaba en el protocolo.*
@@ -160,6 +160,7 @@ La diferencia es la clase 22, que mezcla raros y averías. Sus 10 raros tienen c
 - **«Confirmado al abrir la ventana» era ambiguo.** Con la ventana de validación, la referencia ocupada sale 0/72. Se usó la apertura del aviso, como decía el protocolo.
 - **El protocolo hablaba de 25 raros y R va sobre 24,** por el aviso de varias clases de id_60. A lo habría acertado.
 - **S y M tienen la C más baja (5/48), y S no se comparaba con A.** Mirar trece variantes y quedarse con la mejor sería elegir por suerte.
+- **«Ver una muestra anotada» se aplicó con manga ancha.** El código aceptaba una anotación que cae entre dos puntos de la rejilla, sin ninguna muestra. Con la regla estricta sale un solo recorte (`id_78@8h`) de los archivos de H, U, S y O: 1 de 123 en 2003-2004 y 1 de 174 en 2005-2006. Ningún aviso cambia entre desplazado y no desplazado. Todos los R, C y vecinos ganadores quedan iguales. El [resumen](diagnostico-parecido-resumen.csv) da las dos versiones: las estrictas acaban en «muestra».
 - **Un recorte de cada archivo de Mission2 no tiene descriptor válido** y se descarta, como en la memoria. Su evento conserva otros.
 
 ## Qué no demuestra
@@ -168,7 +169,7 @@ La diferencia es la clase 22, que mezcla raros y averías. Sus 10 raros tienen c
 - **Por qué falla cada caso.** Los cortes de cada hipótesis dicen dónde cambian las cifras, no la causa.
 
 ## Cómo se comprobó
-- 31 pruebas sintéticas con resultados calculados a mano. Todas menos la de la rejilla guardada se escribieron antes que el código. Tres se corrigieron después porque el error estaba en la prueba. Una compara el vecino ganador con la decisión de la memoria real en 100 casos aleatorios.
+- 33 pruebas sintéticas con resultados calculados a mano. Todas menos la de la rejilla guardada se escribieron antes que el código. Tres se corrigieron después porque el error estaba en la prueba. Una compara el vecino ganador con la decisión de la memoria real en 100 casos aleatorios.
 - R y C de A se recontaron con otro código, sin usar el banco: 7 y 13, 53 y 10.
 - En los 7 silencios de la memoria congelada de Mission1 que caen en un primer aviso, el vecino es el mismo que da el banco. En Mission2 no hay ninguno con el que comparar.
 
@@ -179,4 +180,12 @@ uv run python -m esa_audit.bench --mission mission1 --data data/mission1 --run d
 uv run python -m esa_audit.bench --mission mission2 --data data/mission2 --run data/m2-a-transferida
 uv run python docs/resultados/diagnostico_parecido.py --data data
 ```
-El primer paso guarda los descriptores en `data/diagnostico-parecido/` y, si se corta, sigue donde iba. Las tablas son [resumen](diagnostico-parecido-resumen.csv), [grupos](diagnostico-parecido-grupos.csv), [cambios](diagnostico-parecido-cambios.csv), [canales](diagnostico-parecido-canales.csv), [viabilidad](diagnostico-parecido-viabilidad.csv) y [eventos](diagnostico-parecido-eventos.csv).
+El primer paso guarda los descriptores en `data/diagnostico-parecido/` y, si se corta, sigue donde iba. Las tablas son [resumen](diagnostico-parecido-resumen.csv), [grupos](diagnostico-parecido-grupos.csv), [cambios](diagnostico-parecido-cambios.csv), [canales](diagnostico-parecido-canales.csv), [viabilidad](diagnostico-parecido-viabilidad.csv), [unión](diagnostico-parecido-union.csv) y [eventos](diagnostico-parecido-eventos.csv).
+
+## Correcciones tras la revisión
+Otro modelo revisó el código. Ninguna cifra de este informe ha cambiado.
+
+- Se añadió la comprobación de callar varios raros a la vez, que antes solo estaba hecha aparte.
+- Se añadió la regla estricta de «muestra anotada».
+- La tabla de canales incluía id_60 en el CSV, pero no en el texto. Ahora los dos lo excluyen.
+- El azar de «misma clase» contaba también las abstenciones. En el CSV, el de las averías con M baja de 10,0 a 8,8 de 48. El informe solo citaba el de A, que no se abstiene.

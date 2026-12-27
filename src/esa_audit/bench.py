@@ -118,6 +118,17 @@ def sees(spans: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> bool:
     return bool(((spans.start <= end) & (spans.end > start)).any())
 
 
+def has_sample(
+    spans: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp, step: pd.Timedelta
+) -> bool:
+    """Tell whether some grid sample in (start, end] is annotated. It is stricter than `sees`.
+
+    A short annotation may fall between two samples. Both grids start at midnight.
+    """
+    first = spans.start.clip(lower=start + TICK).dt.ceil(step)
+    return bool((first <= spans.end.clip(upper=end)).any())
+
+
 def archive_moments(manifest: Manifest, before: pd.Timestamp) -> pd.DataFrame:
     """List the simulated openings of past events that the memory uses as examples."""
     examples = event_examples(
@@ -359,6 +370,13 @@ def viability(
             }
         )
     return pd.DataFrame(rows)
+
+
+def lost_together(window: Window, event_ids: set[str]) -> set[str]:
+    """Return the anomalies left without alerts if every alert of these events is silenced."""
+    silenced = window.matches.loc[window.matches.event_id.isin(event_ids), "notification_id"]
+    report = window.report(set(window.notes["notification_id"]) - set(silenced))
+    return set(window.baseline.alerted_anomaly_ids - report.alerted_anomaly_ids)
 
 
 # Extraction.

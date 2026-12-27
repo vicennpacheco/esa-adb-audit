@@ -15,7 +15,9 @@ from esa_audit.bench import (
     channel_shares,
     coverage,
     first_alerts,
+    has_sample,
     last_active,
+    lost_together,
     permuted_hits,
     run_bench,
     sees,
@@ -43,6 +45,10 @@ BENCHES = {
     "A dispersion": ("A", "A", lambda v: v[:, 2::3]),
     "H dispersion": ("H", "H", lambda v: v[:, 2::3]),
 }
+# The same benches if a crop of the archive must hold an annotated grid sample, not only touch
+# an annotation. The protocol said sample; the main tables use the looser rule.
+STRICT = " muestra"
+BENCHES |= {name + STRICT: BENCHES[name] for name in list(BENCHES) if BENCHES[name][0] in "HO"}
 COMPARISONS = [("A", "H"), ("H", "U"), ("A", "A24"), ("S", "O"), ("A", "M")]
 MAIN = ["A", "H", "U", "A24", "S", "O", "M"]
 EVENT_COLUMNS = (
@@ -72,6 +78,11 @@ class Case:
             test_start=MISSIONS[mission].test_start,
         )
         self.moments = archive_moments(self.manifest, start)
+        spans = dict(iter(self.manifest.intervals.groupby("event_id")))
+        self.moments["first_hour_sample"] = [
+            has_sample(spans[row.event_id], row.opening, row.opening + HOUR, MISSIONS[mission].step)
+            for row in self.moments.itertuples()
+        ]
         self.first = first_alerts(self.window)
         self.classes = self.manifest.events.set_index("event_id")["event_class"]
         usual = self.folder / "usual.npz"
@@ -83,11 +94,12 @@ class Case:
         change = change or (lambda vectors: vectors)
         examples = change(np.load(self.folder / f"{archive}.npz")["examples"])
         vectors = change(np.load(self.folder / f"{alerts}.npz")["alerts"])
+        in_hour = "first_hour_sample" if name.endswith(STRICT) else "first_hour_sees"
         rows = self.moments.itertuples()
         kept = [
             Example(row.key, vector, row.label)
             for row, vector in zip(rows, examples, strict=True)
-            if (row.first_hour_sees or archive not in SEEN_IN_FIRST_HOUR)
+            if (getattr(row, in_hour) or archive not in SEEN_IN_FIRST_HOUR)
             and np.isfinite(vector).all()
         ]
         ids = self.window.notes["notification_id"]
@@ -105,6 +117,7 @@ class Case:
         archive = self.classes[list({example.key.split("@")[0] for example in examples})]
         same = table.winner_class == table.event_class
         chance = table.event_class.map(archive.value_counts(normalize=True)).fillna(0)
+        chance = chance.mask(table.abstained, 0)
         return table.assign(
             bench=name, window=self.name, crops=len(examples), same_class=same, chance_same=chance
         )
@@ -349,7 +362,7 @@ def main() -> None:
     parser.add_argument("--saved", type=Path, default=Path("data/diagnostico-parecido"))
     args = parser.parse_args()
     here = Path(__file__).parent
-    every, totals, viable, split = [], [], [], []
+    every, totals, viable, split, union = [], [], [], [], []
     for mission in MISSIONS:
         spec = MISSIONS[mission]
         windows = temporal_windows(list(spec.boundaries), test_start=spec.test_start)
@@ -368,15 +381,21 @@ def main() -> None:
             print(mission, case.name, coverage(case.window, case.first))
             vectors, examples = case.vectors("A")
             known = {case.classes[e.key.split("@")[0]] for e in examples if e.label == "normal"}
-            viable.append(
-                viability(case.window, vectors, known).assign(mission=mission, window=case.name)
-            )
+            table = viability(case.window, vectors, known)
+            viable.append(table.assign(mission=mission, window=case.name))
+            safe = set(table.event_id[table.would_lose == ""])
+            for rares, ids in {"all": set(table.event_id), "each one safe": safe}.items():
+                lost = lost_together(case.window, ids)
+                union.append(
+                    {"mission": mission, "window": case.name, "rares": rares, "silenced": len(ids)}
+                    | {"lost": len(lost), "lost_ids": " ".join(sorted(lost))}
+                )
         if mission == "mission1":
             changes = pd.DataFrame([compare(benches, *pair) for pair in COMPARISONS])
             changes.to_csv(
                 here / "diagnostico-parecido-cambios.csv", index=False, lineterminator="\n"
             )
-            own = benches[benches.bench == "A"]
+            own = benches[(benches.bench == "A") & ((benches.category == "anomaly") | benches.clear)]
             channels = pd.concat([shares(case, own[own.window == case.name]) for case in cases])
             (here / "diagnostico-parecido.svg").write_text(
                 draw(totals[0]), encoding="utf8", newline="\n"
@@ -387,6 +406,7 @@ def main() -> None:
         "grupos": pd.concat(split),
         "canales": channels.assign(mission="mission1"),
         "viabilidad": pd.concat(viable),
+        "union": pd.DataFrame(union),
     }
     for name, table in tables.items():
         columns = ["mission", *table.columns.drop("mission")]
