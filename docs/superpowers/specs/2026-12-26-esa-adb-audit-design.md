@@ -109,7 +109,7 @@ Isolation Forest es opcional y solo entra cuando lo anterior esté cerrado. Un d
 
 ### 5.6 Controles
 - Sin memoria.
-- **Silencio aleatorio:** calla el mismo número de episodios al azar, muchas repeticiones con semilla.
+- **Silencio aleatorio:** calla al azar el mismo número de notificaciones que la memoria, muchas repeticiones con semilla. Se cuentan notificaciones porque es lo que la memoria decide: un episodio largo genera varias.
 - **Enfriamiento:** calla durante un tiempo fijo tras cada aviso.
 - **Memoria perfecta por clase:** usa la clase real. No es un método; muestra cuánto se podría ganar y cuántas averías se callarían agrupando por clase.
 
