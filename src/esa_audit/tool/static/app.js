@@ -1,20 +1,65 @@
-// Operator page. All text goes through textContent, so data can never become markup.
+// Operator page. All text is inserted as DOM text nodes, so data can never become markup.
 
 const $ = (id) => document.getElementById(id);
-const FILTERS = [
-  ["all", "All", () => true],
-  ["review", "To review", (a) => a.review || (!a.held_back && !a.answer)],
-  ["held", "Held back", (a) => a.held_back],
-];
 
+let texts = null;
+let lang = "en";
 let state = null;
 let selected = null;
 let filter = "all";
 let detail = null;
 let showSince = false;
 let busy = false;
+let tourActive = false;
+let lastNotice = null;
 
-// --- Small helpers ----------------------------------------------------------------------
+// --- Internationalization ----------------------------------------------------------------
+
+function pickInitialLang() {
+  const saved = localStorage.getItem("lang");
+  if (saved === "en" || saved === "es") return saved;
+  return navigator.language?.toLowerCase().startsWith("es") ? "es" : "en";
+}
+
+function t(key, vars = {}) {
+  const template = texts?.[lang]?.[key] ?? key;
+  return template.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ""));
+}
+
+/** Fill placeholders with text or DOM nodes without ever parsing markup. */
+function tNodes(key, parts = {}) {
+  const template = texts?.[lang]?.[key] ?? key;
+  return template.split(/(\{\w+\})/).map((chunk) => {
+    const match = chunk.match(/^\{(\w+)\}$/);
+    return match ? (parts[match[1]] ?? "") : chunk;
+  });
+}
+
+function tCount(base, count) {
+  return t(`${base}_${count === 1 ? "one" : "other"}`, { count });
+}
+
+function applyStaticTexts() {
+  document.documentElement.lang = lang;
+  for (const node of document.querySelectorAll("[data-i18n]")) {
+    node.textContent = t(node.dataset.i18n);
+  }
+  for (const node of document.querySelectorAll("[data-i18n-aria]")) {
+    node.setAttribute("aria-label", t(node.dataset.i18nAria));
+  }
+  $("lang-es").setAttribute("aria-pressed", String(lang === "es"));
+  $("lang-en").setAttribute("aria-pressed", String(lang === "en"));
+}
+
+function setLanguage(next) {
+  if (next !== "en" && next !== "es") return;
+  lang = next;
+  localStorage.setItem("lang", lang);
+  applyStaticTexts();
+  if (state) render();
+}
+
+// --- Small DOM helpers -------------------------------------------------------------------
 
 function build(namespace, tag, attributes, children) {
   const node = namespace ? document.createElementNS(namespace, tag) : document.createElement(tag);
@@ -30,7 +75,7 @@ const el = (tag, attributes, ...children) => build(null, tag, attributes, childr
 const svg = (tag, attributes, ...children) =>
   build("http://www.w3.org/2000/svg", tag, attributes, children);
 
-const pad = (number) => String(number).padStart(2, "0");
+const pad = (value) => String(value).padStart(2, "0");
 const clockTime = (ms) => {
   const time = new Date(ms);
   return `${pad(time.getUTCHours())}:${pad(time.getUTCMinutes())}`;
@@ -38,26 +83,50 @@ const clockTime = (ms) => {
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 const when = (ms) => `${day(ms)} ${clockTime(ms)}`;
 const stamp = (ms) => el("time", { datetime: new Date(ms).toISOString() }, when(ms));
-const title = (id) => `Alert ${id + 1}`;
-const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
-const number = (value, digits = 2) => (value === null ? "no data" : value.toFixed(digits));
-const signed = (value, digits = 1) => (value > 0 ? "+" : "") + number(value, digits);
-const label = (answer) => ({ normal: "normal", anomaly: "a fault" })[answer];
+const alertTitle = (id) => t("alert_title", { n: id + 1 });
+const alertTitleLower = (id) => t("alert_title_lower", { n: id + 1 });
+const number = (value, digits = 2) => (value === null ? t("details_no_data") : value.toFixed(digits));
+const signed = (value, digits = 1) =>
+  value === null ? t("details_no_data") : (value > 0 ? "+" : "") + value.toFixed(digits);
+const labelWord = (answer) =>
+  ({ normal: t("label_normal"), anomaly: t("label_anomaly"), withdrawn: t("label_withdrawn") })[answer];
 
 const caseLink = (id) =>
-  el("button", { class: "link", type: "button", onclick: () => select(id) }, title(id).toLowerCase());
+  el("button", { class: "link", type: "button", onclick: () => select(id) }, alertTitleLower(id));
 
-/** One name and one shape per situation, used in the list, the timeline and the detail. */
+function filtersForMode() {
+  if (state.recommend) {
+    return [
+      ["all", t("filter_all"), () => true],
+      ["review", t("filter_review"), (a) => !a.answer],
+      ["would_hold", t("filter_would_hold"), (a) => a.would_hold],
+    ];
+  }
+  return [
+    ["all", t("filter_all"), () => true],
+    ["review", t("filter_review"), (a) => a.review || (!a.held_back && !a.answer)],
+    ["held", t("filter_held"), (a) => a.held_back],
+  ];
+}
+
+/** One shape and one text status per alert state, never relying on color alone. */
 function status(alert) {
   if (alert.answer === "anomaly") {
-    return ["anomaly", alert.held_back ? "Fault, recovered from held back" : "Fault"];
+    if (alert.held_back) return ["anomaly", t("status_anomaly_held")];
+    if (state.recommend && alert.would_hold) return ["anomaly", t("status_anomaly_would_hold")];
+    return ["anomaly", t("status_anomaly")];
   }
   if (alert.answer === "normal") {
-    return ["normal", alert.held_back ? "Held back, confirmed normal" : "Normal"];
+    if (alert.held_back) return ["normal", t("status_normal_held")];
+    if (state.recommend && alert.would_hold) return ["normal", t("status_normal_would_hold")];
+    return ["normal", t("status_normal")];
   }
-  if (alert.review) return ["review", "Held back, worth another look"];
-  if (alert.held_back) return ["held", `Held back, looks like alert ${alert.case + 1}`];
-  return ["new", "Needs an answer"];
+  if (alert.review) return ["review", t("status_review")];
+  if (alert.held_back) return ["held", t("status_held", { n: alert.case + 1 })];
+  if (state.recommend && alert.would_hold) {
+    return ["would", t("status_would_hold", { n: alert.case + 1 })];
+  }
+  return ["new", t("status_new")];
 }
 
 function mark(kind, attributes) {
@@ -65,6 +134,7 @@ function mark(kind, attributes) {
     new: () => svg("circle", { cx: 9, cy: 9, r: 6 }),
     normal: () => svg("circle", { cx: 9, cy: 9, r: 5.5 }),
     held: () => svg("path", { d: "M4 9h10" }),
+    would: () => svg("rect", { x: 3.5, y: 3.5, width: 11, height: 11, rx: 2 }),
     anomaly: () => svg("path", { d: "M9 2 16.5 15.5h-15z" }),
     review: () => svg("path", { d: "M9 1.5 16.5 9 9 16.5 1.5 9z" }),
   }[kind]();
@@ -84,15 +154,12 @@ async function request(path, body) {
   try {
     reply = await fetch(path, options);
   } catch {
-    throw new Error(
-      "The tool is not responding. Start it again from the terminal and reload this page. " +
-        "Answers already saved are kept.",
-    );
+    throw new Error(t("err_offline"));
   }
   const content = await reply.json().catch(() => null);
   if (!reply.ok) {
-    const reason = typeof content?.detail === "string" ? content.detail : `error ${reply.status}`;
-    throw new Error(`That did not work: ${reason}`);
+    const reason = typeof content?.detail === "string" ? content.detail : `HTTP ${reply.status}`;
+    throw new Error(t("err_request", { reason }));
   }
   return content;
 }
@@ -112,6 +179,21 @@ async function run(action) {
   }
 }
 
+function say(key, vars = {}, extraKey = null, extraVars = {}) {
+  lastNotice = key ? { key, vars, extraKey, extraVars } : null;
+  renderNotice();
+}
+
+function renderNotice() {
+  if (!lastNotice) {
+    $("notice").textContent = "";
+    return;
+  }
+  const main = t(lastNotice.key, lastNotice.vars);
+  const extra = lastNotice.extraKey ? t(lastNotice.extraKey, lastNotice.extraVars) : "";
+  $("notice").textContent = main + extra;
+}
+
 async function open(id) {
   detail = id === null ? null : await request(`/api/alerts/${id}`);
   selected = id;
@@ -119,7 +201,7 @@ async function open(id) {
 }
 
 const select = (id) => {
-  if (id !== selected) say("");  // The last message was about another alert.
+  if (id !== selected) say(null);
   return run(() => open(id));
 };
 
@@ -130,14 +212,16 @@ const advance = () =>
     state = await request("/api/advance", {});
     const arrived = state.alerts[known];
     if (!arrived) {
-      say("The recording ends here. No more alerts.");
+      say("notice_end");
       return render();
     }
-    say(
-      arrived.held_back
-        ? `${title(arrived.id)} was held back. It looks like alert ${arrived.case + 1}, which you marked normal.`
-        : `${title(arrived.id)} has arrived and needs an answer.`,
-    );
+    if (arrived.held_back) {
+      say("notice_arrived_held", { n: arrived.id + 1, case: arrived.case + 1 });
+    } else if (state.recommend && arrived.would_hold) {
+      say("notice_arrived_rec_hold", { n: arrived.id + 1, case: arrived.case + 1 });
+    } else {
+      say("notice_arrived", { n: arrived.id + 1 });
+    }
     filter = "all";
     await open(arrived.id);
   });
@@ -146,71 +230,341 @@ const answer = (choice) =>
   run(async () => {
     const alert = detail?.alert;
     if (!alert || choice === (alert.answer ?? "withdrawn")) return;
-    const flagged = state.alerts.filter((a) => a.review).length;
+    const flaggedBefore = state.alerts.filter((a) => a.review).length;
     state = await request(`/api/alerts/${selected}/answer`, { label: choice });
-    const effect = {
-      normal: "Similar alerts will be held back from now on.",
-      anomaly: "Alerts closer to it than to a normal case will be shown.",
-      withdrawn: "It does not count for later alerts.",
-    }[detail.evidence.comparable ? choice : "withdrawn"];
-    const newlyFlagged = state.alerts.filter((a) => a.review).length - flagged;
-    const warning =
-      newlyFlagged > 0 ? ` ${plural(newlyFlagged, "silenced alert")} may need another look.` : "";
-    const what = choice === "withdrawn" ? "answer withdrawn" : `marked as ${label(choice)}`;
-    say(`${title(alert.id)} ${what}. ${effect}${warning}`);
+    const newlyFlagged = state.alerts.filter((a) => a.review).length - flaggedBefore;
+    let key;
+    if (!detail.evidence.comparable && choice !== "withdrawn") {
+      key = "notice_answered_uncomparable";
+    } else if (choice === "withdrawn") {
+      key = "notice_answered_withdrawn";
+    } else if (choice === "normal") {
+      key = state.recommend ? "notice_answered_normal_rec" : "notice_answered_normal";
+    } else {
+      key = state.recommend ? "notice_answered_anomaly_rec" : "notice_answered_anomaly";
+    }
+    const extraKey =
+      newlyFlagged === 1 ? "notice_flagged_one" : newlyFlagged > 1 ? "notice_flagged_other" : null;
+    say(key, { n: alert.id + 1 }, extraKey, { count: newlyFlagged });
     await open(alert.id);
   });
 
-const say = (text) => ($("notice").textContent = text);
+async function startGuidedTour() {
+  await run(async () => {
+    if (state.alerts.length > 0) {
+      state = await request("/api/restart", {});
+    }
+    tourActive = true;
+    filter = "all";
+    state = await request("/api/advance", {});
+    const first = state.alerts[0];
+    if (first) {
+      say("notice_arrived", { n: first.id + 1 });
+      await open(first.id);
+    } else {
+      await open(null);
+    }
+  });
+}
 
-// --- Page --------------------------------------------------------------------------------
+// --- Page rendering ----------------------------------------------------------------------
 
 function render() {
   const focused = document.activeElement?.dataset?.focus;
-  document.title = `${state.source.synthetic ? "Synthetic demo" : "Operator memory"} · ESA-ADB Audit`;
-  $("source").textContent = state.source.synthetic
-    ? `${state.source.name}: not from a real satellite`
-    : state.source.name;
-  $("source").className = state.source.synthetic ? "synthetic" : "";
+  const hasAlerts = state.alerts.length > 0;
+  const synthetic = state.source.synthetic;
+
+  document.title = t(synthetic ? "page_title_demo" : "page_title");
+  $("mode-badge").hidden = !state.recommend;
+  $("source").textContent = synthetic
+    ? t("source_demo")
+    : state.source.name.includes("Mission1")
+      ? t("source_mission1")
+      : state.source.name;
+  $("source").className = synthetic ? "synthetic" : "";
+
+  $("clock-wrap").hidden = !hasAlerts;
   $("clock").textContent = when(state.clock);
   $("clock").dateTime = new Date(state.clock).toISOString();
+
+  $("tour-btn").hidden = !synthetic || !hasAlerts || tourActive;
+  $("advance").hidden = !hasAlerts;
   $("advance").disabled = state.finished;
-  $("advance").firstChild.textContent = state.finished ? "End of recording " : "Next alert ";
-  $("attribution").textContent = state.source.attribution;
-  $("memory").textContent =
-    `Memory: ${plural(state.cases.normal, "normal case")}, ${plural(state.cases.anomaly, "fault")}. ` +
-    `Similarity limit: ${number(state.limit)}.`;
-  renderFilters();
-  renderList();
-  renderTimeline();
-  renderDetail();
+  $("advance-label").textContent = t(state.finished ? "btn_end_recording" : "btn_next_alert");
+
+  $("help-p1").textContent = t(state.recommend ? "help_p1_recommend" : "help_p1");
+  $("help-p2").textContent = t(state.recommend ? "help_p2_recommend" : "help_p2");
+
+  $("attribution").textContent = synthetic
+    ? t("attribution_demo")
+    : state.source.attribution.includes("10.5281/zenodo.15237121")
+      ? t("attribution_mission1")
+      : state.source.attribution;
+  $("memory").textContent = t("memory_summary", {
+    normals: tCount("normal_case", state.cases.normal),
+    faults: tCount("fault_case", state.cases.anomaly),
+  });
+
+  renderNotice();
+  renderTour();
+
+  $("welcome").hidden = hasAlerts;
+  $("workspace").hidden = !hasAlerts;
+  $("history-bar").hidden = !hasAlerts;
+
+  if (!hasAlerts) {
+    renderWelcome();
+  } else {
+    renderFilters();
+    renderList();
+    renderTimeline();
+    renderDetail();
+  }
   if (focused) document.querySelector(`[data-focus="${focused}"]`)?.focus();
 }
 
-const visible = () => state.alerts.filter(FILTERS.find(([key]) => key === filter)[2]).reverse();
+function renderWelcome() {
+  if (state.finished) {
+    $("welcome").replaceChildren(
+      el("h2", null, t("welcome_empty_title")),
+      el("p", null, t("welcome_empty_body")),
+    );
+    return;
+  }
+  const synthetic = state.source.synthetic;
+  const rec = state.recommend;
+  const sentences = rec
+    ? [t("welcome_rec_s1"), t("welcome_rec_s2"), t("welcome_rec_s3")]
+    : [t("welcome_s1"), t("welcome_s2"), t("welcome_s3")];
+
+  const actions = synthetic
+    ? [
+        el(
+          "button",
+          {
+            type: "button",
+            class: "accent",
+            "data-focus": "welcome-tour",
+            onclick: () => startGuidedTour(),
+          },
+          t("welcome_start_tour"),
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            "data-focus": "welcome-free",
+            onclick: () => {
+              tourActive = false;
+              advance();
+            },
+          },
+          t("welcome_start_free"),
+        ),
+      ]
+    : [
+        el(
+          "button",
+          {
+            type: "button",
+            class: "accent",
+            "data-focus": "welcome-real",
+            onclick: () => advance(),
+          },
+          t("welcome_start_real"),
+        ),
+      ];
+
+  $("welcome").replaceChildren(
+    el(
+      "div",
+      { class: "brand-row" },
+      el("span", { class: "pill" }, t(synthetic ? "welcome_badge_demo" : "welcome_badge_real")),
+      rec && el("span", { class: "pill pill-mode" }, t("mode_recommend")),
+    ),
+    el("h2", null, t(rec ? "welcome_title_recommend" : "welcome_title")),
+    el(
+      "div",
+      { class: "welcome-sentences" },
+      ...sentences.map((line) => el("p", null, line)),
+    ),
+    el("div", { class: "welcome-actions" }, ...actions),
+  );
+}
+
+// --- 1-minute guided demo tour -----------------------------------------------------------
+
+const TOUR_EXPECTED = { 0: "normal", 2: "anomaly", 4: "anomaly", 5: "anomaly" };
+
+function renderTour() {
+  const region = $("tour-region");
+  if (!tourActive || !state.source.synthetic || state.alerts.length === 0) {
+    region.hidden = true;
+    region.replaceChildren();
+    return;
+  }
+  region.hidden = false;
+  const total = 7;
+  const step = Math.min(state.alerts.length, total);
+  const currentId = step - 1;
+  const current = state.alerts[currentId];
+  const expected = TOUR_EXPECTED[currentId] ?? null;
+  const rec = state.recommend;
+  const completed = step === total;
+
+  let textKey;
+  let readyForNext = false;
+  let offTrack = false;
+
+  if (step === 1) {
+    readyForNext = current.answer === "normal";
+    offTrack = current.answer === "anomaly";
+    textKey = readyForNext ? "tour_1_done" : "tour_1_ask";
+  } else if (step === 2) {
+    readyForNext = true;
+    textKey = rec ? "tour_2_recommend" : "tour_2_silence";
+  } else if (step === 3) {
+    readyForNext = current.answer === "anomaly";
+    offTrack = current.answer === "normal";
+    textKey = readyForNext ? "tour_3_done" : "tour_3_ask";
+  } else if (step === 4) {
+    readyForNext = true;
+    textKey = rec ? "tour_4_recommend" : "tour_4_silence";
+  } else if (step === 5) {
+    readyForNext = current.answer === "anomaly";
+    offTrack = current.answer === "normal";
+    textKey = readyForNext
+      ? "tour_5_done"
+      : rec
+        ? "tour_5_recommend_ask"
+        : "tour_5_silence_ask";
+  } else if (step === 6) {
+    readyForNext = current.answer === "anomaly";
+    offTrack = current.answer === "normal";
+    textKey = readyForNext ? "tour_6_done" : "tour_6_ask";
+  } else {
+    textKey = rec ? "tour_7_recommend" : "tour_7_silence";
+  }
+
+  const fill = el("div", { class: "tour-bar-fill" });
+  fill.style.width = `${Math.round((step / total) * 100)}%`;
+
+  const actions = [];
+  if (selected !== currentId) {
+    actions.push(
+      el(
+        "button",
+        { type: "button", class: "accent", onclick: () => select(currentId) },
+        t("tour_back_to_step", { n: currentId + 1 }),
+      ),
+    );
+  } else if (readyForNext && !completed && !state.finished) {
+    actions.push(
+      el(
+        "button",
+        { type: "button", class: "accent", "data-focus": "tour-next", onclick: () => advance() },
+        t("btn_next_alert"),
+        el("kbd", null, "→"),
+      ),
+    );
+  }
+  if (completed) {
+    actions.push(
+      el(
+        "button",
+        { type: "button", class: "accent", onclick: () => startGuidedTour() },
+        t("tour_repeat"),
+      ),
+      el(
+        "button",
+        {
+          type: "button",
+          onclick: () => {
+            tourActive = false;
+            render();
+          },
+        },
+        t("tour_finish"),
+      ),
+    );
+  } else {
+    actions.push(
+      el(
+        "button",
+        {
+          type: "button",
+          class: "tour-skip-btn",
+          onclick: () => {
+            tourActive = false;
+            render();
+            $("tour-btn").focus();
+          },
+        },
+        t("tour_skip"),
+      ),
+    );
+  }
+
+  region.replaceChildren(
+    el(
+      "div",
+      { class: "tour-card" },
+      el(
+        "div",
+        { class: "tour-top" },
+        el("span", { class: "tour-step" }, t("tour_badge", { step, total })),
+        el("div", { class: "tour-bar", "aria-hidden": "true" }, fill),
+        el("div", { class: "tour-actions" }, ...actions),
+      ),
+      el("p", { class: "tour-text" }, t(textKey)),
+      completed && el("p", { class: "quiet tour-text" }, t("tour_done_body")),
+      offTrack &&
+        expected &&
+        el(
+          "p",
+          { class: "tour-warn" },
+          t("tour_off_track", { n: currentId + 1, expected: labelWord(expected) }),
+        ),
+    ),
+  );
+}
+
+// --- Alert list and timeline -------------------------------------------------------------
+
+function visible() {
+  const filters = filtersForMode();
+  const entry = filters.find(([key]) => key === filter) ?? filters[0];
+  return state.alerts.filter(entry[2]).reverse();
+}
 
 function renderFilters() {
+  const filters = filtersForMode();
+  if (!filters.some(([key]) => key === filter)) filter = "all";
   $("filters").replaceChildren(
-    ...FILTERS.map(([key, name, test]) =>
+    ...filters.map(([key, name, test]) =>
       el(
         "button",
         {
           type: "button",
           "aria-pressed": String(filter === key),
           "data-focus": `filter-${key}`,
-          onclick: () => { filter = key; render(); },
+          onclick: () => {
+            filter = key;
+            render();
+          },
         },
-        `${name} ${state.alerts.filter(test).length}`,
+        `${name} (${state.alerts.filter(test).length})`,
       ),
     ),
   );
 }
 
 function renderList() {
-  const empty = {
-    all: "No alerts yet.",
-    review: "Nothing is waiting for you.",
-    held: "Nothing has been held back. Alerts appear here when they look like one you marked normal.",
+  const emptyKey = {
+    all: "empty_all",
+    review: "empty_review",
+    held: "empty_held",
+    would_hold: "empty_would_hold",
   }[filter];
   const items = visible().map((alert) => {
     const [kind, text] = status(alert);
@@ -226,13 +580,15 @@ function renderList() {
           onclick: () => select(alert.id),
         },
         mark(kind),
-        el("b", null, title(alert.id)),
+        el("b", null, alertTitle(alert.id)),
         stamp(alert.decided),
         el("span", { class: `status is-${kind}` }, text),
       ),
     );
   });
-  $("alerts").replaceChildren(...(items.length ? items : [el("li", { class: "empty" }, empty)]));
+  $("alerts").replaceChildren(
+    ...(items.length ? items : [el("li", { class: "empty" }, t(emptyKey))]),
+  );
   $("alerts").querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
 }
 
@@ -242,65 +598,161 @@ function renderTimeline() {
   const right = width - 12;
   const span = Math.max(state.clock - state.start, 1);
   const x = (time) => 12 + ((time - state.start) / span) * (right - 12);
-  const chart = svg(
+  const chartNode = svg(
     "svg",
-    { viewBox: `0 0 ${width} 46`, height: 46 },
+    { viewBox: `0 0 ${width} 44`, height: 44 },
     svg("line", { class: "track", x1: 12, x2: right, y1: 14, y2: 14 }),
     svg("line", { class: "decision", x1: right, x2: right, y1: 4, y2: 24 }),
-    svg("text", { class: "axis", x: 12, y: 40 }, day(state.start)),
-    svg("text", { class: "axis strong", x: right, y: 40, "text-anchor": "end" }, "now"),
+    svg("text", { class: "axis", x: 12, y: 38 }, day(state.start)),
+    svg("text", { class: "axis strong", x: right, y: 38, "text-anchor": "end" }, t("timeline_now")),
   );
   for (const alert of state.alerts) {
     const [kind, text] = status(alert);
     const icon = mark(kind, { x: x(alert.decided) - 9, y: 5, width: 18, height: 18 });
-    icon.append(svg("title", null, `${title(alert.id)}: ${text}`));
+    icon.append(svg("title", null, `${alertTitle(alert.id)}: ${text}`));
     icon.addEventListener("click", () => select(alert.id));
     icon.style.cursor = "pointer";
-    chart.append(icon);
+    chartNode.append(icon);
   }
-  $("timeline").replaceChildren(chart);
+  $("timeline").replaceChildren(chartNode);
+}
+
+// --- Selected alert: important things first, technical details collapsed -----------------
+
+function demoNoteText(id) {
+  if (state.source.synthetic && texts?.[lang]?.[`demo_note_${id}`]) {
+    return t(`demo_note_${id}`);
+  }
+  return detail.guide;
 }
 
 function renderDetail() {
   if (!detail) {
-    $("detail").replaceChildren(
-      el("h2", null, state.finished ? "No alerts in this recording" : "All quiet so far"),
-      el(
-        "p",
-        null,
-        state.finished
-          ? "The detector found nothing unusual. Try a different period."
-          : "Move time forward and the first alert will arrive. Then tell the tool whether it is normal.",
-      ),
-    );
+    $("detail").replaceChildren();
     return;
   }
   const { alert } = detail;
   const [kind, text] = status(alert);
+  const note = !tourActive ? demoNoteText(alert.id) : null;
+
   $("detail").replaceChildren(
     ...[
       el(
-        "div",
-        { class: "title" },
-        el("h2", null, title(alert.id)),
-        el("p", { class: `is-${kind}` }, text),
-        el("p", { class: "quiet" }, "Alarm began ", stamp(alert.began), ". Decided ", stamp(alert.decided), " UTC."),
+        "header",
+        { class: "alert-head" },
+        el("div", { class: "alert-title-row" }, mark(kind), el("h2", null, alertTitle(alert.id))),
+        el("span", { class: "quiet mono" }, t("alert_decided_utc", { time: when(alert.decided) })),
+        el("div", { class: "alert-meta" }, el("p", { class: `is-${kind}` }, text)),
       ),
-      detail.guide && el("p", { class: "guide" }, el("b", null, "Demo guide. "), detail.guide),
       alert.review &&
         el(
           "p",
           { class: "flag" },
-          el("b", null, "Worth another look. "),
-          "With the answers you have given since, this alert would be shown. Check whether it was a fault.",
+          el("b", null, `${t("flag_review_title")} `),
+          t("flag_review_body"),
         ),
+      note && el("p", { class: "guide" }, el("b", null, `${t("demo_note_prefix")} `), note),
+      similarCaseSection(),
       answerButtons(alert),
-      explanation(),
       detail.comparison ? comparisonCharts() : null,
-      signalCharts(),
-      channelTable(),
-      answerLog(),
+      detail.comparison ? rawSignalsDisclosure() : signalCharts(),
+      technicalDetails(),
     ].filter(Boolean),
+  );
+}
+
+/** Plain-language summary and side-by-side past case card, without technical numbers. */
+function similarCaseSection() {
+  const { alert, evidence, comparison } = detail;
+  const { comparable, normal, anomaly } = evidence;
+  let summaryNodes;
+
+  if (!comparable) {
+    summaryNodes = [t("plain_missing")];
+  } else if (state.recommend) {
+    if (alert.would_hold && comparison) {
+      summaryNodes = tNodes("plain_rec_would_hold", { case: caseLink(comparison.id) });
+    } else if (comparison && comparison.label_then === "anomaly") {
+      summaryNodes = tNodes("plain_rec_fault", { case: caseLink(comparison.id) });
+    } else if (comparison) {
+      summaryNodes = tNodes("plain_rec_far", { case: caseLink(comparison.id) });
+    } else {
+      summaryNodes = [t("plain_rec_first")];
+    }
+  } else if (alert.held_back) {
+    summaryNodes = tNodes(anomaly ? "plain_held_contrast" : "plain_held", {
+      case: caseLink(normal.id),
+    });
+  } else if (!normal) {
+    summaryNodes = [t("plain_first")];
+  } else if (normal.distance > evidence.limit) {
+    summaryNodes = [t("plain_shown_far")];
+  } else {
+    summaryNodes = tNodes("plain_shown_fault", { case: caseLink(anomaly.id) });
+  }
+
+  let sideBySide = null;
+  if (comparison) {
+    const [, currentStatus] = status(alert);
+    const thenKey =
+      comparison.label_then === "anomaly"
+        ? "past_answered_then_anomaly"
+        : "past_answered_then_normal";
+    let changedNote = null;
+    if (comparison.label === null) {
+      changedNote = t("past_withdrawn_later");
+    } else if (comparison.label !== comparison.label_then) {
+      changedNote = t("past_changed_later", { label: labelWord(comparison.label) });
+    }
+
+    sideBySide = el(
+      "div",
+      { class: "side-by-side" },
+      el(
+        "div",
+        { class: "case-tile" },
+        el("span", { class: "case-tile-kicker" }, t("similar_card_current")),
+        el("div", { class: "case-tile-main" }, el("span", null, alertTitle(alert.id)), stamp(alert.decided)),
+        el("span", { class: "quiet" }, currentStatus),
+      ),
+      el(
+        "div",
+        { class: "case-tile" },
+        el("span", { class: "case-tile-kicker" }, t("similar_card_past")),
+        el(
+          "div",
+          { class: "case-tile-main" },
+          el(
+            "button",
+            { class: "link", type: "button", onclick: () => select(comparison.id) },
+            alertTitle(comparison.id),
+          ),
+          stamp(comparison.decided),
+        ),
+        el(
+          "span",
+          { class: comparison.label_then === "anomaly" ? "is-anomaly" : "is-normal" },
+          t(thenKey),
+        ),
+        changedNote && el("span", { class: "quiet" }, changedNote),
+      ),
+    );
+  }
+
+  const badge = state.recommend
+    ? el(
+        "span",
+        { class: alert.would_hold ? "pill pill-hold" : "pill pill-show" },
+        t(alert.would_hold ? "badge_would_hold" : "badge_would_show"),
+      )
+    : null;
+
+  return el(
+    "section",
+    { class: "match-box" },
+    el("div", { class: "match-head" }, el("h3", null, t("similar_heading")), badge),
+    el("p", { class: "match-summary" }, ...summaryNodes),
+    sideBySide,
   );
 }
 
@@ -315,83 +767,26 @@ function answerButtons(alert) {
         "data-focus": `answer-${choice}`,
         onclick: () => answer(choice),
       },
-      `${text} `,
+      text,
       el("kbd", null, key),
     );
   return el(
     "div",
-    { class: "answer", role: "group", "aria-label": "Your answer" },
-    el("p", null, alert.held_back ? "Was it right to hold this back?" : "What is this?"),
-    button("normal", alert.held_back ? "Yes, it is normal" : "Normal", "N"),
-    button("anomaly", alert.held_back ? "No, it is a fault" : "Fault", "F", "fault"),
+    { class: "answer", role: "group", "aria-label": t("answer_group_label") },
+    el("p", null, t(alert.held_back ? "ask_held" : "ask_default")),
+    button("normal", t(alert.held_back ? "btn_normal_held" : "btn_normal"), "N", "normal-btn"),
+    button("anomaly", t(alert.held_back ? "btn_fault_held" : "btn_fault"), "F", "fault-btn"),
     alert.answer &&
-      el("button", { type: "button", onclick: () => answer("withdrawn") }, "Withdraw ", el("kbd", null, "U")),
-  );
-}
-
-// --- Why it was shown or held back -------------------------------------------------------
-
-function explanation() {
-  const { comparable, limit, normal, anomaly } = detail.evidence;
-  const held = detail.alert.held_back;
-  let reason;
-  if (!comparable) {
-    reason = ["Shown, because some telemetry is missing and it cannot be compared with past cases."];
-  } else if (held) {
-    reason = [
-      "Held back, because it looks like ",
-      caseLink(normal.id),
-      ", which you had marked normal.",
-      anomaly && " Every known fault is further away.",
-    ];
-  } else if (!normal) {
-    reason = ["Shown, because you had not marked any alert as normal yet."];
-  } else if (normal.distance > limit) {
-    reason = ["Shown, because it does not look enough like anything you had marked normal."];
-  } else {
-    reason = ["Shown, because it is at least as close to ", caseLink(anomaly.id), ", a fault, as to a normal case."];
-  }
-
-  const rows = [["Closest normal case", normal], ["Closest fault", anomaly]].filter(([, found]) => found);
-  const reach = Math.max(limit * 1.5, ...rows.map(([, found]) => found.distance)) * 1.05;
-  const scale = (distance) => {
-    const x = (value) => `${(value / reach) * 96 + 2}%`;
-    return svg(
-      "svg",
-      { class: "scale", "aria-hidden": "true" },
-      svg("line", { class: "track", x1: "2%", x2: "98%", y1: 12, y2: 12 }),
-      svg("line", { class: "limit", x1: x(limit), x2: x(limit), y1: 1, y2: 23 }),
-      svg("circle", { cx: x(distance), cy: 12, r: 5, fill: "var(--ink)" }),
-    );
-  };
-  return el(
-    "section",
-    { class: "why" },
-    el("h3", null, held ? "Why it was held back" : "Why it was shown"),
-    el("p", null, ...reason),
-    rows.length > 0 &&
       el(
-        "table",
-        null,
-        el(
-          "thead",
-          null,
-          el("tr", null, ...["Compared with", "Alert", "Distance", `Dashed line: limit ${number(limit)}`].map((h) => el("th", { scope: "col" }, h))),
-        ),
-        el(
-          "tbody",
-          null,
-          ...rows.map(([name, found]) =>
-            el(
-              "tr",
-              null,
-              el("th", { scope: "row" }, name),
-              el("td", null, caseLink(found.id)),
-              el("td", null, number(found.distance)),
-              el("td", null, scale(found.distance)),
-            ),
-          ),
-        ),
+        "button",
+        {
+          type: "button",
+          class: "withdraw-btn",
+          "data-focus": "answer-withdrawn",
+          onclick: () => answer("withdrawn"),
+        },
+        t("btn_withdraw"),
+        el("kbd", null, "U"),
       ),
   );
 }
@@ -422,23 +817,26 @@ function legend(...entries) {
 }
 
 function comparisonCharts() {
-  const { id, label: now, signals } = detail.comparison;
-  const current = title(detail.alert.id);
+  const { id, label_then: thenLabel, signals } = detail.comparison;
+  const current = alertTitle(detail.alert.id);
   const differences = new Map(detail.channels.map((c) => [c.channel, c.distance]));
   const largest = Math.max(...detail.channels.map((c) => c.distance ?? 0));
   const charts = signals.map(({ channel, unit, current: here, past }) =>
     chart({
       name: withUnit(channel, unit),
-      note: largest > 0 && differences.get(channel) === largest ? `Differs the most: ${number(largest)}` : "",
+      note: largest > 0 && differences.get(channel) === largest ? t("chart_biggest_diff") : "",
       series: [
-        { name: title(id), className: "past", points: past },
+        { name: alertTitle(id), className: "past", points: past },
         { name: current, className: "current", points: here },
       ],
       from: here[0]?.[0] ?? -6,
       to: 0.15,
       decision: 0,
       ticks: [-6, -5, -4, -3, -2, -1, 0].filter((h) => h >= (here[0]?.[0] ?? -6) - 0.1),
-      formatX: (h) => (Math.abs(h) < 0.005 ? "decision" : `${Number(h.toFixed(1))} h`),
+      formatX: (h) =>
+        Math.abs(h) < 0.005
+          ? t("chart_decision_tick")
+          : t("chart_hours_tick", { h: Number(h.toFixed(1)) }),
     }),
   );
   return el(
@@ -447,15 +845,18 @@ function comparisonCharts() {
     el(
       "header",
       null,
-      el("h3", null, `Compared with ${title(id).toLowerCase()}`),
-      legend(["line current", current], ["line past", `${title(id)} (${label(now) ?? "answer withdrawn"})`]),
+      el("h3", null, ...tNodes("chart_compare_title", { case: alertTitleLower(id) })),
+      legend(
+        ["line current", current],
+        ["line past", t("chart_legend_past", { alert: alertTitle(id), answer: labelWord(thenLabel) })],
+      ),
     ),
-    el("p", { class: "quiet" }, "Change from each alert's own baseline, in the hours before its decision."),
+    el("p", { class: "quiet" }, t("chart_compare_sub")),
     ...charts,
   );
 }
 
-function signalCharts() {
+function signalCharts(embedded = false) {
   const { alert, signals } = detail;
   const received = signals.some((signal) => signal.since.length);
   const since = showSince && received;
@@ -467,12 +868,12 @@ function signalCharts() {
     const to = since && last ? last : alert.decided + margin;
     const step = to - from > 8 * hour ? 2 * hour : hour;
     const ticks = [];
-    for (let t = Math.ceil(from / step) * step; t < to; t += step) ticks.push(t);
+    for (let tick = Math.ceil(from / step) * step; tick < to; tick += step) ticks.push(tick);
     return chart({
       name: withUnit(signal.channel, signal.unit),
       series: [
-        { name: "Known at the decision", className: "current", points: signal.points },
-        ...(since ? [{ name: "Received later", className: "since", points: signal.since }] : []),
+        { name: t("chart_legend_known"), className: "current", points: signal.points },
+        ...(since ? [{ name: t("chart_legend_since"), className: "since", points: signal.since }] : []),
       ],
       from,
       to,
@@ -489,23 +890,39 @@ function signalCharts() {
     el(
       "header",
       null,
-      el("h3", null, "Channels that changed the most"),
-      legend(["alarm", "Alarm"], ["decision", "Decision"], ...(since ? [["line since", "Received later"]] : [])),
+      !embedded && el("h3", null, t("chart_signals_title")),
+      legend(
+        ["alarm", t("chart_legend_alarm")],
+        ["decision", t("chart_legend_decision")],
+        ...(since ? [["line since", t("chart_legend_since")]] : []),
+      ),
     ),
     received
       ? el(
           "label",
-          null,
+          { class: "since-toggle" },
           el("input", {
             type: "checkbox",
             checked: showSince,
             "data-focus": "since",
-            onchange: (event) => { showSince = event.target.checked; render(); },
+            onchange: (event) => {
+              showSince = event.target.checked;
+              render();
+            },
           }),
-          " Also show telemetry received after the decision",
+          t("chart_show_since"),
         )
-      : el("p", { class: "quiet" }, "Telemetry up to the decision. Nothing later has been received yet."),
+      : el("p", { class: "quiet" }, t("chart_up_to_decision")),
     ...charts,
+  );
+}
+
+function rawSignalsDisclosure() {
+  return el(
+    "details",
+    { class: "details-box" },
+    el("summary", null, t("chart_raw_summary")),
+    el("div", { class: "details-body" }, signalCharts(true)),
   );
 }
 
@@ -524,7 +941,7 @@ function chart({ name, note, series, from, to, alarm, decision, later, ticks, fo
   const caption = el("div", { class: "caption" }, el("span", null, name), note && el("b", null, note));
   const values = series.flatMap((s) => s.points.map((point) => point[1]));
   if (!values.length) {
-    box.append(caption, el("p", { class: "quiet" }, "No telemetry in this period."));
+    box.append(caption, el("p", { class: "quiet" }, t("chart_no_data")));
     return box;
   }
   let low = Math.min(...values);
@@ -536,18 +953,37 @@ function chart({ name, note, series, from, to, alarm, decision, later, ticks, fo
 
   const draw = (width) => {
     const height = 150;
-    const [left, right, top, bottom] = [58, width - 10, 8, height - 24];
+    const [left, right, top, bottom] = [56, width - 10, 8, height - 24];
     const x = (value) => left + ((value - from) / (to - from)) * (right - left);
     const y = (value) => bottom - ((value - low) / (high - low)) * (bottom - top);
     const path = (points) =>
       points.map(([a, b], i) => `${i ? "L" : "M"}${x(a).toFixed(1)} ${y(b).toFixed(1)}`).join("");
-    const every = Math.ceil((ticks.length * 62) / (right - left));
+    const every = Math.ceil((ticks.length * 64) / Math.max(right - left, 120));
     const cross = svg("line", { class: "cross", y1: top, y2: bottom, visibility: "hidden" });
     const picture = svg(
       "svg",
-      { viewBox: `0 0 ${width} ${height}`, height, role: "img", "aria-label": `${name}. Values are in the table below.` },
-      later && svg("rect", { class: "later", x: x(decision), y: top, width: right - x(decision), height: bottom - top }),
-      alarm && svg("rect", { class: "alarm", x: x(alarm[0]), y: top, width: x(alarm[1]) - x(alarm[0]), height: bottom - top }),
+      {
+        viewBox: `0 0 ${width} ${height}`,
+        height,
+        role: "img",
+        "aria-label": t("chart_aria", { name }),
+      },
+      later &&
+        svg("rect", {
+          class: "later",
+          x: x(decision),
+          y: top,
+          width: right - x(decision),
+          height: bottom - top,
+        }),
+      alarm &&
+        svg("rect", {
+          class: "alarm",
+          x: x(alarm[0]),
+          y: top,
+          width: x(alarm[1]) - x(alarm[0]),
+          height: bottom - top,
+        }),
       ...levels.flatMap((level) => [
         svg("line", { class: "grid", x1: left, x2: right, y1: y(level), y2: y(level) }),
         svg("text", { class: "axis", x: left - 8, y: y(level) + 4, "text-anchor": "end" }, level.toFixed(digits)),
@@ -557,7 +993,12 @@ function chart({ name, note, series, from, to, alarm, decision, later, ticks, fo
         .map((tick) =>
           svg(
             "text",
-            { class: "axis", x: Math.min(x(tick), right - 14), y: height - 6, "text-anchor": "middle" },
+            {
+              class: "axis",
+              x: Math.min(x(tick), right - 18),
+              y: height - 6,
+              "text-anchor": "middle",
+            },
             formatX(tick),
           ),
         ),
@@ -608,22 +1049,87 @@ function nearest(points, wanted) {
   return before && wanted - before[0] < points[first][0] - wanted ? before : points[first];
 }
 
-// --- Exact values and past answers -------------------------------------------------------
+// --- Technical details: distance, limit, per-channel descriptor, history -----------------
 
-function channelTable() {
+function technicalDetails() {
+  const { alert, evidence } = detail;
+  const { limit, normal, anomaly } = evidence;
+  const rows = [
+    [t("details_closest_normal"), normal],
+    [t("details_closest_fault"), anomaly],
+  ].filter(([, found]) => found);
+
+  const reach = Math.max(limit * 1.5, ...rows.map(([, found]) => found.distance)) * 1.05;
+  const scale = (dist) => {
+    const x = (value) => `${(value / reach) * 96 + 2}%`;
+    return svg(
+      "svg",
+      { class: "scale", "aria-hidden": "true" },
+      svg("line", { class: "track", x1: "2%", x2: "98%", y1: 12, y2: 12 }),
+      svg("line", { class: "limit", x1: x(limit), x2: x(limit), y1: 1, y2: 23 }),
+      svg("circle", { cx: x(dist), cy: 12, r: 5, fill: "var(--ink)" }),
+    );
+  };
+
+  const distanceBlock =
+    rows.length > 0
+      ? el(
+          "section",
+          null,
+          el("h4", null, t("details_distances_heading")),
+          el(
+            "div",
+            { class: "scroll" },
+            el(
+              "table",
+              null,
+              el(
+                "thead",
+                null,
+                el(
+                  "tr",
+                  null,
+                  el("th", { scope: "col" }, t("details_col_compared")),
+                  el("th", { scope: "col" }, t("details_col_alert")),
+                  el("th", { scope: "col" }, t("details_col_distance")),
+                  el("th", { scope: "col", class: "scale-col" }, t("details_col_scale", { limit: number(limit) })),
+                ),
+              ),
+              el(
+                "tbody",
+                null,
+                ...rows.map(([name, found]) =>
+                  el(
+                    "tr",
+                    null,
+                    el("th", { scope: "row" }, name),
+                    el("td", null, caseLink(found.id)),
+                    el("td", null, number(found.distance)),
+                    el("td", null, scale(found.distance)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        )
+      : null;
+
   const compared = detail.comparison !== null;
-  const heads = ["Channel", "Mean change", "Peak change", "Spread"];
-  if (compared) heads.push(`Distance from ${title(detail.comparison.id).toLowerCase()}`);
-  return el(
-    "details",
+  const heads = [
+    t("details_col_channel"),
+    t("details_col_mean"),
+    t("details_col_peak"),
+    t("details_col_spread"),
+  ];
+  if (compared) {
+    heads.push(t("details_col_chan_dist", { case: alertTitleLower(detail.comparison.id) }));
+  }
+
+  const channelsBlock = el(
+    "section",
     null,
-    el("summary", null, "What the memory compares, for every channel"),
-    el(
-      "p",
-      { class: "quiet" },
-      "The last hours before the decision against the day before. Changes are in standard deviations of the ",
-      "training telemetry; spread is how many times more variable the signal became.",
-    ),
+    el("h4", null, t("details_channels_heading")),
+    el("p", { class: "quiet" }, t("details_channels_note")),
     el(
       "div",
       { class: "scroll" },
@@ -638,10 +1144,10 @@ function channelTable() {
             el(
               "tr",
               null,
-              el("th", { scope: "row" }, row.channel),
+              el("th", { scope: "row", class: "mono" }, row.channel),
               el("td", null, signed(row.mean)),
               el("td", null, signed(row.peak)),
-              el("td", null, row.spread === null ? "no data" : `×${number(row.spread, 1)}`),
+              el("td", null, row.spread === null ? t("details_no_data") : `×${number(row.spread, 1)}`),
               compared && el("td", null, number(row.distance)),
             ),
           ),
@@ -649,24 +1155,38 @@ function channelTable() {
       ),
     ),
   );
-}
 
-function answerLog() {
-  if (!detail.history.length) return null;
-  const text = { normal: "Marked as normal", anomaly: "Marked as a fault", withdrawn: "Answer withdrawn" };
+  const historyBlock = detail.history.length
+    ? el(
+        "section",
+        null,
+        el("h4", null, t("details_history_heading")),
+        el(
+          "ol",
+          { class: "log" },
+          ...detail.history.map((entry) =>
+            el("li", null, ...tNodes(`log_${entry.label}`, { time: stamp(entry.clock) })),
+          ),
+        ),
+      )
+    : null;
+
   return el(
-    "section",
-    null,
-    el("h3", null, "Your answers"),
+    "details",
+    { class: "details-box" },
+    el("summary", null, t("details_summary")),
     el(
-      "ol",
-      { class: "log" },
-      ...detail.history.map((entry) => el("li", null, `${text[entry.label]} at `, stamp(entry.clock), " mission time")),
+      "div",
+      { class: "details-body" },
+      el("p", { class: "quiet" }, ...tNodes("details_timing", { began: stamp(alert.began), decided: stamp(alert.decided) })),
+      distanceBlock,
+      channelsBlock,
+      historyBlock,
     ),
   );
 }
 
-// --- Keyboard, help and start ------------------------------------------------------------
+// --- Keyboard, controls and startup ------------------------------------------------------
 
 function move(step) {
   const ids = visible().map((alert) => alert.id);
@@ -694,32 +1214,40 @@ document.addEventListener("keydown", (event) => {
   action();
 });
 
+$("lang-es").addEventListener("click", () => setLanguage("es"));
+$("lang-en").addEventListener("click", () => setLanguage("en"));
+$("tour-btn").addEventListener("click", () => startGuidedTour());
 $("advance").addEventListener("click", advance);
 $("help-open").addEventListener("click", () => $("help").showModal());
 $("help-close").addEventListener("click", () => $("help").close());
 $("restart").addEventListener("click", () =>
   run(async () => {
-    const question = "Start over with an empty memory? You will have to answer the alerts again.";
-    if (!state.source.synthetic && !confirm(question)) return;
+    if (!state.source.synthetic && !confirm(t("restart_confirm"))) return;
     $("help").close();
+    tourActive = false;
     state = await request("/api/restart", {});
-    say("Started over with an empty memory.");
+    say("notice_restarted");
     filter = "all";
     await open(null);
   }),
 );
 
 $("keys-on").checked = localStorage.getItem("keys") !== "off";
-$("keys-on").addEventListener("change", (e) => localStorage.setItem("keys", e.target.checked ? "on" : "off"));
+$("keys-on").addEventListener("change", (e) =>
+  localStorage.setItem("keys", e.target.checked ? "on" : "off"),
+);
 $("theme").value = localStorage.getItem("theme") ?? "light dark";
 document.documentElement.style.colorScheme = $("theme").value;
 $("theme").addEventListener("change", (event) => {
   localStorage.setItem("theme", event.target.value);
   document.documentElement.style.colorScheme = event.target.value;
 });
-new ResizeObserver(() => state && renderTimeline()).observe($("timeline"));
+new ResizeObserver(() => state && state.alerts.length && renderTimeline()).observe($("timeline"));
 
 run(async () => {
+  texts = await request("/static/texts.json");
+  lang = pickInitialLang();
+  applyStaticTexts();
   state = await request("/api/state");
   await open(state.alerts.at(-1)?.id ?? null);
 });

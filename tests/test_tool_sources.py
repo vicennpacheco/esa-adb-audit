@@ -35,6 +35,35 @@ def test_the_demo_tells_its_story(demo, tmp_path):
     session.advance()
     assert session.state()["finished"]
     assert set(demo.guide) == set(held)
+    session.close()
+
+
+def test_the_demo_in_recommend_mode_shows_all_seven_and_records_would_hold(demo, tmp_path):
+    session = Session(demo, tmp_path / "demo_recommend.sqlite", recommend=True)
+    held, would_hold = [], []
+    for step, label in enumerate(["normal", None, "anomaly", None, "anomaly", "anomaly", None]):
+        session.advance()
+        alert = session.state()["alerts"][step]
+        held.append(alert["held_back"])
+        would_hold.append(alert["would_hold"])
+        if label:
+            session.answer(step, label)
+    assert held == [False] * 7
+    assert would_hold == [False, True, False, True, True, False, True]
+
+    # Step 5 (stuck valve): would have been held back beside Alert 1 (marked normal then).
+    valve = session.detail(4)
+    assert valve["comparison"]["id"] == 0
+    assert valve["comparison"]["label_then"] == "normal"
+
+    # Step 6 (stuck valve again): closest to Alert 5 (marked fault then).
+    repeat_valve = session.detail(5)
+    assert repeat_valve["comparison"]["id"] == 4
+    assert repeat_valve["comparison"]["label_then"] == "anomaly"
+
+    session.advance()
+    assert session.state()["finished"]
+    session.close()
 
 
 def test_changing_the_future_does_not_change_past_alerts():

@@ -11,7 +11,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from esa_audit.memory import NearestMemory
+from esa_audit.memory import TIE, NearestMemory
 from esa_audit.tool.sources import Source
 
 Answer = Literal["normal", "anomaly", "withdrawn"]
@@ -87,12 +87,14 @@ def distance(vector: np.ndarray, other: np.ndarray) -> float:
     return float(np.linalg.norm(vector - other) / np.sqrt(vector.size))
 
 
-def fingerprint(source: Source) -> str:
-    """Identify the exact alerts and settings, so answers are never applied to other alerts."""
+def fingerprint(source: Source, *, recommend: bool = False) -> str:
+    """Identify the exact alerts, mode and settings, so runs never mix."""
     digest = hashlib.sha256(f"{source.name} {source.config}".encode())
     digest.update(source.notes.to_csv(index=False).encode())
     for vector in source.vectors.values():
         digest.update(vector.tobytes())
+    if recommend:
+        digest.update(b"recommend")
     return digest.hexdigest()
 
 
@@ -107,9 +109,10 @@ def _number(value: float) -> float | None:
 class Session:
     """Replay alerts in time order, one step at a time, using the operator's answers."""
 
-    def __init__(self, source: Source, database: Path) -> None:
-        """Continue the last run saved for this source, or start one."""
+    def __init__(self, source: Source, database: Path, *, recommend: bool = False) -> None:
+        """Continue the last run saved for this source and mode, or start one."""
         self._source = source
+        self._recommend = recommend
         self._notes = source.notes.set_index("notification_id").sort_values("decision_time")
         self._lock = threading.RLock()
         self._db = sqlite3.connect(database, check_same_thread=False)
@@ -120,7 +123,7 @@ class Session:
         except (ValueError, sqlite3.Error):
             self.close()
             raise
-        self._fingerprint = fingerprint(source)
+        self._fingerprint = fingerprint(source, recommend=recommend)
         last = "SELECT max(run_id) FROM runs WHERE source = ?"
         self._run = self._db.execute(last, (self._fingerprint,)).fetchone()[0]
         if self._run is None:
@@ -210,14 +213,33 @@ class Session:
     ) -> None:
         decision = self._memory().decide(notification_id, time)
         evidence = self._evidence(notification_id)
-        if not decision.emit:  # The case shown must be the one the memory used.
+        would_hold = not decision.emit
+        evidence["would_hold"] = would_hold
+        if would_hold:  # The case shown must be the one the memory used.
             evidence["normal"]["id"] = int(decision.reason.removeprefix("notification:"))
-        fields = (notification_id, int(decision.emit), json.dumps(evidence))
+        emitted = True if self._recommend else decision.emit
+        fields = (notification_id, int(emitted), json.dumps(evidence))
         digest = _digest(previous, position, "decision", *fields, None)
         self._db.execute(
             "INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
             (self._run, *fields, position, digest),
         )
+
+    def _closest(self, emitted: bool, evidence: dict) -> tuple[int | None, str | None]:
+        """Return the past case shown beside this alert and its answer at decision time."""
+        would_hold = evidence.get("would_hold", not emitted)
+        if would_hold:
+            return evidence["normal"]["id"], "normal"
+        if not self._recommend:
+            return None, None
+        normal, anomaly = evidence["normal"], evidence["anomaly"]
+        if normal is None and anomaly is None:
+            return None, None
+        if anomaly is not None and (
+            normal is None or anomaly["distance"] <= normal["distance"] + TIE
+        ):
+            return anomaly["id"], "anomaly"
+        return normal["id"], "normal"
 
     def _evidence(self, notification_id: int) -> dict:
         """Record the closest cases known at decision time, to explain the decision later."""
@@ -242,6 +264,8 @@ class Session:
         alerts = []
         for i, (emitted, evidence) in sorted(self._decisions().items()):
             row = self._notes.loc[i]
+            would_hold = evidence.get("would_hold", not emitted)
+            case, case_label = self._closest(emitted, evidence)
             pending = not emitted and i not in answers
             alerts.append(
                 {
@@ -249,7 +273,9 @@ class Session:
                     "began": _ms(row.window_start),
                     "decided": _ms(row.decision_time),
                     "held_back": not emitted,
-                    "case": None if emitted else evidence["normal"]["id"],
+                    "would_hold": would_hold,
+                    "case": case,
+                    "case_label": case_label,
                     "answer": answers.get(i),
                     # Later answers may show that an old silence was a mistake.
                     "review": pending and memory.decide(i, clock).emit,
@@ -272,6 +298,7 @@ class Session:
                     "synthetic": source.synthetic,
                     "attribution": source.attribution,
                 },
+                "recommend": self._recommend,
                 "start": _ms(source.start),
                 "clock": _ms(clock),
                 "finished": clock >= source.end,
@@ -284,7 +311,7 @@ class Session:
         """Return one alert with its signals, its explanation and every answer given to it."""
         with self._lock:
             emitted, evidence = self._require(notification_id)
-            case = None if emitted else evidence["normal"]["id"]
+            case, case_label = self._closest(emitted, evidence)
             shown = [notification_id] if case is None else [notification_id, case]
             size = [self._changes(i) for i in shown]
             # Rank by the largest change in either alert, so a difference is not left out.
@@ -305,7 +332,9 @@ class Session:
                 if case is None
                 else {
                     "id": case,
+                    "decided": _ms(self._notes.decision_time[case]),
                     "label": self._answers().get(case),
+                    "label_then": case_label,
                     "signals": [
                         {
                             "channel": name,
