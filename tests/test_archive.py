@@ -4,6 +4,7 @@ import hashlib
 import io
 import pickle
 import struct
+import tracemalloc
 import zipfile
 import zlib
 from pathlib import Path
@@ -409,3 +410,194 @@ def test_convert_channels_interruption_leaves_no_corrupt_parquet(
 
     assert not (out_dir / "channel_41.parquet").exists()
     assert list(out_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "unsafe_name",
+    [
+        "../evil.csv",
+        "ESA-Mission1/../../evil.csv",
+        "/etc/evil.csv",
+        "C:/evil.csv",
+        "C:evil.csv",
+        "Z:\\evil.csv",
+        "..\\evil.csv",
+        "ESA-Mission1/C:evil.csv",
+    ],
+)
+def test_extract_labels_rejects_unsafe_member_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, unsafe_name: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    zip_bytes = _build_zip([(unsafe_name, b"col\n1\n", 8)])
+    zip_path = tmp_path / "unsafe.zip"
+    zip_path.write_bytes(zip_bytes)
+
+    out_dir = tmp_path / "nested" / "out"
+    with pytest.raises(ArchiveError, match="[Uu]nsafe|[Pp]ath"):
+        extract_labels(zip_path, out_dir)
+
+    assert not (tmp_path / "nested" / "evil.csv").exists()
+    assert not (tmp_path / "evil.csv").exists()
+
+
+def test_extract_labels_rejects_windows_absolute_drive_path(tmp_path: Path) -> None:
+    escaped = tmp_path / "escaped.csv"
+    unsafe_name = str(escaped)
+    zip_bytes = _build_zip([(unsafe_name, b"col\n1\n", 8)])
+    zip_path = tmp_path / "win_abs.zip"
+    zip_path.write_bytes(zip_bytes)
+
+    out_dir = tmp_path / "out"
+    with pytest.raises(ArchiveError, match="[Uu]nsafe|[Pp]ath"):
+        extract_labels(zip_path, out_dir)
+
+    assert not escaped.exists()
+
+
+@pytest.mark.parametrize(
+    "unsafe_name",
+    [
+        "../channels/channel_41.zip",
+        "/channels/channel_41.zip",
+        "C:/channels/channel_41.zip",
+        "Z:\\channels\\channel_41.zip",
+        "ESA-Mission1/channels/..\\evil.zip",
+        "ESA-Mission1/channels/C:evil.zip",
+    ],
+)
+def test_convert_channels_rejects_unsafe_member_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, unsafe_name: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    idx = pd.date_range("2007-01-01", periods=2, freq="s")
+    df = pd.DataFrame({"channel_41": [1.0, 2.0]}, index=idx)
+    zip_bytes = _build_zip([(unsafe_name, _make_channel_zip_bytes(df), 0)])
+    zip_path = tmp_path / "unsafe_ch.zip"
+    zip_path.write_bytes(zip_bytes)
+
+    out_dir = tmp_path / "nested" / "out"
+    with pytest.raises(ArchiveError, match="[Uu]nsafe|[Pp]ath"):
+        convert_channels(zip_path, out_dir, expected_md5=_md5_bytes(zip_bytes))
+
+    assert not (tmp_path / "nested" / "evil.parquet").exists()
+
+
+def test_read_member_rejects_duplicate_member_names(tmp_path: Path) -> None:
+    zip_bytes = _build_zip(
+        [
+            ("data.txt", b"first", 8),
+            ("data.txt", b"second", 8),
+        ]
+    )
+    zip_path = tmp_path / "dup.zip"
+    zip_path.write_bytes(zip_bytes)
+
+    with (
+        zipfile.ZipFile(zip_path, "r") as archive,
+        pytest.raises(ArchiveError, match="[Dd]uplicate"),
+    ):
+        read_member(archive, "data.txt")
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("ESA-Mission1/labels.csv", "ESA-Mission1/labels.csv"),
+        ("ESA-Mission1/labels.csv", "ESA-Mission1/LABELS.CSV"),
+    ],
+)
+def test_extract_labels_rejects_duplicate_names(tmp_path: Path, names: tuple[str, str]) -> None:
+    zip_bytes = _build_zip([(names[0], b"a\n1\n", 8), (names[1], b"a\n2\n", 8)])
+    zip_path = tmp_path / "dup_csv.zip"
+    zip_path.write_bytes(zip_bytes)
+
+    with pytest.raises(ArchiveError, match="[Dd]uplicate"):
+        extract_labels(zip_path, tmp_path / "out")
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("ESA-Mission1/channels/channel_41.zip", "ESA-Mission1/channels/channel_41.zip"),
+        ("ESA-Mission1/channels/channel_41.zip", "ESA-Mission1/channels/CHANNEL_41.zip"),
+    ],
+)
+def test_convert_channels_rejects_duplicate_names(tmp_path: Path, names: tuple[str, str]) -> None:
+    idx = pd.date_range("2007-01-01", periods=2, freq="s")
+    payload = _make_channel_zip_bytes(pd.DataFrame({"channel_41": [1.0, 2.0]}, index=idx))
+    zip_bytes = _build_zip([(names[0], payload, 0), (names[1], payload, 0)])
+    zip_path = tmp_path / "dup_ch.zip"
+    zip_path.write_bytes(zip_bytes)
+
+    with pytest.raises(ArchiveError, match="[Dd]uplicate"):
+        convert_channels(zip_path, tmp_path / "out", expected_md5=_md5_bytes(zip_bytes))
+
+
+@pytest.mark.parametrize("method", [8, 9])
+def test_read_member_aborts_early_on_undeclared_decompression_bomb(
+    tmp_path: Path, method: int
+) -> None:
+    bomb_payload = b"\x00" * (16 * 1024 * 1024)
+    zip_bytes = _build_zip(
+        [("bomb.bin", bomb_payload, method)],
+        size_overrides={"bomb.bin": 64},
+    )
+    zip_path = tmp_path / f"bomb_{method}.zip"
+    zip_path.write_bytes(zip_bytes)
+
+    with zipfile.ZipFile(zip_path, "r") as archive:
+        tracemalloc.start()
+        try:
+            with pytest.raises(ArchiveError, match="[Ee]xceeds|size"):
+                read_member(archive, "bomb.bin")
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+
+    assert peak < 4 * 1024 * 1024
+
+
+def test_read_member_rejects_declared_size_above_limit(tmp_path: Path) -> None:
+    payload = b"x" * (128 * 1024)
+    zip_bytes = _build_zip([("big.bin", payload, 8)])
+    zip_path = tmp_path / "big.zip"
+    zip_path.write_bytes(zip_bytes)
+
+    with zipfile.ZipFile(zip_path, "r") as archive:
+        assert read_member(archive, "big.bin", max_size=128 * 1024) == payload
+        with pytest.raises(ArchiveError, match="maximum|limit"):
+            read_member(archive, "big.bin", max_size=64 * 1024)
+
+
+def test_read_member_rejects_default_limit_before_decompression(tmp_path: Path) -> None:
+    zip_bytes = _build_zip(
+        [("huge.bin", b"small", 8)],
+        size_overrides={"huge.bin": 600 * 1024 * 1024},
+    )
+    zip_path = tmp_path / "huge.zip"
+    zip_path.write_bytes(zip_bytes)
+
+    with (
+        zipfile.ZipFile(zip_path, "r") as archive,
+        pytest.raises(ArchiveError, match="maximum|limit"),
+    ):
+        read_member(archive, "huge.bin")
+
+
+def test_convert_channels_tampered_byte_fails_md5_without_creating_output(tmp_path: Path) -> None:
+    idx = pd.date_range("2007-01-01", periods=2, freq="s")
+    df = pd.DataFrame({"channel_41": [1.0, 2.0]}, index=idx)
+    zip_bytes = bytearray(
+        _build_zip([("ESA-Mission1/channels/channel_41.zip", _make_channel_zip_bytes(df), 0)])
+    )
+    expected_md5 = _md5_bytes(bytes(zip_bytes))
+    zip_bytes[-1] ^= 0x01
+    zip_path = tmp_path / "tampered.zip"
+    zip_path.write_bytes(bytes(zip_bytes))
+
+    out_dir = tmp_path / "out"
+    with pytest.raises(ArchiveError, match="MD5"):
+        convert_channels(zip_path, out_dir, expected_md5=expected_md5)
+
+    assert not out_dir.exists()
