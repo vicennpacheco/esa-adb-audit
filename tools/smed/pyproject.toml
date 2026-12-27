@@ -1,0 +1,21 @@
+[project]
+name = "esa-audit-smed"
+version = "0.1.0"
+description = "Isolated SMED runner for esa-adb-audit."
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "tsadbench @ git+https://github.com/Alessandro-Lucchetti/esa-adb-benchmarking.git@ba095353913465c9974c3999ad26fdb3ca93cef9",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["test_run_smed.py"]
+python_files = ["test_*.py"]
+norecursedirs = [".venv", "__pycache__", ".pytest_cache"]
