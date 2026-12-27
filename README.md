@@ -38,10 +38,11 @@ flowchart LR
 
 - Every result is counted per event, with numerator and denominator.
 - Two numbers always go together: repeated alerts about known harmless events, and faults missed because of the memory.
-- The memory is compared with silencing the same number of alerts at random, and with a perfect memory that knows the true class.
+- The memory is compared with silencing the same number of alerts at random, with a simple cooldown, and with a perfect memory that knows the true class.
 - A simulated operator answers only alerts that were shown, and only once the events end. Changing the future must not change a past decision; a test checks this.
 - Thresholds, gaps, waits and descriptors are chosen on training data only. The test period (Mission1 from 2007-01-01, Mission2 from 2001-10-01) stays closed until the protocol is frozen in a commit.
-- The code refuses to touch the test period without that frozen configuration. The main test runs once. If a bug appears, both results are kept.
+- There are two exceptions so far. The number and classes of test events have been inspected, and the official GlobalSTD replica ran on the test period to check our data preparation. Only its aggregate figures were looked at.
+- A guard refuses a test run whose configuration is not the frozen one. The main test runs once. If a bug appears, both results are kept.
 
 The full protocol and success criteria are in the [design document](docs/superpowers/specs/2026-12-26-esa-adb-audit-design.md) (in Spanish).
 
