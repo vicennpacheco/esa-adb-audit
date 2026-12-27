@@ -14,11 +14,18 @@ dependencies = [
     "pyarrow>=27.0.0",
 ]
 
+[project.optional-dependencies]
+tool = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+]
+
 [project.scripts]
 esa-audit = "esa_audit.cli:main"
 
 [dependency-groups]
 dev = [
+    "httpx",
     "pytest",
     "ruff",
 ]
