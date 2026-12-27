@@ -9,6 +9,9 @@ import pandas as pd
 from esa_audit.descriptors import channel_size
 from esa_audit.replay import Decision, FeedbackLabel
 
+# Distances closer than this are a tie. Rounding could order them either way, so we alert.
+TIE = 1e-9
+
 
 @dataclass(frozen=True)
 class Example:
@@ -108,7 +111,7 @@ class NearestMemory:
         if not is_normal.any() or to_normals[nearest] > self._threshold:
             return Decision(True)
         to_anomalies = np.where(is_normal, np.inf, distances)
-        if self._contrast and to_normals[nearest] >= to_anomalies.min():
+        if self._contrast and to_normals[nearest] >= to_anomalies.min() - TIE:
             return Decision(True)
         return Decision(False, list(self._examples)[nearest])
 

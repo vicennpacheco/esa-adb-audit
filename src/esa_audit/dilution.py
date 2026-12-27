@@ -182,8 +182,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     for target in args.targets:
         detector, event = target.split(":")
         own = result[(result.detector == detector) & (result.event_id == event)]
-        fixed = own.outcome.str.startswith("emitted").any()
-        print(f"{target}: {len(own)} silences of A;", "F alerts" if fixed else "F does not alert")
+        emitted = own.outcome.str.startswith("emitted").sum()
+        print(f"{target}: the new distance alone lifts {emitted}/{len(own)} silences of A")
 
 
 if __name__ == "__main__":

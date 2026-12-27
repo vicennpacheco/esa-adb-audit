@@ -191,7 +191,7 @@ def test_the_dilution_diagnosis_reads_a_finished_run(results, tmp_path, capsys):
     assert set(table.index) == {"rare_2", "rare_3"}
     assert (table.outcome == "still silenced").all()
     assert (table.moved_channels == 2).all()
-    assert "smed:rare_3: 1 silences of A; F does not alert" in capsys.readouterr().out
+    assert "smed:rare_3: the new distance alone lifts 0/1 silences of A" in capsys.readouterr().out
 
 
 def test_usual_sizes_ignore_annotated_and_later_instants():
