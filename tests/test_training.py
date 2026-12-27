@@ -7,13 +7,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from esa_audit import dilution
 from esa_audit.evaluation import Rate
 from esa_audit.experiment import HOUR, prepare_window
 from esa_audit.manifest import Manifest
 from esa_audit.replay import AlwaysEmit
 from esa_audit.training import (
     Case,
+    choose_main,
     configurations,
+    confirmed_before,
     edge_silenced,
     leave_one_window_out,
     load_manifest,
@@ -159,12 +162,40 @@ def test_focus_compares_the_channels_that_stand_out(results, tmp_path):
     silenced = decisions[~decisions.emitted & decisions.policy.str.contains("learning|frozen")]
     assert (silenced.moved_channels > 0).all()
     assert "moved_channels" not in results[1]["decisions.csv"]
+    cases = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf8"))["focus_cases"]
+    assert len(cases) == 4 * 2 * 2 * 2  # Pairs, references, windows and detectors.
+    assert all(100 <= case["quiet_instants"] <= 300 for case in cases)
+    for case in cases:
+        assert (case["mean_moved_channels"] is None) == (case["unannotated_notifications"] == 0)
+
+
+def test_the_dilution_diagnosis_reads_a_finished_run(results, tmp_path, capsys):
+    root = results[0]
+    (tmp_path / "run.json").write_text('{"parameters": {"focus": true}}', encoding="utf8")
+    dilution.main(
+        ["--data", str(root / "data"), "--run", str(root / "out"), "--focus-run", str(tmp_path)]
+        + ["--out", str(tmp_path / "table.csv"), "--targets", "global_std:rare_2", "smed:rare_3"]
+    )
+    # A silenced both repeats. They move both channels a lot, so F recognizes them too.
+    table = pd.read_csv(tmp_path / "table.csv").set_index("event_id")
+    assert set(table.index) == {"rare_2", "rare_3"}
+    assert (table.outcome == "still silenced").all()
+    assert (table.moved_channels == 2).all()
+    assert "smed:rare_3: 1 silences of A; F does not alert" in capsys.readouterr().out
 
 
 def test_usual_sizes_ignore_annotated_and_later_instants():
     first, start = pd.to_datetime(["2000-01-01", "2000-01-31"])
-    event = pd.to_datetime(["2000-01-10", "2000-01-12"])
-    intervals = pd.DataFrame({"channel": ["x"], "start": [event[0]], "end": [event[1]]})
+    event = pd.to_datetime(["2000-01-10 00:00", "2000-01-11 23:00"])
+    # The second event is still open when the window starts, so nobody has confirmed it.
+    intervals = pd.DataFrame(
+        {
+            "event_id": ["done", "open"],
+            "channel": "x",
+            "start": [event[0], start - 10 * HOUR],
+            "end": [event[1], start + HOUR],
+        }
+    )
     seen = []
 
     def descriptor(time):
@@ -172,18 +203,22 @@ def test_usual_sizes_ignore_annotated_and_later_instants():
         # Channel 1 grows from 0 to 300. Channel 2 never moves.
         return np.array([(time - first) / (start - first) * 300] * 3 + [0.0] * 3)
 
-    usual = usual_sizes(descriptor, intervals, first=first, start=start, window=HOUR)
+    usual, quiet = usual_sizes(descriptor, intervals, first=first, start=start, window=HOUR)
     # About 1 % of the quiet instants go beyond the limit: the last three, from 297 to 299.
     assert usual[0] == pytest.approx(297, abs=1)
     assert usual[1] == 0
     assert first <= min(seen) and max(seen) < start
-    assert not any(event[0] <= time <= event[1] + HOUR for time in seen)
-    assert len(seen) == 279  # One every 2.4 hours; 21 of them see the event.
+    assert not any(event[0] <= time < event[1] + HOUR for time in seen)
+    # The descriptor leaves out the left edge of its window, so this instant sees no annotation.
+    assert event[1] + HOUR in seen
+    assert quiet == len(seen) == 280  # One every 2.4 hours; 20 of them see the event.
 
 
 def test_usual_sizes_need_enough_quiet_instants():
     first, start = pd.to_datetime(["2000-01-01", "2000-01-31"])
-    always = pd.DataFrame({"channel": ["x"], "start": [first], "end": [start]})
+    always = pd.DataFrame(
+        {"event_id": ["e"], "channel": ["x"], "start": [first], "end": [start - HOUR]}
+    )
     with pytest.raises(ValueError, match="quiet"):
         usual_sizes(lambda time: np.zeros(3), always, first=first, start=start, window=HOUR)
 
@@ -218,12 +253,33 @@ def test_boundaries_in_the_test_period_are_rejected_before_reading(tmp_path):
 def test_global_std_only_learns_from_before_the_window():
     index = pd.date_range(FIRST, periods=8, freq="30s")
     grid = pd.DataFrame({"x": np.array([0, 1, 0, 1, 0, 9, 0, 1], dtype="float32")}, index=index)
-    none = pd.DataFrame(columns=["channel", "start", "end"])
+    none = pd.DataFrame(columns=["event_id", "channel", "start", "end"])
     active, scale = run_global_std(grid, none, start=index[4], end=index[7])
     assert scale["x"] == 0.5
     assert active.start.tolist() == [index[5]]
     grid.loc[index[7], "x"] = 1000
     assert run_global_std(grid, none, start=index[4], end=index[7])[0].equals(active)
+
+
+def test_only_events_already_finished_count_as_annotated():
+    index = pd.date_range(FIRST, periods=8, freq="30s")
+    grid = pd.DataFrame({"x": np.array([0, 1, 0, 9, 0, 1, 0, 1], dtype="float32")}, index=index)
+    # One interval ended before the window, but its event goes on in another channel.
+    event = pd.DataFrame(
+        {
+            "event_id": "open",
+            "channel": ["x", "y"],
+            "start": index[3],
+            "end": index[[3, 5]],
+        }
+    )
+    assert confirmed_before(event, index[5]).empty  # It ends exactly when the window starts.
+    assert len(confirmed_before(event, index[6])) == 2
+    open_scale = run_global_std(grid, event, start=index[4], end=index[7])[1]["x"]
+    assert open_scale == pytest.approx(np.std([0, 1, 0, 9]))
+    closed = event.assign(end=index[3])
+    closed_scale = run_global_std(grid, closed, start=index[4], end=index[7])[1]["x"]
+    assert closed_scale == pytest.approx(np.std([0, 1, 0]))
 
 
 def test_every_configuration_looks_further_back_than_it_waits():
@@ -238,17 +294,22 @@ def test_leave_one_window_out_never_scores_the_window_used_to_choose():
     columns += ["alerted_known_rares", "known_rares", "silenced_notifications"]
     table = pd.DataFrame(
         [
-            ("a", "std", "w1", 10, 0, 0, 5, 5),
-            ("a", "std", "w2", 10, 9, 5, 5, 5),
-            ("b", "std", "w1", 10, 0, 4, 5, 1),
-            ("b", "std", "w2", 10, 0, 4, 5, 1),
+            ("a-contrast", "std", "w1", 10, 0, 0, 5, 5),
+            ("a-contrast", "std", "w2", 10, 9, 5, 5, 5),
+            ("b-contrast", "std", "w1", 10, 0, 4, 5, 1),
+            ("b-contrast", "std", "w2", 10, 0, 4, 5, 1),
+            # Better in both windows, but the main memory always has contrast.
+            ("c-simple", "std", "w1", 10, 0, 0, 5, 1),
+            ("c-simple", "std", "w2", 10, 0, 0, 5, 1),
         ],
         columns=columns,
     )
     held_out = leave_one_window_out(table, 0.1)
     # Without w1, "a" loses too much; without w2, "a" looks perfect and then fails on w2.
-    assert list(zip(held_out.window, held_out.config_id, strict=True)) == [("w1", "b"), ("w2", "a")]
+    assert held_out.window.tolist() == ["w1", "w2"]
+    assert held_out.config_id.tolist() == ["b-contrast", "a-contrast"]
     assert held_out.lost_anomalies.tolist() == [0, 9]
+    assert choose_main(table, 0.1) == "b-contrast"
 
 
 def small_window(hours, *, start, end, name="w"):

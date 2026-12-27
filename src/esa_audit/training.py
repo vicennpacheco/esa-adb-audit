@@ -96,7 +96,9 @@ class Case:
     window: Window
     vectors: Mapping[int, np.ndarray]
     examples: Sequence[Example]
-    usual: np.ndarray | None = None  # Largest normal size of each channel, if only those count.
+    # Only when comparing the channels that stand out:
+    usual: np.ndarray | None = None  # The size that each channel rarely exceeds.
+    quiet_instants: int | None = None  # How many instants it was learned from.
 
 
 DescriptorFor = Callable[[Period, Config], Descriptor]
@@ -156,10 +158,17 @@ def open_telemetry(
     return pd.DataFrame(np.load(path, mmap_mode="r"), index=index, columns=channels, copy=False)
 
 
+def confirmed_before(intervals: pd.DataFrame, start: pd.Timestamp) -> pd.DataFrame:
+    """Keep the annotations of events already over: the operator confirms them at the end."""
+    ends = intervals.groupby("event_id")["end"].transform("max")
+    return intervals[ends < start]
+
+
 def run_global_std(
     grid: pd.DataFrame, intervals: pd.DataFrame, *, start: pd.Timestamp, end: pd.Timestamp
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Return the alarms in [start, end) and the channel deviations learned before start."""
+    intervals = confirmed_before(intervals, start)
     scale = {}
     alarms = 0
     for name in grid.columns:  # One channel at a time, to keep memory low.
@@ -179,21 +188,24 @@ def usual_sizes(
     first: pd.Timestamp,
     start: pd.Timestamp,
     window: pd.Timedelta,
-) -> np.ndarray:
-    """Return the size that each channel rarely exceeds when nothing is annotated.
+) -> tuple[np.ndarray, int]:
+    """Return the size that each channel rarely exceeds in quiet instants, and their number.
 
-    It looks at evenly spaced instants in [first, start) whose window sees no annotation.
+    Quiet instants are evenly spaced in [first, start). Their window (time - window, time],
+    the one the descriptor uses, sees no annotation known by start. The reference period
+    before the window may contain annotations, as it does for any alert.
     """
+    intervals = confirmed_before(intervals, start)
     times = pd.date_range(first, start, periods=QUIET_INSTANTS + 1, inclusive="left")
     vectors = [
         descriptor(time)
         for time in times
-        if not ((intervals.start <= time) & (intervals.end >= time - window)).any()
+        if not ((intervals.start <= time) & (intervals.end > time - window)).any()
     ]
     vectors = [vector for vector in vectors if np.isfinite(vector).all()]
     if len(vectors) < MIN_QUIET_INSTANTS:
         raise ValueError(f"Only {len(vectors)} quiet instants before {start}")
-    return np.quantile(channel_size(np.stack(vectors)), USUAL_QUANTILE, axis=0)
+    return np.quantile(channel_size(np.stack(vectors)), USUAL_QUANTILE, axis=0), len(vectors)
 
 
 def prepare(
@@ -218,9 +230,9 @@ def prepare(
             offsets=[config.wait + lag for lag in LAGS],
             window=config.window,
         )
-        usual = None
+        usual, quiet = None, None
         if history_start is not None:
-            usual = usual_sizes(
+            usual, quiet = usual_sizes(
                 descriptor,
                 manifest.intervals,
                 first=history_start + config.window + config.reference,
@@ -240,7 +252,7 @@ def prepare(
                 row.notification_id: descriptor(row.decision_time)
                 for row in window.notes.itertuples()
             }
-            cases.append(Case(detector, period.name, window, vectors, examples, usual))
+            cases.append(Case(detector, period.name, window, vectors, examples, usual, quiet))
     return cases
 
 
@@ -284,13 +296,34 @@ def memory(case: Case, config: Config, *, history: bool = True, learning: bool =
     )
 
 
+def moved_channels(case: Case) -> pd.Series:
+    """Count the channels that stand out in each notification."""
+    return pd.Series(
+        {i: int((channel_size(v) > case.usual).sum()) for i, v in case.vectors.items()}
+    )
+
+
 def decision_table(case: Case, decided: pd.DataFrame) -> pd.DataFrame:
     """Join each notification with its decision and, if used, how many channels stood out."""
     table = case.window.notes.merge(decided)
     if case.usual is not None:
-        moved = {i: int((channel_size(v) > case.usual).sum()) for i, v in case.vectors.items()}
-        table["moved_channels"] = table["notification_id"].map(moved)
+        table["moved_channels"] = table["notification_id"].map(moved_channels(case))
     return table
+
+
+def focus_summary(case: Case, config: Config) -> dict[str, object]:
+    """Describe what counted as normal and how often alerts without annotations exceed it."""
+    moved = moved_channels(case)
+    unannotated = moved[~moved.index.isin(case.window.matches["notification_id"])]
+    return {
+        "pair": pair_name(config),
+        "reference_hours": config.reference // HOUR,
+        "window": case.period,
+        "detector": case.detector,
+        "quiet_instants": case.quiet_instants,
+        "unannotated_notifications": len(unannotated),
+        "mean_moved_channels": round(float(unannotated.mean()), 3) if len(unannotated) else None,
+    }
 
 
 def perfect_class(window: Window) -> PerfectClassMemory:
@@ -382,6 +415,12 @@ def edge_silenced(cases: Sequence[Case], decisions: Sequence[pd.DataFrame]) -> s
     return missing
 
 
+def choose_main(results: pd.DataFrame, max_lost_fraction: float) -> str:
+    """Choose the main memory, which always has contrast. The simple ones are only shown."""
+    contrast = results["config_id"].str.endswith("-contrast")
+    return choose(results[contrast], max_lost_fraction=max_lost_fraction)
+
+
 def leave_one_window_out(results: pd.DataFrame, max_lost_fraction: float) -> pd.DataFrame:
     """Score each window with the configuration chosen on the others.
 
@@ -390,7 +429,7 @@ def leave_one_window_out(results: pd.DataFrame, max_lost_fraction: float) -> pd.
     rows = []
     for window in results["window"].unique():
         others = results[results["window"] != window]
-        chosen = choose(others, max_lost_fraction=max_lost_fraction)
+        chosen = choose_main(others, max_lost_fraction)
         rows.append(results[(results["window"] == window) & (results["config_id"] == chosen)])
     return pd.concat(rows, ignore_index=True)
 
@@ -588,7 +627,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         pd.concat(tables[name]).to_csv(args.out / f"{name}.csv", index=False)
 
     for pair, own in results.groupby("pair"):
-        chosen[pair] = choose(own, max_lost_fraction=MAX_LOST_FRACTION)
+        chosen[pair] = choose_main(own, MAX_LOST_FRACTION)
         if len(windows) > 1:
             save("leave_one_window_out", pair, leave_one_window_out(own, MAX_LOST_FRACTION))
         config = configs[chosen[pair]]
@@ -635,6 +674,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             for name, config in configs.items()
         },
         "chosen": chosen,
+        "focus_cases": [
+            focus_summary(case, config)
+            for config, cases in prepared.items()
+            for case in cases
+            if args.focus
+        ],
         "seconds": round(time.perf_counter() - began, 1),
         "peak_memory_mb": round(peak_memory_mb()),
     }

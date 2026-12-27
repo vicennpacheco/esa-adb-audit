@@ -51,6 +51,11 @@ class NearestMemory:
         for example in examples:
             self._check_size(example.vector)
             self._add(example)
+        if usual is not None:
+            if usual.ndim != 1 or not np.isfinite(usual).all() or (usual < 0).any():
+                raise ValueError("Expected a finite, non-negative usual size per channel")
+            if self._size not in (None, 3 * usual.size):
+                raise ValueError(f"Expected one usual size per channel, found {usual.size}")
 
     def _check_size(self, vector: np.ndarray) -> None:
         if self._size is None:
@@ -81,8 +86,10 @@ class NearestMemory:
             return np.sqrt(np.vecdot(differences, differences)) / np.sqrt(vector.size)
         # A channel counts if it stands out in the alert or in the example.
         counts = (channel_size(examples) > self._usual) | (channel_size(vector) > self._usual)
-        squares = np.square(channel_size(differences))
-        return np.sqrt((squares * counts).sum(axis=1) / counts.sum(axis=1))
+        squares = np.square(differences).reshape(*counts.shape, 3)
+        # One root at the end: rounding one per channel would break exact ties.
+        total = (squares * counts[:, :, np.newaxis]).sum(axis=(1, 2))
+        return np.sqrt(total / (3 * counts.sum(axis=1)))
 
     def decide(self, notification_id: int, time: pd.Timestamp) -> Decision:
         """Emit unless a known normal example justifies silence."""
