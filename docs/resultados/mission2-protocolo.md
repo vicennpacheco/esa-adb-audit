@@ -55,7 +55,7 @@ Se cuentan semestres hacia atrás desde el inicio del test. Lo que sobra al prin
 
 También se miró, solo con las etiquetas, empezar en julio como en Mission1. Quedarían 11 averías y SMED tendría que avisar de 10 para poder juzgar. Es un motivo de tamaño de muestra, no de resultados.
 
-Ningún evento cruza el borde entre dos ventanas.
+Ningún evento cruza el borde entre dos ventanas. Con semestres naturales no sería así: id_633 está abierto el 2001-01-01 e id_154 el 2001-07-01.
 
 ## Qué cambia respecto a Mission1
 **Solo la rejilla: 18 s en lugar de 30 s.** Los 47 canales tienen una muestra cada 18 s, sin cortes de más de 2 min 10 s ni valores vacíos. Con 30 s se perderían 2 de cada 5. La regla vale para las dos misiones: *la rejilla usa el ritmo del canal más rápido*. En Mission1 eso da los 30 s de siempre. También es el paso oficial del benchmark para Mission2.
@@ -78,7 +78,7 @@ Se enseñan todas y ninguna puede sustituir a la principal.
 | Transferidas: la configuración elegida en Mission1 para cada pareja, con A y con F, y con SMED y GlobalSTD | 16, incluida la principal |
 | Elegidas dentro de Mission2 con la misma rejilla y la misma regla, con A y con F | 16, tras probar 128 configuraciones |
 
-La transferida se ejecuta y se guarda **antes** que la elección dentro de Mission2. La comparación entre ambas dirá cuánto se pierde por no adaptar. Las elegidas dentro son optimistas, igual que en Mission1.
+La transferida se ejecuta y se guarda **antes** que la elección dentro de Mission2. Igual que en Mission1, solo se elige entre las configuraciones con contraste, 64 de las 128, y las demás se enseñan. La comparación entre ambas dirá cuánto se pierde por no adaptar. Las elegidas dentro son optimistas, igual que en Mission1.
 
 Se dará también el resultado por clase, porque la 19 puede decidir el total ella sola.
 
@@ -109,4 +109,4 @@ En ningún caso se prueban después otras ventanas, umbrales o detectores en Mis
 *Pendiente: se rellena con el resultado de la segunda ronda, antes de ejecutar nada en Mission2.*
 
 ## Cambios del protocolo
-Ninguno todavía. Cualquier cambio se anota aquí, con la fecha y lo que ya se había visto.
+**2026-12-27, tras la revisión de la segunda ronda de Mission1.** Aún no se había ejecutado nada en Mission2. La memoria transferida y las elegidas dentro llevan siempre contraste, y las máscaras solo usan eventos ya terminados, como en el protocolo de Mission1.
