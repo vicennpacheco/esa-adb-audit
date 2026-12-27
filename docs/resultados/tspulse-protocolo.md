@@ -1,5 +1,7 @@
 # Protocolo: añadir la forma de la señal con TSPulse congelado
 
+[Resultado de la medición](tspulse.md) · El texto que sigue se escribió antes de medir.
+
 Escrito el 27 de diciembre de 2026, antes del código y antes de medir. Son las filas 3a y 3b de la [enmienda de la fase 6](../superpowers/specs/2026-12-27-enmienda-fase6.md). La fila 2, los [tres pesos](pesos.md), no pasó el primer filtro.
 
 **Será una medición exploratoria de ENTRENAMIENTO, solo en Mission1 y con SMED.** La lista se decidió después de ver el [diagnóstico](diagnostico-parecido.md) de estos datos. **No se extrae ni se mide nada hasta que Astra revise el código y el director lo ordene.**

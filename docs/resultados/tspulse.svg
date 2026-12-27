@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 294" font-family="sans-serif" font-size="14" role="img" aria-labelledby="title desc">
+<title id="title">Mission1 · SMED en entrenamiento</title>
+<desc id="desc">Raros reconocidos de 24 y averías confundidas de 48. A reconoce 7 y confunde 13. 3a reconoce 11 y confunde 12. 3b reconoce 10 y confunde 6.</desc>
+<rect width="360" height="294" fill="white"/>
+<text x="12" y="21" font-weight="bold">Mission1 · SMED en entrenamiento</text>
+<text x="12" y="47">R · Raros reconocidos de 24 ↑</text>
+<g stroke="#ddd"><path d="M40 57V249M112 57V249M184 57V249M256 57V249M328 57V249M40 249H328M40 201H328M40 153H328M40 105H328M40 57H328"/></g>
+<g text-anchor="end"><text x="32" y="254">0</text><text x="32" y="206">3</text><text x="32" y="158">6</text><text x="32" y="110">9</text><text x="32" y="62">12</text></g>
+<g text-anchor="middle"><text x="40" y="267">0</text><text x="112" y="267">4</text><text x="184" y="267">8</text><text x="256" y="267">12</text><text x="328" y="267">16</text><text x="180" y="289">← C · Averías confundidas de 48</text></g>
+<g fill="#c2410c" font-weight="bold"><circle cx="274" cy="137" r="6"/><text x="286" y="142">A</text></g>
+<g fill="#1d4ed8" font-weight="bold"><circle cx="256" cy="73" r="6"/><text x="268" y="78">3a</text><circle cx="148" cy="89" r="6"/><text x="160" y="94">3b</text></g>
+</svg>

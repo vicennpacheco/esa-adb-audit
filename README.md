@@ -71,7 +71,9 @@ On training data the memory does **not** meet its goal yet. The goal is to avoid
 | [Mission1, second](docs/resultados/descriptor-v2.md) | Only channels that stand out | 11/25 | 4/48 | 0/2,000 |
 | [Mission2, transferred](docs/resultados/mission2.md) | All channels | 2/183 | 0/13 | 1,271/2,000 |
 
-A memory that knew the true class of each event would avoid 173/183 repeats on Mission2 and lose 0/13 faults. The [next phase](docs/superpowers/specs/2026-12-27-parecido-aprendido.md) looks for a better measure of similarity. The reports are in Spanish.
+A memory that knew the true class of each event would avoid 173/183 repeats on Mission2 and lose 0/13 faults.
+
+On Mission1 training data, neither [learned weights](docs/resultados/pesos.md) nor [TSPulse](docs/resultados/tspulse.md) met the selection criteria. TSPulse alone recognised 10/24 known rare events, up from 7/24, but avoided 0/25 repeats at both preset thresholds. The reports are in Spanish.
 
 ## Code layout
 
