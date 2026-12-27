@@ -46,7 +46,7 @@ No se elige automáticamente entre parejas. Se enseñan las cuatro con sus recue
 ## Cambios del protocolo
 **2026-12-27, elección por parejas. Decidido por el director.** La primera versión elegía una sola configuración entre las 64. El hueco y la espera cambian lo que avisa el detector sin memoria, así que podía ganar una configuración solo porque el detector avisara menos (el aviso 1). La rejilla es la misma.
 
-**Qué se había visto ya.** El director lo decidió sin ver resultados. Quien ejecuta la medición sí había visto un ensayo de la rejilla solo con GlobalSTD, hecho después del commit `557cbe4`. En ese ensayo la memoria no reducía repeticiones sin perder averías, y la regla antigua favorecía la pareja que menos avisaba. SMED no se había medido. Por eso este cambio no es del todo ciego.
+**Qué se había visto ya.** El director lo decidió sin haber visto la tabla de resultados, aunque los mensajes de avance ya adelantaban parte del ensayo. Quien ejecuta la medición sí había visto un ensayo de la rejilla solo con GlobalSTD, hecho después del commit `557cbe4`. En ese ensayo la memoria no reducía repeticiones sin perder averías, y la regla antigua favorecía la pareja que menos avisaba. SMED no se había medido. Por eso este cambio no es del todo ciego.
 
 **Otros cambios incorporados antes de la medición definitiva:**
 - Arreglos de otros agentes: `episodes.py` ya no crea avisos fantasma en el corte de 24 h y `event_examples` ya no usa la categoría de eventos sin terminar.
