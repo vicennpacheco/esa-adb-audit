@@ -4,7 +4,7 @@ There are three weights, the same for every channel. The only answers used are "
 "anomaly". The rules are in docs/resultados/pesos-protocolo.md.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
 
@@ -21,8 +21,13 @@ from esa_audit.verdict import MAX_LOST_ANOMALIES, Verdict
 
 FRACTIONS = [0.25, 0.5]  # Thresholds, as a part of the usual distance between past events.
 REPEATS = 2000
-PARTS = ["part_mean", "part_peak", "part_dispersion"]  # Of a squared distance.
-NOTES = ["notification_id", "to_normal", "to_anomaly", "near_threshold", "near_contrast", *PARTS]
+# Which numbers of a vector belong to each part of a squared distance.
+PARTS = {
+    "part_mean": slice(0, None, 3),
+    "part_peak": slice(1, None, 3),
+    "part_dispersion": slice(2, None, 3),
+}
+NOTES = ["notification_id", "to_normal", "to_anomaly", "near_threshold", "near_contrast"]
 EDGE = 1e-12  # Closer than this to a limit, rounding could have changed the decision.
 
 
@@ -85,9 +90,12 @@ def weigh(vectors: np.ndarray, weights: np.ndarray) -> np.ndarray:
     return vectors * np.tile(np.sqrt(weights / weights.mean()), vectors.shape[-1] // 3)
 
 
-def contributions(vector: np.ndarray, example: np.ndarray) -> np.ndarray:
-    """Split the squared distance of two weighted vectors into mean, peak and dispersion."""
-    return np.square(vector - example).reshape(-1, 3).sum(axis=0) / vector.size
+def contributions(
+    vector: np.ndarray, example: np.ndarray, parts: Mapping[str, slice] = PARTS
+) -> dict[str, float]:
+    """Split the squared distance of two vectors into the mean, the peak and the dispersion."""
+    squares = np.square(vector - example)
+    return {name: squares[part].sum() / vector.size for name, part in parts.items()}
 
 
 def distance_scale(vectors: np.ndarray) -> float | None:
@@ -105,14 +113,21 @@ def distance_scale(vectors: np.ndarray) -> float | None:
     return float(np.median(positive)) if len(positive) else None
 
 
+def history(
+    moments: pd.DataFrame, examples: Sequence[Example], ends: pd.Series
+) -> tuple[pd.DataFrame, np.ndarray]:
+    """Return the first crop of each event among the examples, which must not be empty."""
+    used = moments.set_index("key").loc[[example.key for example in examples]].reset_index()
+    return first_crops(used, np.stack([example.vector for example in examples]), ends)
+
+
 def learn(
     moments: pd.DataFrame, examples: Sequence[Example], ends: pd.Series
 ) -> tuple[Fit, float | None]:
     """Return the weights and the usual distance of an archive. Without examples there is none."""
     if not examples:
         return Fit(np.ones(3), 0, 0, learned=False), None
-    used = moments.set_index("key").loc[[example.key for example in examples]].reset_index()
-    crops, vectors = first_crops(used, np.stack([example.vector for example in examples]), ends)
+    crops, vectors = history(moments, examples, ends)
     fit = fit_weights(crops, vectors)
     return fit, distance_scale(weigh(vectors, fit.weights))
 
@@ -178,14 +193,16 @@ def near_edges(to_normal: float, to_anomaly: float, threshold: float) -> tuple[b
 class Witness:
     """Decide exactly like the memory and note why."""
 
-    def __init__(self, memory: NearestMemory, case: Case) -> None:
-        self.memory, self.case = memory, case
+    def __init__(self, memory: NearestMemory, case: Case, parts: Mapping[str, slice]) -> None:
+        self.memory, self.case, self.parts = memory, case, parts
         self.rows: list[dict[str, object]] = []
 
     def decide(self, notification_id: int, time: pd.Timestamp) -> Decision:
         """Repeat the decision of the memory and measure how far it was from its limits."""
         decision = self.memory.decide(notification_id, time)
         vector = self.case.vectors[notification_id]
+        if not np.isfinite(vector).all():
+            return decision  # It was emitted without comparing anything.
         to_normal, to_anomaly = (
             nearest(self.memory, vector, label)[1] for label in ("normal", "anomaly")
         )
@@ -194,7 +211,7 @@ class Witness:
         row |= dict(zip(["near_threshold", "near_contrast"], limits, strict=True))
         if not decision.emit:
             example = self.memory._examples[decision.reason].vector
-            row |= dict(zip(PARTS, contributions(vector, example), strict=True))
+            row |= contributions(vector, example, self.parts)
         self.rows.append(row)
         return decision
 
@@ -203,13 +220,14 @@ class Witness:
         self.memory.learn(notification_id, label, time)
 
 
-def replay_case(case: Case, chosen: Policy) -> pd.DataFrame:
+def replay_case(case: Case, chosen: Policy, parts: Mapping[str, slice]) -> pd.DataFrame:
     """Return the decisions of a window and, if there was a memory, how it reached them."""
     if not isinstance(chosen, NearestMemory):
         return measure(case, chosen)[1]
-    witness = Witness(chosen, case)
+    witness = Witness(chosen, case, parts)
     decided = measure(case, witness)[1]
-    return decided.merge(pd.DataFrame(witness.rows, columns=NOTES), on="notification_id")
+    notes = pd.DataFrame(witness.rows, columns=[*NOTES, *parts])
+    return decided.merge(notes, on="notification_id", how="left")
 
 
 def silence_trial(
@@ -219,10 +237,11 @@ def silence_trial(
     fraction: float,
     *,
     repeats: int = REPEATS,
+    parts: Mapping[str, slice] = PARTS,
 ) -> tuple[Verdict, set[str], list[pd.DataFrame]]:
     """Replay every alert. Return the verdict, the anomalies hidden by an edge and the decisions."""
     decisions = [
-        replay_case(case, policy(case, config, fraction, scale))
+        replay_case(case, policy(case, config, fraction, scale), parts)
         for case, scale in zip(cases, scales, strict=True)
     ]
     verdict = judge(cases, decisions, repeats=repeats, seed=0)

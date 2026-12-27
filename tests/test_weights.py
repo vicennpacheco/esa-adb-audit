@@ -138,7 +138,7 @@ def test_the_weighted_distance_is_the_root_of_the_weighted_mean():
     # Means of the two channels: 0.5, 2 and 4.5. Weighted: (2 * 0.5 + 1 * 2) / 3 = 1.
     assert memory._distances(weigh(a, weights)) == pytest.approx([1.0])
     parts = contributions(weigh(a, weights), weigh(b, weights))
-    assert parts == pytest.approx([1 / 3, 2 / 3, 0])
+    assert list(parts.values()) == pytest.approx([1 / 3, 2 / 3, 0])
 
 
 def test_moving_whole_channels_changes_neither_weights_nor_distances():
@@ -401,6 +401,10 @@ def verdict(avoided: int = 13, lost: int = 1, as_good: int = 99, **base: int):
     [
         ({}, True),
         ({"avoided": 12}, False),
+        ({"rares": 24, "avoided": 12}, True),  # Half, rounded up, whatever the denominator.
+        ({"rares": 24, "avoided": 11}, False),
+        ({"rares": 27, "avoided": 13}, False),
+        ({"rares": 27, "avoided": 14}, True),
         ({"lost": 0}, True),
         ({"lost": 2}, False),
         ({"as_good": 100}, False),
