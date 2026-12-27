@@ -100,17 +100,49 @@ def load_frozen(path: Path | str) -> FrozenProtocol:
     return FrozenProtocol(**{**raw, "runs": runs, **dur, "threshold": float(threshold)})
 
 
+def _is_allowed_ignored(line: str) -> bool:
+    """Allow standard Python, uv, and pytest cache directories ignored by Git."""
+    if not line.startswith("!! "):
+        return False
+    raw = line[3:]
+    parts = Path(raw).parts
+    if raw.endswith("/") and parts[-1] == "__pycache__":
+        return True
+    if "__pycache__" in parts[:-1] and parts[-1].endswith((".pyc", ".pyo")):
+        return True
+    return (
+        raw.endswith("/")
+        and len(parts) == 3
+        and parts[0] == "tools"
+        and parts[2] in {".venv", ".pytest_cache", ".ruff_cache"}
+    )
+
+
 def require_frozen(path: Path | str) -> str:
     """Verify the protocol file and protected paths are committed and clean, returning HEAD."""
     file_path = Path(path).resolve()
     if not file_path.is_file():
         raise FileNotFoundError(f"Frozen protocol not found: {path}")
+    pkg_file = Path(__file__).resolve()
+    pkg_root = Path(_git(["rev-parse", "--show-toplevel"], pkg_file.parent)).resolve()
+    if not pkg_file.is_relative_to(pkg_root / "src"):
+        raise RuntimeError(f"Package is not running from {pkg_root / 'src'}: {pkg_file}")
     root = Path(_git(["rev-parse", "--show-toplevel"], file_path.parent)).resolve()
+    if root != pkg_root:
+        raise RuntimeError(f"Protocol file is outside the running repository: {file_path}")
     rel = file_path.relative_to(root).as_posix()
     commit = _git(["rev-parse", "--verify", "HEAD"], root)
     if _git(["cat-file", "-t", f"HEAD:{rel}"], root) != "blob":
         raise RuntimeError(f"Protocol file is not committed in HEAD: {rel}")
-    if dirty := _git(["status", "--porcelain=v1", "-uall", "--", rel, *PROTECTED_PATHS], root):
+    for protected in PROTECTED_PATHS:
+        if _git(["cat-file", "-t", f"HEAD:{protected}"], root) not in ("blob", "tree"):
+            raise RuntimeError(f"Protected path is missing from HEAD: {protected}")
+    status = _git(
+        ["status", "--porcelain=v1", "--ignored=matching", "-uall", "--", rel, *PROTECTED_PATHS],
+        root,
+    )
+    dirty = "\n".join(line for line in status.splitlines() if not _is_allowed_ignored(line))
+    if dirty:
         raise RuntimeError(f"Uncommitted changes in protocol or protected files:\n{dirty}")
     return commit
 
