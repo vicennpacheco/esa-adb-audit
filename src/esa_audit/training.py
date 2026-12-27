@@ -1,9 +1,10 @@
-"""Measure the operator memory end to end, using Mission1 training data only.
+"""Measure the operator memory end to end, using training data of one mission only.
 
 For each validation window, everything the detector and the memory know comes from before
 the window starts. The configurations were fixed in writing before the first run: see
 docs/resultados/entrenamiento-protocolo.md. The second round (--focus) has its own:
-docs/resultados/descriptor-v2-protocolo.md.
+docs/resultados/descriptor-v2-protocolo.md. So does Mission2:
+docs/resultados/mission2-protocolo.md.
 """
 
 import argparse
@@ -73,6 +74,35 @@ ERROR_RATES = [0.05, 0.1]
 ERROR_SEEDS = range(20)
 
 
+@dataclass(frozen=True)
+class Mission:
+    """Everything that differs from one mission to the other."""
+
+    name: str
+    step: pd.Timedelta  # Pace of its fastest target channel.
+    boundaries: tuple[pd.Timestamp, ...]  # Edges of the validation windows.
+
+    @property
+    def test_start(self) -> pd.Timestamp:
+        return TEST_START[self.name]
+
+
+MISSIONS = {
+    "mission1": Mission(
+        "mission1",
+        STEP,
+        tuple(
+            pd.to_datetime(["2000-07-01", "2001-01-01", "2003-01-01", "2005-01-01", "2007-01-01"])
+        ),
+    ),
+    "mission2": Mission(
+        "mission2",
+        pd.Timedelta("18s"),
+        tuple(pd.to_datetime(["2000-04-01", "2000-10-01", "2001-04-01", "2001-10-01"])),
+    ),
+}
+
+
 @dataclass(frozen=True, eq=False)  # Compared by identity, so it can be a cache key.
 class Period:
     """One validation window with its alarms and the channel scales learned before it."""
@@ -125,15 +155,13 @@ def configurations() -> dict[str, Config]:
     return configs
 
 
-def load_manifest(data: Path, *, before: pd.Timestamp) -> Manifest:
+def load_manifest(data: Path, mission: str, *, before: pd.Timestamp) -> Manifest:
     """Build the event tables from annotations that start before the limit."""
     labels = pd.read_csv(data / "labels.csv")
     starts = pd.to_datetime(labels["StartTime"], format="mixed", utc=True).dt.tz_localize(None)
     types = pd.read_csv(data / "anomaly_types.csv")
     channels = pd.read_csv(data / "channels.csv")
-    return build_manifest(
-        labels[starts < before], types, channels, mission="mission1", subset="full"
-    )
+    return build_manifest(labels[starts < before], types, channels, mission=mission, subset="full")
 
 
 def open_telemetry(
@@ -143,9 +171,10 @@ def open_telemetry(
     *,
     start: pd.Timestamp,
     end: pd.Timestamp,
+    step: pd.Timedelta,
 ) -> pd.DataFrame:
-    """Put telemetry in [start, end) on the 30-second grid, kept on disk to save memory."""
-    index = pd.date_range(start, end, freq=STEP, inclusive="left")
+    """Put telemetry in [start, end) on a regular grid, kept on disk to save memory."""
+    index = pd.date_range(start, end, freq=step, inclusive="left")
     layout = {"descr": "<f4", "fortran_order": True, "shape": (len(index), len(channels))}
     with path.open("wb") as file:
         np.lib.format.write_array_header_1_0(file, layout)
@@ -178,7 +207,8 @@ def run_global_std(
         flags = detect(model, channel.loc[start : end - TICK], tol=TOLERANCE)
         alarms = alarms | flags.rename(columns={name: "any"})
         scale[name] = model.std[name]
-    return flags_to_active(alarms), pd.Series(scale)
+    step = grid.index[1] - grid.index[0]
+    return flags_to_active(alarms, step=step), pd.Series(scale)
 
 
 def usual_sizes(
@@ -214,6 +244,7 @@ def prepare(
     config: Config,
     descriptor_for: DescriptorFor,
     *,
+    test_start: pd.Timestamp,
     history_start: pd.Timestamp | None = None,
 ) -> list[Case]:
     """Compute everything that does not depend on the threshold or the contrast.
@@ -246,7 +277,7 @@ def prepare(
                 config,
                 start=period.start,
                 end=period.end,
-                test_start=TEST_START["mission1"],
+                test_start=test_start,
             )
             vectors = {
                 row.notification_id: descriptor(row.decision_time)
@@ -493,7 +524,9 @@ def evaluate_chosen(
     return pd.DataFrame(rows), pd.DataFrame(totals), decisions, main_verdicts
 
 
-def wrong_answers(cases: Sequence[Case], config: Config) -> pd.DataFrame:
+def wrong_answers(
+    cases: Sequence[Case], config: Config, *, test_start: pd.Timestamp
+) -> pd.DataFrame:
     """Repeat the measurement with an operator who sometimes answers the opposite."""
     trials = []
     for case in cases:
@@ -505,7 +538,7 @@ def wrong_answers(cases: Sequence[Case], config: Config) -> pd.DataFrame:
             examples=case.examples,
             threshold=config.threshold,
             overlapping_rare=case.window.overlapping_rare,
-            test_start=TEST_START["mission1"],
+            test_start=test_start,
             probabilities=ERROR_RATES,
             seeds=ERROR_SEEDS,
             usual=case.usual,
@@ -538,16 +571,14 @@ def git(*arguments: str) -> str:
 def main(argv: Sequence[str] | None = None) -> None:
     """Run the whole measurement and save its tables."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, required=True)
+    parser.add_argument("--mission", choices=MISSIONS, default="mission1")
+    parser.add_argument("--data", type=Path, help="folder of the mission (data/<mission>)")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
         "--boundaries",
         nargs="+",
         type=pd.Timestamp,
-        # Provisional until the user decides.
-        default=pd.to_datetime(
-            ["2000-07-01", "2001-01-01", "2003-01-01", "2005-01-01", "2007-01-01"]
-        ),
+        help="edges of the validation windows (those of the mission)",
     )
     parser.add_argument("--history-start", type=pd.Timestamp, default=pd.Timestamp("2000-01-01"))
     parser.add_argument("--repeats", type=int, default=2000)
@@ -555,32 +586,49 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--focus", action="store_true", help="compare only the channels that stand out"
     )
+    parser.add_argument(
+        "--configs",
+        nargs="+",
+        choices=configurations(),
+        metavar="CONFIG",
+        help="use these configurations, one per gap and wait pair, instead of choosing here",
+    )
     args = parser.parse_args(argv)
+    mission = MISSIONS[args.mission]
+    data = args.data or Path("data") / mission.name
+    # With the wrong folder, the test period of Mission2 would pass as training of Mission1.
+    if data.resolve().name != mission.name:
+        parser.error(f"Expected a folder called {mission.name}, found {data}")
+    configs = configurations()
+    if args.configs:
+        configs = {name: configs[name] for name in args.configs}
+        if len({pair_name(config) for config in configs.values()}) < len(args.configs):
+            parser.error("Expected one configuration per gap and wait pair")
+    boundaries = list(args.boundaries or mission.boundaries)
     began = time.perf_counter()
     # Read now: the files may change while this runs.
     code = {
         "commit": git("rev-parse", "HEAD"),
         "uncommitted_changes": bool(git("status", "--porcelain")),
     }
-    windows = temporal_windows(list(args.boundaries), test_start=TEST_START["mission1"])
+    windows = temporal_windows(boundaries, test_start=mission.test_start)
     limit = windows[-1][1]
 
     # Check these first: they come from another program and the rest takes a while.
-    smed_files = {
-        window: args.data / "smed" / f"{window_name(*window)}.parquet" for window in windows
-    }
+    smed_files = {window: data / "smed" / f"{window_name(*window)}.parquet" for window in windows}
     smed = {window: pd.read_parquet(path) for window, path in smed_files.items()}
 
     args.out.mkdir(parents=True, exist_ok=True)
-    manifest = load_manifest(args.data, before=limit)
-    table = pd.read_csv(args.data / "channels.csv")
+    manifest = load_manifest(data, mission.name, before=limit)
+    table = pd.read_csv(data / "channels.csv")
     channels = table.loc[table["Target"] == "YES", "Channel"].tolist()
     grid = open_telemetry(
-        args.data / "channels",
+        data / "channels",
         channels,
         args.out / "grid.npy",
         start=args.history_start,
         end=limit,
+        step=mission.step,
     )
 
     periods = []
@@ -597,7 +645,6 @@ def main(argv: Sequence[str] | None = None) -> None:
             partial(simple_descriptor, grid, window=window, reference=reference, scale=period.scale)
         )
 
-    configs = configurations()
     # Configurations that only differ in threshold or contrast share the same preparation.
     prepared: dict[Config, list[Case]] = {}
     rows = []
@@ -609,6 +656,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 periods,
                 shared,
                 lambda p, c: describe(p, c.window, c.reference),
+                test_start=mission.test_start,
                 history_start=args.history_start if args.focus else None,
             )
         for case in prepared[shared]:
@@ -627,8 +675,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         pd.concat(tables[name]).to_csv(args.out / f"{name}.csv", index=False)
 
     for pair, own in results.groupby("pair"):
-        chosen[pair] = choose_main(own, MAX_LOST_FRACTION)
-        if len(windows) > 1:
+        if args.configs:
+            chosen[pair] = own["config_id"].iloc[0]
+        else:
+            chosen[pair] = choose_main(own, MAX_LOST_FRACTION)
+        if len(windows) > 1 and not args.configs:
             save("leave_one_window_out", pair, leave_one_window_out(own, MAX_LOST_FRACTION))
         config = configs[chosen[pair]]
         cases = prepared[replace(config, threshold=0, contrast=False)]
@@ -639,20 +690,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         save("summary", pair, summary)
         save("decisions", pair, decisions)
         for detector, verdict in verdicts.items():
-            title = f"TRAINING, not test: {detector}, {pair}"
+            title = f"TRAINING, not test: {mission.name}, {detector}, {pair}"
             path = args.out / f"{pair}-{detector}.svg"
             path.write_text(render_svg(verdict, title=title), encoding="utf8")
         print(f"{pair}: chosen {chosen[pair]}", flush=True)
     for pair, name in chosen.items():
         cases = prepared[replace(configs[name], threshold=0, contrast=False)]
-        save("robustness", pair, wrong_answers(cases, configs[name]))
+        save("robustness", pair, wrong_answers(cases, configs[name], test_start=mission.test_start))
         print(f"{pair}: wrong answers done", flush=True)
 
     metadata = code | {
         "versions": {"python": platform.python_version()}
         | {name: version(name) for name in ("numpy", "pandas", "pyarrow")},
         "parameters": {
-            "boundaries": [str(date.date()) for date in args.boundaries],
+            "mission": mission.name,
+            "grid_step": str(mission.step),
+            "transferred": bool(args.configs),
+            "boundaries": [str(date.date()) for date in boundaries],
             "history_start": str(args.history_start),
             "channels": channels,
             "tolerance": TOLERANCE,

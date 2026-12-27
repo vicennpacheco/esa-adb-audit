@@ -18,12 +18,11 @@ import numpy as np
 import pandas as pd
 
 from esa_audit.descriptors import channel_size, simple_descriptor
-from esa_audit.grid import STEP
-from esa_audit.manifest import TEST_START
 from esa_audit.memory import NearestMemory
 from esa_audit.replay import Decision, FeedbackLabel, replay
 from esa_audit.selection import temporal_windows
 from esa_audit.training import (
+    MISSIONS,
     Case,
     Period,
     configurations,
@@ -33,6 +32,7 @@ from esa_audit.training import (
     window_name,
 )
 
+MISSION = MISSIONS["mission1"]  # The known cases are all from Mission1.
 PAIR = "gap1h-wait6h"
 # The first one is the main case; the others are secondary.
 TARGETS = ["smed:id_92", "global_std:id_2", "global_std:id_8", "global_std:id_108"]
@@ -137,14 +137,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     start = pd.Timestamp(run["parameters"]["history_start"])
     boundaries = pd.to_datetime(run["parameters"]["boundaries"])
     config = configurations()[run["chosen"][PAIR]]
-    manifest = load_manifest(args.data, before=boundaries[-1])
+    manifest = load_manifest(args.data, MISSION.name, before=boundaries[-1])
     starts = manifest.events.set_index("event_id")["start"]
-    index = pd.date_range(start, boundaries[-1], freq=STEP, inclusive="left")
+    index = pd.date_range(start, boundaries[-1], freq=MISSION.step, inclusive="left")
     values = np.load(args.run / "grid.npy", mmap_mode="r")
     grid = pd.DataFrame(values, index=index, columns=run["parameters"]["channels"], copy=False)
 
     tables = []
-    for begin, end in temporal_windows(list(boundaries), test_start=TEST_START["mission1"]):
+    for begin, end in temporal_windows(list(boundaries), test_start=MISSION.test_start):
         wanted: dict[str, list[str]] = {}
         for target in args.targets:
             detector, event = target.split(":")
@@ -165,7 +165,14 @@ def main(argv: Sequence[str] | None = None) -> None:
                 scale=scale,
             )
         )
-        cases = prepare(manifest, [period], config, lambda p, c, d=describe: d, history_start=start)
+        cases = prepare(
+            manifest,
+            [period],
+            config,
+            lambda p, c, d=describe: d,
+            test_start=MISSION.test_start,
+            history_start=start,
+        )
         for case in cases:
             table = compare_distances(case, threshold=config.threshold)
             tables.append(table[table.event_id.isin(wanted[case.detector])])
