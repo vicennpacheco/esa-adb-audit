@@ -77,7 +77,7 @@ Se repite A tal como fue, con los mismos avisos, ejemplos y parámetros, y en ca
 - (b) cambia el caso más parecido;
 - (c) se avisa por la distancia.
 
-**La conclusión se limita a si F corrige esos casos.** Si id_92 se sigue callando, F no lo corrige y la dilución no basta para explicarlo. Si se avisa por (a), F no lo ha reconocido: solo admite que no lo ve. Cuatro casos ya vistos no prueban la hipótesis en general.
+**La conclusión se limita a si cambiar solo la distancia habría levantado esos silencios de A.** F por su cuenta puede elegir otro umbral y recibir otras respuestas; lo que hace de verdad con esas averías se lee en su medición. Si id_92 se sigue callando, la dilución no basta para explicarlo. Si se avisa por (a), F no lo ha reconocido: solo admite que no lo ve. Cuatro casos ya vistos no prueban la hipótesis en general.
 
 Se ejecuta con `python -m esa_audit.dilution`, que exige que la medición de F haya terminado. Está probado solo con datos sintéticos.
 
@@ -103,3 +103,8 @@ Los canales 64 y 65 disparan casi todas las alarmas de GlobalSTD fuera de anotac
 5. **Anotaciones abiertas.** Los momentos tranquilos, las escalas de GlobalSTD y el calentamiento de SMED solo usan eventos terminados antes de la ventana. En Mission1 no hay ninguno abierto en los cuatro cortes: las alarmas y escalas de GlobalSTD y las etiquetas de SMED salen idénticas. El borde izquierdo de los momentos tranquilos coincide ahora con el del descriptor.
 6. **Validación.** Los límites de lo normal tienen que ser finitos, no negativos y uno por canal.
 7. **Umbral.** Decía que siempre era más exigente que en A. Suele serlo, no siempre.
+
+**2026-12-27, tras el segundo repaso de Astra.** La medición de F ya estaba en marcha, con el commit `905b65e`, pero nadie había leído sus resultados.
+
+8. **Empates otra vez.** La suma también redondea, en el decimal 16. Ahora dos distancias a menos de 10⁻⁹ cuentan como empate, y en un empate se avisa. La medición en marcha solo vale si ninguna de sus decisiones estaba tan justa. Se comprueba repitiéndola y contando, antes de leer el resultado, los empates, umbrales y límites de canal a menos de 10⁻⁹. Si hay alguno, se repite con el código corregido y se conservan las dos.
+9. **Diagnóstico.** Se acota lo que permite concluir y se dan los silencios levantados con su total.

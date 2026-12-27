@@ -138,3 +138,13 @@ def test_an_exact_tie_with_a_fault_is_emitted():
 def test_usual_needs_one_valid_size_per_channel(usual):
     with pytest.raises(ValueError, match="usual"):
         NearestMemory({1: channels(4, 0)}, threshold=1, contrast=True, usual=np.array(usual))
+
+
+def test_a_tie_that_rounding_would_break_is_emitted():
+    # Both cases are exactly as far from the alert, but adding in another order rounds differently.
+    alert, normal, fault = np.zeros((3, 58 * 3))
+    alert[:3], normal[:3], fault[:3] = (2, 2, 2), (0.5, 1.625, 1.3), (1.3, 1.625, 0.5)
+    examples = [Example("rare", normal, "normal"), Example("fault", fault, "anomaly")]
+    for usual in (None, np.ones(58)):
+        assert decide(alert, examples[0], threshold=1, usual=usual) == Decision(False, "rare")
+        assert decide(alert, *examples, threshold=1, usual=usual) == Decision(True)
