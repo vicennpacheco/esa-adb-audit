@@ -22,6 +22,7 @@ from esa_audit.training import (
     pool,
     random_reports,
     run_global_std,
+    usual_sizes,
 )
 from esa_audit.verdict import random_silence_reports
 
@@ -80,10 +81,11 @@ def write_dataset(directory, *, poison=False):
     return directory
 
 
-def run(data, out):
+def run(data, out, *options):
     main(
         ["--data", str(data), "--out", str(out), "--repeats", "20", "--history-start", str(START)]
         + ["--boundaries", *(str(date.date()) for date in (FIRST, SECOND, LIMIT))]
+        + list(options)
     )
     return {path.name: pd.read_csv(path) for path in sorted(out.glob("*.csv"))}
 
@@ -140,6 +142,50 @@ def test_nothing_from_the_test_period_changes_the_results(results, tmp_path):
     assert poisoned.keys() == results[1].keys()
     for name, table in poisoned.items():
         pd.testing.assert_frame_equal(table, results[1][name])
+
+
+def test_focus_compares_the_channels_that_stand_out(results, tmp_path):
+    # Values after the limit are huge here: learning from them would hide every channel.
+    focused = run(write_dataset(tmp_path / "data", poison=True), tmp_path / "out", "--focus")
+    # The detector is the same and both channels stand out in every rare, so it still works.
+    summary = focused["summary.csv"].set_index(["pair", "detector", "policy"])
+    before = results[1]["summary.csv"].set_index(["pair", "detector", "policy"])
+    assert summary.notifications.equals(before.notifications)
+    main_policy = summary.xs("history+learning+contrast", level="policy")
+    assert (main_policy.lost_anomalies == 0).all()
+    assert (main_policy.xs("global_std", level="detector").alerted_known_rares == 0).all()
+    decisions = focused["decisions.csv"]
+    assert decisions.moved_channels.between(0, 2).all()
+    silenced = decisions[~decisions.emitted & decisions.policy.str.contains("learning|frozen")]
+    assert (silenced.moved_channels > 0).all()
+    assert "moved_channels" not in results[1]["decisions.csv"]
+
+
+def test_usual_sizes_ignore_annotated_and_later_instants():
+    first, start = pd.to_datetime(["2000-01-01", "2000-01-31"])
+    event = pd.to_datetime(["2000-01-10", "2000-01-12"])
+    intervals = pd.DataFrame({"channel": ["x"], "start": [event[0]], "end": [event[1]]})
+    seen = []
+
+    def descriptor(time):
+        seen.append(time)
+        # Channel 1 grows from 0 to 300. Channel 2 never moves.
+        return np.array([(time - first) / (start - first) * 300] * 3 + [0.0] * 3)
+
+    usual = usual_sizes(descriptor, intervals, first=first, start=start, window=HOUR)
+    # About 1 % of the quiet instants go beyond the limit: the last three, from 297 to 299.
+    assert usual[0] == pytest.approx(297, abs=1)
+    assert usual[1] == 0
+    assert first <= min(seen) and max(seen) < start
+    assert not any(event[0] <= time <= event[1] + HOUR for time in seen)
+    assert len(seen) == 279  # One every 2.4 hours; 21 of them see the event.
+
+
+def test_usual_sizes_need_enough_quiet_instants():
+    first, start = pd.to_datetime(["2000-01-01", "2000-01-31"])
+    always = pd.DataFrame({"channel": ["x"], "start": [first], "end": [start]})
+    with pytest.raises(ValueError, match="quiet"):
+        usual_sizes(lambda time: np.zeros(3), always, first=first, start=start, window=HOUR)
 
 
 def test_loaders_stop_before_the_limit(tmp_path):

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from esa_audit.descriptors import channel_size
 from esa_audit.replay import Decision, FeedbackLabel
 
 
@@ -29,14 +30,20 @@ class NearestMemory:
         contrast: bool,
         learning: bool = True,
         examples: Sequence[Example] = (),
+        usual: np.ndarray | None = None,
     ) -> None:
-        """Start with labeled history and descriptors indexed by notification ID."""
+        """Start with labeled history and descriptors indexed by notification ID.
+
+        `usual` is the largest normal size of each channel. If given, only the channels that
+        go beyond it are compared.
+        """
         if not threshold >= 0:
             raise ValueError("Threshold must be non-negative")
         self._threshold = threshold
         self._contrast = contrast
         self._learning = learning
         self._vectors = vectors
+        self._usual = usual
         self._examples: dict[str, Example] = {}
         self._size = None
         for vector in vectors.values():
@@ -65,6 +72,18 @@ class NearestMemory:
             raise ValueError(f"Missing vector for notification {notification_id}")
         return self._vectors[notification_id]
 
+    def _distances(self, vector: np.ndarray) -> np.ndarray:
+        """Return the root mean square difference with each example."""
+        examples = np.stack([e.vector for e in self._examples.values()])
+        differences = examples - vector
+        if self._usual is None:
+            # `vecdot` gives bit for bit the norm that the operator tool shows; `axis=1` does not.
+            return np.sqrt(np.vecdot(differences, differences)) / np.sqrt(vector.size)
+        # A channel counts if it stands out in the alert or in the example.
+        counts = (channel_size(examples) > self._usual) | (channel_size(vector) > self._usual)
+        squares = np.square(channel_size(differences))
+        return np.sqrt((squares * counts).sum(axis=1) / counts.sum(axis=1))
+
     def decide(self, notification_id: int, time: pd.Timestamp) -> Decision:
         """Emit unless a known normal example justifies silence."""
         vector = self._vector(notification_id).astype(float, copy=False)
@@ -73,9 +92,9 @@ class NearestMemory:
 
         if not self._examples:
             return Decision(True)
-        differences = np.stack([e.vector for e in self._examples.values()]) - vector
-        # `vecdot` gives bit for bit the norm that the operator tool shows; `axis=1` does not.
-        distances = np.sqrt(np.vecdot(differences, differences)) / np.sqrt(vector.size)
+        if self._usual is not None and not (channel_size(vector) > self._usual).any():
+            return Decision(True)  # Nothing stands out, so there is nothing to recognize.
+        distances = self._distances(vector)
         is_normal = np.array([e.label == "normal" for e in self._examples.values()])
         to_normals = np.where(is_normal, distances, np.inf)
         nearest = int(to_normals.argmin())  # The first one added wins a tie.

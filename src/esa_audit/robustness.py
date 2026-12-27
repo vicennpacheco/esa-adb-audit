@@ -41,6 +41,7 @@ def run_robustness(
     test_start: pd.Timestamp,
     probabilities: Sequence[float],
     seeds: Sequence[int],
+    usual: np.ndarray | None = None,
 ) -> pd.DataFrame:
     """Return individual trials and the worst single live attack per memory.
 
@@ -104,7 +105,11 @@ def run_robustness(
                 example = replace(example, label=label)
             initial.append(example)
         memory = NearestMemory(
-            vectors, threshold=threshold, contrast=policy == "contrast", examples=initial
+            vectors,
+            threshold=threshold,
+            contrast=policy == "contrast",
+            examples=initial,
+            usual=usual,
         )
         return result(score(answers, memory), policy, scenario, **metadata)
 

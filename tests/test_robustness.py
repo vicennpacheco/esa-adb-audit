@@ -131,6 +131,16 @@ def test_worst_single_lie_and_contrast():
     assert (worst.repeated == 0).all()
 
 
+def test_the_memory_can_compare_only_the_channels_that_stand_out():
+    data = synthetic()
+    data["vectors"] = {i: np.repeat(v, 3) for i, v in data["vectors"].items()}
+    data["examples"] = [Example("H@0h", np.zeros(3), "anomaly")]
+    # Nothing goes beyond a usual size of 9, so every alert is emitted.
+    runs = run_robustness(**data, usual=np.array([9.0]))
+    assert (runs.lost == 0).all()
+    assert (runs.repeated == 1).all()
+
+
 def test_summary_keeps_denominators_and_even_seed_medians():
     data = synthetic()
     data.update(seeds=[0, 1], probabilities=[0.5])

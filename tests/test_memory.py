@@ -77,3 +77,50 @@ def test_invalid_memory_inputs():
     policy.learn(1, "normal", NOW)
     with pytest.raises(ValueError):
         policy.learn(1, "normal", NOW)
+
+
+# Two channels with three numbers each. Normally neither goes beyond a size of 1.
+USUAL = np.ones(2)
+
+
+def channels(first, second):
+    return np.repeat([float(first), float(second)], 3)
+
+
+def decide(alert, *examples, threshold=0.5, **options):
+    policy = NearestMemory(
+        {1: alert}, threshold=threshold, contrast=True, examples=examples, **options
+    )
+    return policy.decide(1, NOW)
+
+
+def test_quiet_channels_no_longer_hide_a_difference():
+    # The alert moves channel 1 only, and the past rare moves it half as much.
+    alert, rare = channels(4, 0), Example("rare", channels(2, 0), "normal")
+    assert decide(alert, rare, threshold=1.5) == Decision(False, "rare")  # 2 / sqrt(2)
+    assert decide(alert, rare, threshold=1.5, usual=USUAL) == Decision(True)  # 2
+    assert decide(alert, rare, threshold=2, usual=USUAL) == Decision(False, "rare")
+
+
+def test_a_channel_that_only_moved_in_the_past_case_also_counts():
+    rare = Example("rare", channels(4, 4), "normal")
+    # Channel 1 matches exactly, but the rare also moved channel 2: 4 / sqrt(2).
+    assert decide(channels(4, 0), rare, threshold=2.8, usual=USUAL) == Decision(True)
+    assert decide(channels(4, 0), rare, threshold=2.9, usual=USUAL) == Decision(False, "rare")
+
+
+def test_an_alert_where_nothing_stands_out_is_emitted():
+    rare = Example("rare", channels(1, -1), "normal")
+    assert decide(rare.vector, rare) == Decision(False, "rare")
+    assert decide(rare.vector, rare, usual=USUAL) == Decision(True)  # Exactly usual, not beyond.
+
+
+def test_contrast_and_learning_also_use_the_channels_that_stand_out():
+    rare = Example("rare", channels(4, 0), "normal")
+    fault = Example("fault", channels(4.1, 0), "anomaly")
+    alert = channels(4.2, 0)
+    assert decide(alert, rare, usual=USUAL) == Decision(False, "rare")
+    assert decide(alert, rare, fault, usual=USUAL) == Decision(True)
+    policy = NearestMemory({1: alert, 2: alert}, threshold=0, contrast=True, usual=USUAL)
+    policy.learn(1, "normal", NOW)
+    assert policy.decide(2, NOW) == Decision(False, "notification:1")

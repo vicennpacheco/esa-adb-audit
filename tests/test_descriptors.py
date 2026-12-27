@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from esa_audit.descriptors import simple_descriptor
+from esa_audit.descriptors import channel_size, simple_descriptor
 
 TIMES = pd.date_range("2000", periods=6, freq="30s").as_unit("us")
 MINUTE = pd.Timedelta("1min")
@@ -42,3 +42,9 @@ def test_magnitude_is_preserved_and_missing_channels_stay_unknown():
 def test_invalid_scale(value):
     with pytest.raises(ValueError):
         describe(pd.DataFrame({"x": np.ones(6)}, index=TIMES), pd.Series({"x": value}))
+
+
+def test_channel_size_is_the_root_mean_square_of_its_three_numbers():
+    vector = np.array([3.0, 0, 0, 1, -1, 1])
+    np.testing.assert_allclose(channel_size(vector), [np.sqrt(3), 1])
+    np.testing.assert_allclose(channel_size(np.stack([vector, -vector])), [[np.sqrt(3), 1]] * 2)
