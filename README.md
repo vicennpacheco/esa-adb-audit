@@ -32,3 +32,7 @@ The tests do not need the dataset. Tests that use the real labels are skipped wh
 ## Data and credits
 
 The telemetry comes from the *ESA Anomaly Dataset* ([doi:10.5281/zenodo.15237121](https://doi.org/10.5281/zenodo.15237121)), published under [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/). It is not included in this repository. This project is independent and is not affiliated with or endorsed by ESA.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The dataset keeps its own license.
