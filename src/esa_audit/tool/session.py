@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import sqlite3
 import threading
 from datetime import UTC, datetime
@@ -15,6 +16,7 @@ from esa_audit.memory import TIE, NearestMemory
 from esa_audit.tool.sources import Source
 
 Answer = Literal["normal", "anomaly", "withdrawn"]
+Tip = tuple[int, str]  # how many entries a run has and the hash of the last one
 SIGNALS = 3  # channels plotted for each alert
 
 # Answers are only ever added, so a correction keeps the previous one. The latest one counts.
@@ -47,8 +49,42 @@ def _digest(*fields) -> str:
     return hashlib.sha256(json.dumps(fields, separators=(",", ":")).encode()).hexdigest()
 
 
-def verify_chain(db: sqlite3.Connection, run: int, source: str) -> tuple[int, str]:
-    """Replay the shared sequence of decisions and answers. Return its length and tip."""
+def tips_path(database: Path) -> Path:
+    """Return the small file next to the database that remembers where each run ended."""
+    return database.with_name(database.name + ".tips.json")
+
+
+def read_tips(database: Path) -> dict[int, Tip]:
+    """Return the last entry remembered for each run, or nothing if there is no file."""
+    path = tips_path(database)
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        return {int(run): (count, digest) for run, (count, digest) in saved.items()}
+    except FileNotFoundError:
+        return {}
+    except (ValueError, TypeError, AttributeError) as error:
+        raise BrokenChain(f"Cannot read {path}, which remembers how each run ended.") from error
+
+
+def write_tips(database: Path, tips: dict[int, Tip]) -> None:
+    """Replace the file in one step, so a power cut leaves the old one or the new one."""
+    path = tips_path(database)
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8") as file:
+        json.dump(tips, file)
+        file.flush()
+        os.fsync(file.fileno())  # Reach the disk before taking the place of the old file.
+    os.replace(temporary, path)
+
+
+def verify_chain(
+    db: sqlite3.Connection, run: int, source: str, remembered: Tip | None = None
+) -> Tip:
+    """Replay the shared sequence of decisions and answers. Return its length and tip.
+
+    The remembered entry must be in the chain. Newer ones may follow it: the database is
+    saved first, so a power cut can leave it ahead of the file, but never behind.
+    """
     rows = db.execute(
         "SELECT position, 'decision', notification_id, emitted, evidence, NULL, digest "
         "FROM decisions WHERE run_id = ? UNION ALL "
@@ -57,25 +93,33 @@ def verify_chain(db: sqlite3.Connection, run: int, source: str) -> tuple[int, st
         (run, run),
     )
     count, previous = 0, _digest(run, source)
+    found = remembered in (None, (count, previous))
     for position, kind, *fields, digest in rows:
         count += 1
         if position != count or digest != _digest(previous, position, kind, *fields):
             raise BrokenChain(f"Broken chain in run {run} at entry {count}.")
         previous = digest
+        found = found or remembered == (count, digest)
+    if not found:
+        raise BrokenChain(
+            f"Broken chain in run {run}: entry {remembered[0]}, the last one remembered "
+            f"outside the database, is missing or different. The database has {count}."
+        )
     return count, previous
 
 
-def verify_database(db: sqlite3.Connection) -> dict[int, tuple[int, str]]:
+def verify_database(db: sqlite3.Connection, remembered: dict[int, Tip]) -> dict[int, Tip]:
     """Check all saved runs, including those from before a restart."""
     for table in ("answers", "decisions"):
         columns = db.execute(f"PRAGMA table_info({table})")
         if "digest" not in {row[1] for row in columns}:
             raise ValueError("Missing audit hashes. Keep this file and use a new --db path.")
     runs = dict(db.execute("SELECT run_id, source FROM runs"))
-    for (run,) in db.execute("SELECT run_id FROM answers UNION SELECT run_id FROM decisions"):
+    used = db.execute("SELECT run_id FROM answers UNION SELECT run_id FROM decisions")
+    for run in [run for (run,) in used] + list(remembered):
         if run not in runs:
             raise BrokenChain(f"Broken chain in run {run}: missing run.")
-    return {run: verify_chain(db, run, source) for run, source in runs.items()}
+    return {run: verify_chain(db, run, runs[run], remembered.get(run)) for run in runs}
 
 
 class NotArrived(LookupError):
@@ -115,12 +159,18 @@ class Session:
         self._recommend = recommend
         self._notes = source.notes.set_index("notification_id").sort_values("decision_time")
         self._lock = threading.RLock()
+        self._database = database
         self._db = sqlite3.connect(database, check_same_thread=False)
         try:
             if not self._db.execute("SELECT 1 FROM sqlite_master").fetchone():
                 self._db.executescript(_SCHEMA)
-            verify_database(self._db)
-        except (ValueError, sqlite3.Error):
+            remembered = read_tips(database)
+            tips = verify_database(self._db, remembered)
+            # Runs saved by older versions: nothing says whether their last entries are gone.
+            self.unchecked = sorted(tips.keys() - remembered.keys())
+            if tips != remembered:
+                write_tips(database, tips)
+        except (OSError, ValueError, sqlite3.Error):
             self.close()
             raise
         self._fingerprint = fingerprint(source, recommend=recommend)
@@ -134,47 +184,73 @@ class Session:
 
     def restart(self) -> None:
         """Start a new empty run. Earlier runs stay in the database."""
-        with self._lock, self._db:
-            row = (self._fingerprint, self._source.start.isoformat())
-            self._run = self._db.execute(
-                "INSERT INTO runs (source, clock) VALUES (?, ?)", row
-            ).lastrowid
+        with self._lock:
+            with self._db:
+                self._db.execute("BEGIN IMMEDIATE")
+                verify_database(self._db, read_tips(self._database))
+                row = (self._fingerprint, self._source.start.isoformat())
+                self._run = self._db.execute(
+                    "INSERT INTO runs (source, clock) VALUES (?, ?)", row
+                ).lastrowid
+            self._remember(0, _digest(self._run, self._fingerprint))
 
     def advance(self) -> None:
         """Move time forward to the next alert and decide whether to show it."""
-        with self._lock, self._db:
-            count, previous = self._verified_history()
-            waiting = self._notes.index.difference(list(self._decisions()), sort=False)
-            clock = self._source.end
-            if len(waiting):
-                notification_id = int(waiting[0])
-                clock = self._notes.decision_time[notification_id]
-                self._decide(notification_id, clock, count + 1, previous)
-            self._db.execute(
-                "UPDATE runs SET clock = ? WHERE run_id = ?", (clock.isoformat(), self._run)
-            )
+        with self._lock:
+            with self._db:
+                count, digest = self._verified_history("IMMEDIATE")
+                waiting = self._notes.index.difference(list(self._decisions()), sort=False)
+                clock = self._source.end
+                if len(waiting):
+                    notification_id = int(waiting[0])
+                    clock = self._notes.decision_time[notification_id]
+                    count += 1
+                    digest = self._decide(notification_id, clock, count, digest)
+                self._db.execute(
+                    "UPDATE runs SET clock = ? WHERE run_id = ?", (clock.isoformat(), self._run)
+                )
+            self._remember(count, digest)
 
-    def _verified_history(self) -> tuple[int, str]:
-        # Keep other writers out between checking the history and appending to it.
-        self._db.execute("BEGIN IMMEDIATE")
-        return verify_chain(self._db, self._run, self._fingerprint)
+    def _verified_history(self, mode: Literal["DEFERRED", "IMMEDIATE"]) -> Tip:
+        """Check the run inside a transaction, so what follows uses the data just checked.
+
+        Use IMMEDIATE before adding an entry, to keep other writers out until it is saved.
+        """
+        # Read the file first: another program may save a newer entry in between.
+        remembered = read_tips(self._database).get(self._run)
+        self._db.execute(f"BEGIN {mode}")
+        return verify_chain(self._db, self._run, self._fingerprint, remembered)
+
+    def _remember(self, count: int, digest: str) -> None:
+        """Note the last entry outside the database, once the database has saved it."""
+        write_tips(self._database, read_tips(self._database) | {self._run: (count, digest)})
 
     def answer(self, notification_id: int, label: Answer) -> None:
         """Save what the operator says about an alert. It affects later decisions only."""
-        with self._lock, self._db:
-            count, previous = self._verified_history()
-            self._require(notification_id)
-            saved = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
-            fields = (notification_id, label, self._clock().isoformat(), saved)
-            digest = _digest(previous, count + 1, "answer", *fields)
-            self._db.execute(
-                "INSERT INTO answers VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (self._run, *fields, count + 1, digest),
-            )
+        with self._lock:
+            with self._db:
+                count, previous = self._verified_history("IMMEDIATE")
+                self._require(notification_id)
+                saved = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+                fields = (notification_id, label, self._clock().isoformat(), saved)
+                digest = _digest(previous, count + 1, "answer", *fields)
+                self._db.execute(
+                    "INSERT INTO answers VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (self._run, *fields, count + 1, digest),
+                )
+            self._remember(count + 1, digest)
 
     def _clock(self) -> pd.Timestamp:
-        row = self._db.execute("SELECT clock FROM runs WHERE run_id = ?", (self._run,))
-        return pd.Timestamp(row.fetchone()[0])
+        """Rebuild the time from the decisions, because the saved clock is not in the chain.
+
+        The saved one only tells whether the operator went past the last alert to the end.
+        """
+        decided = list(self._decisions())
+        if len(decided) == len(self._notes):
+            row = self._db.execute("SELECT clock FROM runs WHERE run_id = ?", (self._run,))
+            if row.fetchone()[0] == self._source.end.isoformat():
+                return self._source.end
+        return self._notes.decision_time[decided].max() if decided else self._source.start
 
     def _decisions(self) -> dict[int, tuple[bool, dict]]:
         rows = self._db.execute(
@@ -204,13 +280,15 @@ class Session:
         memory = NearestMemory(
             self._source.vectors, threshold=config.threshold, contrast=config.contrast
         )
+        clock = self._clock()
         for notification_id, label in self._answers().items():
-            memory.learn(notification_id, label, self._clock())
+            memory.learn(notification_id, label, clock)
         return memory
 
     def _decide(
         self, notification_id: int, time: pd.Timestamp, position: int, previous: str
-    ) -> None:
+    ) -> str:
+        """Record the memory's decision about an alert and return the entry's hash."""
         decision = self._memory().decide(notification_id, time)
         evidence = self._evidence(notification_id)
         would_hold = not decision.emit
@@ -224,6 +302,7 @@ class Session:
             "INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
             (self._run, *fields, position, digest),
         )
+        return digest
 
     def _closest(self, emitted: bool, evidence: dict) -> tuple[int | None, str | None]:
         """Return the past case shown beside this alert and its answer at decision time."""
@@ -285,7 +364,8 @@ class Session:
 
     def state(self) -> dict:
         """Describe everything known at the current time, and nothing after it."""
-        with self._lock:
+        with self._lock, self._db:
+            self._verified_history("DEFERRED")
             source, clock = self._source, self._clock()
             labels = [
                 label
@@ -309,7 +389,8 @@ class Session:
 
     def detail(self, notification_id: int) -> dict:
         """Return one alert with its signals, its explanation and every answer given to it."""
-        with self._lock:
+        with self._lock, self._db:
+            self._verified_history("DEFERRED")
             emitted, evidence = self._require(notification_id)
             case, case_label = self._closest(emitted, evidence)
             shown = [notification_id] if case is None else [notification_id, case]

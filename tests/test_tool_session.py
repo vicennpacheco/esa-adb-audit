@@ -10,7 +10,15 @@ import pytest
 from esa_audit.experiment import Config
 from esa_audit.memory import Example, NearestMemory
 from esa_audit.tool.__main__ import main
-from esa_audit.tool.session import NotArrived, Session, _digest, distance, fingerprint
+from esa_audit.tool.session import (
+    BrokenChain,
+    NotArrived,
+    Session,
+    _digest,
+    distance,
+    fingerprint,
+    tips_path,
+)
 from esa_audit.tool.sources import Source
 
 HOUR = pd.Timedelta("1h")
@@ -459,3 +467,154 @@ def test_older_chain_without_would_hold_still_verifies_and_resumes(db, capsys):
     assert [a["would_hold"] for a in alerts] == [False, True]
     assert resumed.detail(1)["comparison"]["label_then"] == "normal"
     resumed.close()
+
+
+def edit_database(db, *statements):
+    with closing(sqlite3.connect(db)) as connection, connection:
+        for statement in statements:
+            connection.execute(statement)
+
+
+def saved_session(db):
+    """Save three entries: a decision, its answer and a second decision."""
+    session = Session(source(0, 0, 0), db)
+    session.advance()
+    session.answer(0, "normal")
+    session.advance()
+    return session
+
+
+@pytest.mark.parametrize(
+    "edits",
+    [
+        ["DELETE FROM decisions WHERE position = 3"],
+        ["DELETE FROM decisions WHERE position = 3", "DELETE FROM answers"],
+        ["DELETE FROM decisions", "DELETE FROM answers"],
+        ["DELETE FROM decisions", "DELETE FROM answers", "DELETE FROM runs"],
+    ],
+)
+def test_losing_the_last_entries_is_detected(db, capsys, edits):
+    saved_session(db).close()
+    edit_database(db, *edits)
+    with pytest.raises(BrokenChain, match="run 1"):
+        Session(source(0, 0, 0), db)
+    assert main(["--verify", "--db", str(db)]) == 1
+    assert "Broken chain in run 1" in capsys.readouterr().err
+
+
+def test_losing_the_last_answer_is_detected_while_running(db):
+    session = saved_session(db)
+    session.answer(1, "anomaly")
+    edit_database(db, "DELETE FROM answers WHERE answer_id = 4")
+    for action in (session.advance, session.restart, session.state, lambda: session.detail(1)):
+        with pytest.raises(BrokenChain, match="run 1"):
+            action()
+    session.close()
+
+
+def test_a_rewritten_ending_with_valid_hashes_is_detected(db):
+    session = saved_session(db)
+    session.answer(1, "anomaly")
+    session.close()
+    with closing(sqlite3.connect(db)) as connection, connection:
+        previous = connection.execute("SELECT digest FROM decisions WHERE position = 3")
+        clock, saved = connection.execute(
+            "SELECT clock, saved_at FROM answers WHERE answer_id = 4"
+        ).fetchone()
+        digest = _digest(previous.fetchone()[0], 4, "answer", 1, "normal", clock, saved)
+        connection.execute(
+            "UPDATE answers SET label = 'normal', digest = ? WHERE answer_id = 4", (digest,)
+        )
+    with pytest.raises(BrokenChain, match="run 1"):
+        Session(source(0, 0, 0), db)
+
+
+def test_a_database_ahead_of_the_remembered_entry_is_valid(db, capsys):
+    session = saved_session(db)
+    before = tips_path(db).read_bytes()
+    session.answer(1, "anomaly")
+    session.close()
+    after = tips_path(db).read_bytes()
+    tips_path(db).write_bytes(before)  # As if the power had failed between both writes.
+
+    assert main(["--verify", "--db", str(db)]) == 0
+    assert "4 entries" in capsys.readouterr().out
+    assert tips_path(db).read_bytes() == before  # Verifying only reads.
+    Session(source(0, 0, 0), db).close()
+    assert tips_path(db).read_bytes() == after
+
+
+def test_a_failed_write_keeps_the_previous_remembered_entry(db, monkeypatch):
+    session = saved_session(db)
+    before = tips_path(db).read_bytes()
+
+    def fail(*_):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("esa_audit.tool.session.os.replace", fail)
+        with pytest.raises(OSError, match="disk full"):
+            session.answer(1, "anomaly")
+    assert tips_path(db).read_bytes() == before
+    session.close()
+    assert len(Session(source(0, 0, 0), db).detail(1)["history"]) == 1
+
+
+def test_an_older_database_opens_but_says_its_ending_is_unchecked(db, capsys):
+    session = saved_session(db)
+    assert session.unchecked == []
+    session.close()
+    tips_path(db).unlink()
+
+    assert main(["--verify", "--db", str(db)]) == 0
+    assert "cannot tell whether the last entries of run 1" in capsys.readouterr().err
+    assert not tips_path(db).exists()
+    session = Session(source(0, 0, 0), db)
+    assert session.unchecked == [1]
+    session.close()
+    session = Session(source(0, 0, 0), db)  # The first opening created the file.
+    assert session.unchecked == []
+    session.close()
+
+
+@pytest.mark.parametrize("content", ["", "[]", '{"1": 3}', '{"x": [1, "a"]}'])
+def test_an_unreadable_tips_file_is_not_ignored(db, content):
+    saved_session(db).close()
+    tips_path(db).write_text(content, encoding="utf-8")
+    with pytest.raises(BrokenChain, match="tips.json"):
+        Session(source(0, 0, 0), db)
+
+
+def test_changing_the_saved_clock_reveals_nothing(db):
+    session = saved_session(db)
+    before, detail = session.state(), session.detail(1)
+    assert detail["signals"][0]["since"] == []
+    edit_database(db, f"UPDATE runs SET clock = '{TIMES[-1].isoformat()}'")
+    assert session.state() == before
+    assert session.detail(1) == detail
+    session.close()
+
+    session = Session(source(0, 0, 0), db)
+    assert session.state() == before
+    session.answer(1, "normal")
+    assert pd.Timestamp(session.detail(1)["history"][0]["clock"], unit="ms") == TIMES[20]
+    session.close()
+
+
+def test_the_end_of_the_recording_is_kept_after_closing(db):
+    session = Session(source(0), db)
+    session.advance()
+    session.advance()
+    session.close()
+    session = Session(source(0), db)
+    assert session.state()["finished"]
+    session.close()
+
+
+def test_altered_records_are_never_shown(db):
+    session = saved_session(db)
+    edit_database(db, "UPDATE answers SET label = 'anomaly'")
+    for action in (session.state, lambda: session.detail(0)):
+        with pytest.raises(BrokenChain, match="run 1"):
+            action()
+    session.close()

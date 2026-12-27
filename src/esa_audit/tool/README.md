@@ -54,16 +54,21 @@ Add `--recommend` if you want recommend-only mode on Mission1 training telemetry
 
 - It uses the same `NearestMemory` and descriptor as the evaluation. An alert is held back (or flagged as *would hold back* under `--recommend`) if a normal case is within the limit and every known fault is further away.
 - Each decision uses only the telemetry and answers available at that moment, and is never rewritten. In default mode, if a later answer would change an old silence, the alert is flagged for another look.
-- Answers go to a SQLite file (`data/tool.sqlite`, or `--db FILE`). Corrections are added, so the earlier answer stays. Restarting rebuilds the memory from that file.
+- Answers go to a SQLite file (`data/tool.sqlite`, or `--db FILE`), with a small `.tips.json` file next to it. Corrections are added, so the earlier answer stays. Restarting rebuilds the memory from that file.
 - It listens only on this computer and loads nothing from the internet: plain HTML, CSS and JavaScript, with all UI strings in `static/texts.json`.
 
 ## Check the history
 
-Run `uv run --extra tool python -m esa_audit.tool --verify --db data/tool.sqlite` to check every run without loading telemetry. Save the output separately when you stop. Compare it before resuming to spot missing or changed entries at the end.
+Run `uv run --extra tool python -m esa_audit.tool --verify --db data/tool.sqlite` to check every run without loading telemetry.
+Each run links decisions (including whether the memory would have held back the alert) and answers in order with SHA-256. Databases created before `--recommend` continue to verify and open cleanly. The tool refuses to open a broken chain, and checks it again before showing or adding anything. For an older database without hashes, keep the original and start with a new `--db` path. Its past cannot be verified.
 
-Each run links decisions (including whether the memory would have held back the alert) and answers in order with SHA-256. Databases created before `--recommend` continue to verify and open cleanly. The tool refuses to open a broken chain. This catches accidental edits, but someone who can rewrite the file can recompute the hashes or remove the last entries. For an older database without hashes, keep the original and start with a new `--db` path. Its past cannot be verified.
+The file `tool.sqlite.tips.json` remembers how many entries each run has and the hash of the last one, so losing the end of the history is also detected. Keep both files together when you move or copy them. To start from nothing, use a new `--db` path. If the file is missing, for example with a database from an older version, the tool opens it with a warning: it cannot tell whether the last entries were removed. It then creates the file and checks from there on.
 
-POST requests require JSON and the page's exact `Origin`, including the port. Without it the tool cannot check where a browser request came from. With curl, supply e.g. `-H 'Origin: http://127.0.0.1:8000'` when using that address. Local programs can set this header freely.
+This catches accidents. **It does not protect against someone who controls the computer**, who can rewrite both files and recompute the hashes. For that, save the output of `--verify` somewhere else when you stop, and compare it before resuming.
+
+The time shown comes from the recorded decisions, so editing the saved clock reveals nothing.
+
+POST requests require JSON and the page's exact `Origin`, including the port. Without it the tool cannot check where a browser request came from. With curl, supply e.g. `-H 'Origin: http://127.0.0.1:8000'` when using that address. Local programs can set this header freely. Bodies over 1,024 bytes and unknown fields are refused; `advance` and `restart` take an empty object, `{}`.
 
 ## Limits
 

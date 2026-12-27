@@ -1,11 +1,11 @@
 """HTTP interface over a session. It only listens to pages served from this computer."""
 
 from importlib.resources import files
-from typing import Annotated
 
-from fastapi import Body, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from esa_audit.tool.session import Answer, BrokenChain, NotArrived, Session
@@ -16,12 +16,29 @@ HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store",
 }
+MAX_BODY = 1024  # bytes; the longest request the page sends takes about 20
+
+
+class NoFields(BaseModel):
+    """A JSON object with no fields. Unknown ones are an error, also in AnswerFields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AnswerFields(NoFields):
+    label: Answer
 
 
 def create_app(session: Session) -> FastAPI:
     """Build the API and the page that uses it."""
     # The automatic documentation page loads scripts from the internet, so it is off.
-    app = FastAPI(title="ESA-ADB Audit operator tool", docs_url=None, redoc_url=None)
+    # FastAPI counts the bytes as they arrive, so a missing Content-Length changes nothing.
+    app = FastAPI(
+        title="ESA-ADB Audit operator tool",
+        docs_url=None,
+        redoc_url=None,
+        max_body_size=MAX_BODY,
+    )
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
@@ -65,17 +82,17 @@ def create_app(session: Session) -> FastAPI:
         return session.detail(notification_id)
 
     @app.post("/api/alerts/{notification_id}/answer")
-    def answer(notification_id: int, label: Annotated[Answer, Body(embed=True)]) -> dict:
-        session.answer(notification_id, label)
+    def answer(notification_id: int, body: AnswerFields) -> dict:
+        session.answer(notification_id, body.label)
         return session.state()
 
     @app.post("/api/advance")
-    def advance() -> dict:
+    def advance(body: NoFields) -> dict:
         session.advance()
         return session.state()
 
     @app.post("/api/restart")
-    def restart() -> dict:
+    def restart(body: NoFields) -> dict:
         session.restart()
         return session.state()
 
