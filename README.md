@@ -22,6 +22,12 @@ uv run pytest
 
 The tests do not need the dataset. Tests that use the real labels are skipped when the files are missing.
 
+To prepare Mission1, download `ESA-Mission1.zip` from [Zenodo](https://zenodo.org/records/15237121) (about 3.8 GB download, 4.5 GB converted) and run:
+
+```
+uv run esa-audit prepare --zip ESA-Mission1.zip --mission mission1 --out data/mission1
+```
+
 ## Planned evaluation protocol
 
 - Parameters will be chosen on training data only, and frozen in a commit before any detector runs on the test period. The number and classes of test events have already been inspected; no detector output has.

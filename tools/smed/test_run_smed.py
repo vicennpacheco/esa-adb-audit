@@ -1,0 +1,462 @@
+"""Synthetic unit and integration tests for the isolated SMED runner."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import run_smed
+
+
+def _make_periodic_channel(
+    start: pd.Timestamp,
+    n_samples: int,
+    *,
+    step_seconds: int = 10,
+    period_samples: int = 50,
+    noise_scale: float = 0.02,
+    seed: int = 42,
+) -> pd.DataFrame:
+    """Create a synthetic periodic channel with small deterministic noise."""
+    rng = np.random.default_rng(seed)
+    idx = np.arange(n_samples, dtype=np.int64)
+    timestamps = pd.date_range(start=start, periods=n_samples, freq=f"{step_seconds}s")
+    signal = np.sin(2.0 * np.pi * idx / period_samples) + rng.normal(
+        0.0, noise_scale, size=n_samples
+    )
+    return pd.DataFrame({"timestamp": timestamps, "value": signal.astype(np.float32)})
+
+
+def _write_labels_csv(path: Path, rows: list[dict[str, str]]) -> None:
+    """Write a minimal ESA-ADB compatible labels.csv file."""
+    columns = ["ID", "Channel", "StartTime", "EndTime"]
+    df = pd.DataFrame(rows, columns=columns)
+    df.to_csv(path, index=False)
+
+
+def test_periodic_signal_detects_injected_anomaly_locally(tmp_path: Path) -> None:
+    """A periodic signal with one injected burst triggers alerts near the burst only."""
+    warmup_start = pd.Timestamp("2006-01-01 00:00:00")
+    n_warmup = 1_400
+    n_score = 1_800
+    step_s = 10
+
+    df = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=step_s, seed=7)
+    score_start = df["timestamp"].iloc[n_warmup]
+    score_end = df["timestamp"].iloc[-1]
+
+    # Inject a distinct anomalous shape well inside the scoring window.
+    anom_start_idx = n_warmup + 1_100
+    anom_end_idx = anom_start_idx + 60
+    df.loc[anom_start_idx : anom_end_idx - 1, "value"] += np.float32(6.0)
+    anom_start_ts = df["timestamp"].iloc[anom_start_idx]
+    anom_end_ts = df["timestamp"].iloc[anom_end_idx]
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    df.to_parquet(channels_dir / "channel_41.parquet", index=False)
+
+    labels_path = tmp_path / "labels.csv"
+    _write_labels_csv(labels_path, [])
+
+    out_path = tmp_path / "active.parquet"
+    exit_code = run_smed.main(
+        [
+            "--channels-dir",
+            str(channels_dir),
+            "--channels",
+            "channel_41",
+            "--mission",
+            "mission1",
+            "--max-gap",
+            "10min",
+            "--warmup-start",
+            warmup_start.isoformat(),
+            "--score-start",
+            score_start.isoformat(),
+            "--score-end",
+            score_end.isoformat(),
+            "--labels",
+            str(labels_path),
+            "--out",
+            str(out_path),
+        ]
+    )
+    assert exit_code == 0
+    assert out_path.exists()
+
+    active = pd.read_parquet(out_path)
+    assert list(active.columns) == ["start", "end"]
+    assert not active.empty
+    assert getattr(active["start"].dtype, "tz", None) is None
+    assert getattr(active["end"].dtype, "tz", None) is None
+    assert (active["start"] <= active["end"]).all()
+    assert (active["end"] <= score_end).all()
+
+    # Alert occurs near the injected anomaly.
+    margin = pd.Timedelta("30min")
+    near_anomaly = (active["end"] >= anom_start_ts - margin) & (
+        active["start"] <= anom_end_ts + margin
+    )
+    assert near_anomaly.any()
+
+    # Alerts do not cover the whole scoring period.
+    total_active = (active["end"] - active["start"]).sum()
+    score_duration = score_end - score_start
+    assert total_active < score_duration * 0.25
+
+
+@pytest.mark.parametrize(
+    ("mission", "bad_score_end"),
+    [
+        ("mission1", "2007-01-01T00:00:01"),
+        ("mission1", "2007-06-01T00:00:00"),
+        ("mission2", "2001-10-01T00:00:01"),
+        ("mission2", "2002-01-01T00:00:00"),
+    ],
+)
+def test_test_split_guard_rejects_after_cutoff_before_reading_channels(
+    tmp_path: Path, mission: str, bad_score_end: str
+) -> None:
+    """Scoring past the mission test cutoff fails immediately before reading any files."""
+    missing_dir = tmp_path / "does_not_exist"
+    missing_labels = tmp_path / "missing_labels.csv"
+    out_path = tmp_path / "active.parquet"
+
+    with pytest.raises(ValueError, match="test cutoff"):
+        run_smed.run_smed_channels(
+            channels_dir=missing_dir,
+            channels=["channel_41"],
+            mission=mission,
+            max_gap=pd.Timedelta("10min"),
+            warmup_start=pd.Timestamp("2000-01-01"),
+            score_start=pd.Timestamp("2000-06-01"),
+            score_end=pd.Timestamp(bad_score_end),
+            labels_path=missing_labels,
+            out_path=out_path,
+        )
+
+    assert not out_path.exists()
+
+
+def test_cli_test_split_guard_exits_nonzero(tmp_path: Path) -> None:
+    """CLI exits with non-zero status when score-end exceeds the mission test cutoff."""
+    with pytest.raises(SystemExit) as exc_info:
+        run_smed.main(
+            [
+                "--channels-dir",
+                str(tmp_path / "missing"),
+                "--channels",
+                "channel_41",
+                "--mission",
+                "mission1",
+                "--max-gap",
+                "10min",
+                "--warmup-start",
+                "2006-01-01T00:00:00",
+                "--score-start",
+                "2006-06-01T00:00:00",
+                "--score-end",
+                "2007-01-01T00:00:01",
+                "--labels",
+                str(tmp_path / "missing.csv"),
+                "--out",
+                str(tmp_path / "active.parquet"),
+            ]
+        )
+    assert exc_info.value.code != 0
+
+
+def test_future_changes_do_not_alter_past_alerts(tmp_path: Path) -> None:
+    """Mutating telemetry and labels in the future does not change earlier alerts."""
+    warmup_start = pd.Timestamp("2006-02-01 00:00:00")
+    n_warmup = 1_400
+    n_score = 2_000
+    step_s = 10
+
+    base_df = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=step_s, seed=11)
+    score_start = base_df["timestamp"].iloc[n_warmup]
+    score_end = base_df["timestamp"].iloc[-1]
+
+    # Inject an early anomaly in scoring.
+    early_idx = n_warmup + 1_000
+    base_df.loc[early_idx : early_idx + 50, "value"] += np.float32(7.0)
+
+    # Mutation point strictly after the early anomaly and its query windows.
+    mutate_idx = n_warmup + 1_500
+    mutate_ts = base_df["timestamp"].iloc[mutate_idx]
+
+    mutated_df = base_df.copy()
+    mutated_df.loc[mutate_idx:, "value"] = np.float32(50.0)
+
+    dir_a = tmp_path / "a"
+    dir_b = tmp_path / "b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    base_df.to_parquet(dir_a / "channel_41.parquet", index=False)
+    mutated_df.to_parquet(dir_b / "channel_41.parquet", index=False)
+
+    labels_a = tmp_path / "labels_a.csv"
+    labels_b = tmp_path / "labels_b.csv"
+    _write_labels_csv(labels_a, [])
+    # Add a future label after score_start in B: must not affect warm-up threshold.
+    _write_labels_csv(
+        labels_b,
+        [
+            {
+                "ID": "id_future",
+                "Channel": "channel_41",
+                "StartTime": (score_start + pd.Timedelta("10min")).isoformat(),
+                "EndTime": (score_start + pd.Timedelta("20min")).isoformat(),
+            }
+        ],
+    )
+
+    active_a = run_smed.run_smed_channels(
+        channels_dir=dir_a,
+        channels=["channel_41"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=labels_a,
+        out_path=tmp_path / "out_a.parquet",
+    )
+    active_b = run_smed.run_smed_channels(
+        channels_dir=dir_b,
+        channels=["channel_41"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=labels_b,
+        out_path=tmp_path / "out_b.parquet",
+    )
+
+    # Up to the very instant of the change, both runs must be in the same alarm state.
+    past_a, past_b = (
+        spans[spans["start"] < mutate_ts].assign(
+            end=lambda x: x["end"].clip(upper=mutate_ts - pd.Timedelta("1us"))
+        )
+        for spans in (active_a, active_b)
+    )
+    assert not past_a.empty
+    pd.testing.assert_frame_equal(past_a, past_b)
+
+
+def test_alarm_starts_when_its_window_is_complete_and_stops_at_a_gap() -> None:
+    """An alarm is dated at the last sample SMED needed, and does not cross a gap."""
+    minute = pd.Timedelta("1min")
+    times = pd.Series(pd.date_range("2006-03-01", periods=130, freq="1min"))
+    times[112:] += pd.Timedelta("30min")  # Telemetry stops after sample 111.
+    first = np.array([0, 5, 10, 15, 20])  # Their last samples are 99, 104, 109, 114 and 119.
+
+    spans = run_smed.windows_to_spans(
+        times, first, np.array([0, 1, 1, 1, 0]), max_gap=pd.Timedelta("10min")
+    )
+    merged = run_smed.merge_spans(spans)
+
+    assert merged["start"].tolist() == [times[104], times[114]]
+    assert merged["end"].tolist() == [times[111], times[114] + 5 * minute - pd.Timedelta("1us")]
+
+
+def test_end_to_end_telemetry_gap_does_not_bridge_gap(tmp_path: Path) -> None:
+    """End-to-end SMED run never produces an active span crossing a gap > max_gap."""
+    warmup_start = pd.Timestamp("2006-04-01 00:00:00")
+    n_warmup = 1_300
+    n_before_gap = 1_100
+    n_after_gap = 500
+    step_s = 10
+
+    df_first = _make_periodic_channel(
+        warmup_start, n_warmup + n_before_gap, step_seconds=step_s, seed=19
+    )
+    last_before_gap = df_first["timestamp"].iloc[-1]
+    gap_duration = pd.Timedelta("45min")
+    first_after_gap = last_before_gap + gap_duration
+
+    df_second = _make_periodic_channel(first_after_gap, n_after_gap, step_seconds=step_s, seed=23)
+    df = pd.concat([df_first, df_second], ignore_index=True)
+
+    # Inject anomaly spanning the samples right before and right after the gap.
+    gap_idx = n_warmup + n_before_gap
+    df.loc[gap_idx - 120 : gap_idx + 120, "value"] += np.float32(8.0)
+
+    score_start = df["timestamp"].iloc[n_warmup]
+    score_end = df["timestamp"].iloc[-1]
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    df.to_parquet(channels_dir / "channel_41.parquet", index=False)
+
+    labels_path = tmp_path / "labels.csv"
+    _write_labels_csv(labels_path, [])
+
+    active = run_smed.run_smed_channels(
+        channels_dir=channels_dir,
+        channels=["channel_41"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=labels_path,
+        out_path=tmp_path / "active.parquet",
+    )
+
+    assert not active.empty
+    # No span may bridge the gap (start <= last_before_gap and end > last_before_gap).
+    bridging = (active["start"] <= last_before_gap) & (active["end"] > last_before_gap)
+    assert not bridging.any()
+    # At least one span occurs before the gap and ends at or before last_before_gap.
+    before = active[active["start"] <= last_before_gap]
+    assert not before.empty
+    assert (before["end"] <= last_before_gap).all()
+
+
+def test_warmup_excludes_labeled_windows(tmp_path: Path) -> None:
+    """Labeled anomalies during warm-up are excluded from the Tukey threshold."""
+    warmup_start = pd.Timestamp("2006-05-01 00:00:00")
+    n_warmup = 1_500
+    n_score = 1_500
+    step_s = 10
+
+    df = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=step_s, seed=31)
+    # Huge anomaly in warm-up.
+    wu_anom_start = 1_000
+    wu_anom_end = 1_080
+    df.loc[wu_anom_start:wu_anom_end, "value"] += np.float32(100.0)
+
+    # Moderate anomaly in scoring.
+    sc_anom_start = n_warmup + 1_000
+    sc_anom_end = sc_anom_start + 50
+    df.loc[sc_anom_start:sc_anom_end, "value"] += np.float32(4.0)
+
+    score_start = df["timestamp"].iloc[n_warmup]
+    score_end = df["timestamp"].iloc[-1]
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    df.to_parquet(channels_dir / "channel_41.parquet", index=False)
+
+    # Without the warm-up label, the huge warm-up anomaly inflates the Tukey threshold.
+    empty_labels = tmp_path / "empty_labels.csv"
+    _write_labels_csv(empty_labels, [])
+    active_unlabeled = run_smed.run_smed_channels(
+        channels_dir=channels_dir,
+        channels=["channel_41"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=empty_labels,
+        out_path=tmp_path / "active_unlabeled.parquet",
+    )
+
+    # With the warm-up anomaly labeled, those windows are excluded and the scoring anomaly fires.
+    with_labels = tmp_path / "with_labels.csv"
+    _write_labels_csv(
+        with_labels,
+        [
+            {
+                "ID": "id_wu",
+                "Channel": "channel_41",
+                "StartTime": df["timestamp"].iloc[wu_anom_start].isoformat(),
+                "EndTime": df["timestamp"].iloc[wu_anom_end].isoformat(),
+            }
+        ],
+    )
+    active_labeled = run_smed.run_smed_channels(
+        channels_dir=channels_dir,
+        channels=["channel_41"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=with_labels,
+        out_path=tmp_path / "active_labeled.parquet",
+    )
+
+    assert active_unlabeled.empty
+    assert not active_labeled.empty
+
+
+def test_multichannel_union_merges_and_handles_empty(tmp_path: Path) -> None:
+    """Multiple channels are unioned into sorted disjoint closed intervals."""
+    warmup_start = pd.Timestamp("2006-06-01 00:00:00")
+    n_warmup = 1_300
+    n_score = 1_600
+    step_s = 10
+
+    df1 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=step_s, seed=41)
+    df2 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=step_s, seed=42)
+
+    # Overlapping anomalies on ch41 and ch42, plus a disjoint one on ch42.
+    df1.loc[n_warmup + 950 : n_warmup + 1_000, "value"] += np.float32(8.0)
+    df2.loc[n_warmup + 970 : n_warmup + 1_020, "value"] += np.float32(8.0)
+    df2.loc[n_warmup + 1_350 : n_warmup + 1_400, "value"] += np.float32(8.0)
+
+    score_start = df1["timestamp"].iloc[n_warmup]
+    score_end = df1["timestamp"].iloc[-1]
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    df1.to_parquet(channels_dir / "channel_41.parquet", index=False)
+    df2.to_parquet(channels_dir / "channel_42.parquet", index=False)
+
+    labels_path = tmp_path / "labels.csv"
+    _write_labels_csv(labels_path, [])
+
+    active = run_smed.run_smed_channels(
+        channels_dir=channels_dir,
+        channels=["channel_41", "channel_42"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=labels_path,
+        out_path=tmp_path / "active.parquet",
+    )
+
+    assert len(active) >= 2
+    # Sorted and strictly disjoint.
+    assert (active["start"].iloc[1:].to_numpy() > active["end"].iloc[:-1].to_numpy()).all()
+    assert (active["end"] <= score_end).all()
+
+
+def test_only_allowed_tsadbench_imports() -> None:
+    """run_smed.py must only import run_algorithm and distance functions from tsadbench."""
+    source_path = Path(run_smed.__file__).resolve()
+    tree = ast.parse(source_path.read_text(encoding="utf-8"))
+
+    allowed_modules = {
+        "tsadbench.detectors.smed.core": {"run_algorithm"},
+        "tsadbench.detectors.smed.distance": {"best_match", "mass", "fft_convolve"},
+    }
+    imported_tsadbench: list[tuple[str, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.startswith("tsadbench"):
+                    pytest.fail(f"Forbidden bare import from tsadbench: {alias.name}")
+        elif (
+            isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("tsadbench")
+        ):
+            allowed_names = allowed_modules.get(node.module)
+            assert allowed_names is not None, f"Forbidden tsadbench module: {node.module}"
+            for alias in node.names:
+                assert alias.name in allowed_names, (
+                    f"Forbidden symbol {alias.name!r} from {node.module}"
+                )
+                imported_tsadbench.append((node.module, alias.name))
+
+    assert ("tsadbench.detectors.smed.core", "run_algorithm") in imported_tsadbench
+    assert ("tsadbench.detectors.smed.distance", "best_match") in imported_tsadbench

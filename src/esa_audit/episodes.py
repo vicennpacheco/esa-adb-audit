@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import heapq
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 
 import numpy as np
 import pandas as pd
@@ -155,7 +155,7 @@ def build_notifications(
             if ep_end_t <= next_t:
                 break
 
-            span_idx = bisect_left(m_e_list, next_t, span_idx, b)
+            span_idx = bisect_right(m_e_list, next_t, span_idx, b)
             span_start = m_s_list[span_idx]
             w_start = max(next_t, span_start)
 
