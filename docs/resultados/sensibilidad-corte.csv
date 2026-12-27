@@ -1,0 +1,5 @@
+smed,memory,config_id,notifications,anomalies,alerted_anomalies,lost_anomalies,baseline_known_rares,avoided_known_rares,random_as_good,random_repeats,lost_ids,verdict
+published,A,gap1h-wait6h-ref168h-t0.5-contrast,135,53,48,2,25,5,25.0,2000.0,id_89:class_2 id_92:class_7,not_useful
+corrected,A,gap1h-wait6h-ref168h-t0.5-contrast,134,53,48,2,25,5,23.0,2000.0,id_89:class_2 id_92:class_7,not_useful
+published,F,gap1h-wait6h-ref168h-t1-contrast,135,53,48,4,25,11,0.0,2000.0,id_194:class_22 id_66:class_22 id_7:class_7 id_89:class_2,not_useful
+corrected,F,gap1h-wait6h-ref168h-t1-contrast,134,53,48,4,25,11,0.0,2000.0,id_194:class_22 id_66:class_22 id_7:class_7 id_89:class_2,not_useful
