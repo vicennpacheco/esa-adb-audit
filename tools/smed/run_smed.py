@@ -34,6 +34,22 @@ def validate_test_guard(mission: str, score_end: pd.Timestamp) -> None:
         raise ValueError(f"{score_end} is after the {mission} test cutoff {TEST_START[mission]}")
 
 
+def validate_mission_folder(
+    mission: str, channels_dir: Path, labels_path: Path, channels: Sequence[str]
+) -> None:
+    """Refuse data from anywhere but the folder of the mission.
+
+    With the wrong folder, the test period of Mission2 would pass as training of Mission1.
+    """
+    channels_dir = channels_dir.resolve()
+    folder = channels_dir.parent
+    if folder.name != mission or labels_path.resolve().parent != folder:
+        raise ValueError(f"Expected the channels and labels of one folder called {mission}")
+    for name in channels:
+        if (channels_dir / f"{name}.parquet").resolve().parent != channels_dir:
+            raise ValueError(f"Channel {name} is outside the {mission} folder")
+
+
 def load_prior_labels(path: Path, score_start: pd.Timestamp) -> pd.DataFrame:
     """Read the annotations of events that ended before scoring starts.
 
@@ -123,6 +139,7 @@ def run_smed_channels(
     period begins exactly at its cutoff.
     """
     validate_test_guard(mission, score_end)
+    validate_mission_folder(mission, channels_dir, labels_path, channels)
     if not warmup_start < score_start < score_end:
         raise ValueError("Expected warmup_start < score_start < score_end")
     labels = load_prior_labels(labels_path, score_start)
