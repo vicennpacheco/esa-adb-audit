@@ -8,8 +8,6 @@ docs/resultados/mission2-protocolo.md.
 """
 
 import argparse
-import hashlib
-import json
 import os
 import platform
 import subprocess
@@ -25,6 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from esa_audit import provenance
 from esa_audit.controls import PerfectClassMemory, random_silence
 from esa_audit.descriptors import channel_size, simple_descriptor
 from esa_audit.evaluation import Rate, Report, compare
@@ -155,13 +154,30 @@ def configurations() -> dict[str, Config]:
     return configs
 
 
+def _load_manifest_and_channels(
+    data: Path, mission: str, *, before: pd.Timestamp
+) -> tuple[Manifest, list[str], dict[str, str]]:
+    """Read label and channel CSVs once, returning the manifest, target channels and SHA-256."""
+    labels, labels_sha = provenance.read_csv_hashed(data / "labels.csv")
+    starts = pd.to_datetime(labels["StartTime"], format="mixed", utc=True).dt.tz_localize(None)
+    types, types_sha = provenance.read_csv_hashed(data / "anomaly_types.csv")
+    channels_table, channels_sha = provenance.read_csv_hashed(data / "channels.csv")
+    manifest = build_manifest(
+        labels[starts < before], types, channels_table, mission=mission, subset="full"
+    )
+    channels = channels_table.loc[channels_table["Target"] == "YES", "Channel"].tolist()
+    hashes = {
+        "labels.csv": labels_sha,
+        "anomaly_types.csv": types_sha,
+        "channels.csv": channels_sha,
+    }
+    return manifest, channels, hashes
+
+
 def load_manifest(data: Path, mission: str, *, before: pd.Timestamp) -> Manifest:
     """Build the event tables from annotations that start before the limit."""
-    labels = pd.read_csv(data / "labels.csv")
-    starts = pd.to_datetime(labels["StartTime"], format="mixed", utc=True).dt.tz_localize(None)
-    types = pd.read_csv(data / "anomaly_types.csv")
-    channels = pd.read_csv(data / "channels.csv")
-    return build_manifest(labels[starts < before], types, channels, mission=mission, subset="full")
+    manifest, _, _ = _load_manifest_and_channels(data, mission, before=before)
+    return manifest
 
 
 def open_telemetry(
@@ -172,19 +188,65 @@ def open_telemetry(
     start: pd.Timestamp,
     end: pd.Timestamp,
     step: pd.Timedelta,
+    hashes: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """Put telemetry in [start, end) on a regular grid, kept on disk to save memory."""
     index = pd.date_range(start, end, freq=step, inclusive="left")
     layout = {"descr": "<f4", "fortran_order": True, "shape": (len(index), len(channels))}
+    channels_root = directory.resolve()
     with path.open("wb") as file:
         np.lib.format.write_array_header_1_0(file, layout)
         for name in channels:
+            channel_path = directory / f"{name}.parquet"
+            if channel_path.resolve().parent != channels_root:
+                raise ValueError(f"Channel {name!r} is outside {directory}")
             # The filter drops later rows while reading, so they never reach this program.
-            channel = pd.read_parquet(
-                directory / f"{name}.parquet", filters=[("timestamp", "<", end)]
+            channel, digest = provenance.read_parquet_hashed(
+                channel_path, filters=[("timestamp", "<", end)]
             )
+            if hashes is not None:
+                hashes[f"{name}.parquet"] = digest
             resample_channel(channel, index).to_numpy(dtype="<f4").tofile(file)
     return pd.DataFrame(np.load(path, mmap_mode="r"), index=index, columns=channels, copy=False)
+
+
+def _load_smed_windows(
+    data: Path,
+    mission: str,
+    windows: Sequence[tuple[pd.Timestamp, pd.Timestamp]],
+) -> tuple[
+    dict[tuple[pd.Timestamp, pd.Timestamp], pd.DataFrame],
+    dict[str, str],
+    dict[str, dict[str, str | None]],
+]:
+    """Read each SMED alarm Parquet once, plus its provenance JSON when available."""
+    smed: dict[tuple[pd.Timestamp, pd.Timestamp], pd.DataFrame] = {}
+    smed_sha256: dict[str, str] = {}
+    smed_provenance: dict[str, dict[str, str | None]] = {}
+    for window in windows:
+        path = data / "smed" / f"{window_name(*window)}.parquet"
+        smed[window], digest = provenance.read_parquet_hashed(path)
+        smed_sha256[path.name] = digest
+        sidecar = path.with_suffix(".json")
+        if not sidecar.is_file():
+            smed_provenance[path.name] = {
+                "status": provenance.ORIGIN_NOT_RECORDED,
+                "file": None,
+                "sha256": None,
+            }
+            continue
+        meta, sidecar_digest = provenance.read_json_hashed(sidecar)
+        if not isinstance(meta, dict) or meta.get("mission") != mission:
+            raise ValueError(f"SMED provenance {sidecar.name} is not for mission {mission}")
+        out_map = meta.get("output_sha256")
+        if not isinstance(out_map, dict) or out_map.get(path.name) != digest:
+            raise ValueError(f"SMED provenance {sidecar.name} does not match {path.name}")
+        smed_provenance[path.name] = {
+            "status": "recorded",
+            "file": sidecar.name,
+            "sha256": sidecar_digest,
+        }
+    return smed, smed_sha256, smed_provenance
 
 
 def confirmed_before(intervals: pd.DataFrame, start: pd.Timestamp) -> pd.DataFrame:
@@ -622,13 +684,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     limit = windows[-1][1]
 
     # Check these first: they come from another program and the rest takes a while.
-    smed_files = {window: data / "smed" / f"{window_name(*window)}.parquet" for window in windows}
-    smed = {window: pd.read_parquet(path) for window, path in smed_files.items()}
+    smed, smed_sha256, smed_provenance = _load_smed_windows(data, mission.name, windows)
 
     args.out.mkdir(parents=True, exist_ok=True)
-    manifest = load_manifest(data, mission.name, before=limit)
-    table = pd.read_csv(data / "channels.csv")
-    channels = table.loc[table["Target"] == "YES", "Channel"].tolist()
+    manifest, channels, labels_sha256 = _load_manifest_and_channels(
+        data, mission.name, before=limit
+    )
+    channels_sha256: dict[str, str] = {}
     grid = open_telemetry(
         data / "channels",
         channels,
@@ -636,6 +698,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         start=args.history_start,
         end=limit,
         step=mission.step,
+        hashes=channels_sha256,
     )
 
     periods = []
@@ -717,9 +780,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         save("robustness", pair, wrong_answers(cases, configs[name], test_start=mission.test_start))
         print(f"{pair}: wrong answers done", flush=True)
 
+    outputs_sha256 = {
+        path.name: provenance.sha256_file(path)
+        for path in sorted(args.out.iterdir())
+        if path.is_file() and path.name != "run.json" and not path.name.startswith(".")
+    }
     metadata = code | {
         "versions": {"python": platform.python_version()}
         | {name: version(name) for name in ("numpy", "pandas", "pyarrow")},
+        "data_dir": data.as_posix(),
         "parameters": {
             "mission": mission.name,
             "grid_step": str(mission.step),
@@ -736,9 +805,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             "operator_error_rates": ERROR_RATES,
             "operator_error_seeds": len(ERROR_SEEDS),
         },
-        "smed_sha256": {
-            path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in smed_files.values()
-        },
+        "labels_sha256": labels_sha256,
+        "channels_sha256": channels_sha256,
+        "smed_sha256": smed_sha256,
+        "smed_provenance": smed_provenance,
+        "outputs_sha256": outputs_sha256,
         "seed": args.seed,
         "configurations": {
             name: {key: str(value) for key, value in vars(config).items()}
@@ -754,7 +825,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "seconds": round(time.perf_counter() - began, 1),
         "peak_memory_mb": round(peak_memory_mb()),
     }
-    (args.out / "run.json").write_text(json.dumps(metadata, indent=2), encoding="utf8")
+    provenance.atomic_write_json(args.out / "run.json", metadata)
 
 
 if __name__ == "__main__":
