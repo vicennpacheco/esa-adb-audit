@@ -2,7 +2,10 @@
 
 import hashlib
 import json
+import os
 import shutil
+import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
@@ -564,3 +567,36 @@ def test_run_json_records_smed_json_hash_when_present(tmp_path):
         sidecar.name: _sha256(sidecar),
         parquets[1].with_suffix(".json").name: "origin not recorded",
     }
+
+
+def _link_dir(link, target):
+    if sys.platform == "win32":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True)
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def test_linked_data_root_works_but_linked_subfolders_are_rejected(tmp_path):
+    real_data = tmp_path / "real_data"
+    write_dataset(real_data / "mission1")
+
+    # Linking the entire data/ folder (worktree layout) resolves consistently inside mission1.
+    worktree_data = tmp_path / "worktree" / "data"
+    worktree_data.parent.mkdir()
+    _link_dir(worktree_data, real_data)
+    tables = run(worktree_data / "mission1", tmp_path / "out_ok", "--configs", TRANSFERRED[0])
+    assert not tables["summary.csv"].empty
+
+    # Linking only channels/ (even into another mission1 folder) resolves outside work_m1.
+    work_m1 = write_dataset(tmp_path / "scratch" / "mission1")
+    shutil.rmtree(work_m1 / "channels")
+    _link_dir(work_m1 / "channels", real_data / "mission1" / "channels")
+    with pytest.raises(SystemExit):
+        run(work_m1, tmp_path / "out_bad_ch", "--configs", TRANSFERRED[0])
+
+    # Linking only smed/ outside the mission folder is also rejected.
+    work_m1_smed = write_dataset(tmp_path / "scratch2" / "mission1")
+    shutil.rmtree(work_m1_smed / "smed")
+    _link_dir(work_m1_smed / "smed", real_data / "mission1" / "smed")
+    with pytest.raises(SystemExit):
+        run(work_m1_smed, tmp_path / "out_bad_smed", "--configs", TRANSFERRED[0])

@@ -160,6 +160,54 @@ def configurations() -> dict[str, Config]:
     return configs
 
 
+def _check_inside(path: Path, folder: Path, mission: str) -> Path:
+    resolved = path.resolve()
+    if not resolved.is_relative_to(folder):
+        raise ValueError(f"{path} resolves outside the {mission} folder")
+    return resolved
+
+
+def check_mission_folder(
+    data: Path,
+    mission: str,
+    *,
+    channels: Sequence[str] = (),
+    smed: Sequence[str] = (),
+    require_smed: bool = False,
+) -> Path:
+    """Verify the mission folder name and that every read path resolves inside it."""
+    folder = data.resolve()
+    if folder.name != mission:
+        raise ValueError(f"Expected a folder called {mission}, found {data}")
+    for name in ("labels.csv", "anomaly_types.csv", "channels.csv"):
+        _check_inside(folder / name, folder, mission)
+    channels_dir = _check_inside(folder / "channels", folder, mission)
+    for name in channels:
+        if (channels_dir / f"{name}.parquet").resolve().parent != channels_dir:
+            raise ValueError(f"Channel {name!r} resolves outside the {mission} channels folder")
+    if require_smed or smed:
+        smed_dir = _check_inside(folder / "smed", folder, mission)
+        for name in smed:
+            if (smed_dir / name).resolve().parent != smed_dir:
+                raise ValueError(f"SMED file {name!r} resolves outside the {mission} smed folder")
+    return folder
+
+
+def labels_starting_before(
+    labels: pd.DataFrame, before: pd.Timestamp, *, channels: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """Keep every row of target-channel events whose first channel starts before the limit."""
+    if pd.isna(before):
+        raise ValueError("before must not be NaT")
+    if channels is not None:
+        targets = set(channels.loc[channels["Target"] == "YES", "Channel"])
+        labels = labels[labels["Channel"].isin(targets)]
+    if labels.empty:
+        return labels
+    starts = pd.to_datetime(labels["StartTime"], format="mixed", utc=True).dt.tz_localize(None)
+    return labels[starts.groupby(labels["ID"]).transform("min") < before]
+
+
 def load_manifest(
     data: Path,
     mission: str,
@@ -168,9 +216,11 @@ def load_manifest(
     hashes: dict[str, str] | None = None,
     channels: pd.DataFrame | None = None,
 ) -> Manifest:
-    """Build the event tables from annotations that start before the limit."""
+    """Build the event tables from annotations of events that start before the limit."""
+    folder = data.resolve()
+    for name in ("labels.csv", "anomaly_types.csv", "channels.csv"):
+        _check_inside(folder / name, folder, mission)
     labels, labels_sha = read_csv_hashed(data / "labels.csv")
-    starts = pd.to_datetime(labels["StartTime"], format="mixed", utc=True).dt.tz_localize(None)
     types, types_sha = read_csv_hashed(data / "anomaly_types.csv")
     channels_sha = None
     if channels is None:
@@ -180,7 +230,13 @@ def load_manifest(
         hashes["anomaly_types.csv"] = types_sha
         if channels_sha is not None:
             hashes["channels.csv"] = channels_sha
-    return build_manifest(labels[starts < before], types, channels, mission=mission, subset="full")
+    return build_manifest(
+        labels_starting_before(labels, before, channels=channels),
+        types,
+        channels,
+        mission=mission,
+        subset="full",
+    )
 
 
 def open_telemetry(
@@ -194,6 +250,10 @@ def open_telemetry(
     hashes: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """Put telemetry in [start, end) on a regular grid, kept on disk to save memory."""
+    channels_dir = directory.resolve()
+    for name in channels:
+        if (channels_dir / f"{name}.parquet").resolve().parent != channels_dir:
+            raise ValueError(f"Channel {name!r} resolves outside {channels_dir}")
     index = pd.date_range(start, end, freq=step, inclusive="left")
     layout = {"descr": "<f4", "fortran_order": True, "shape": (len(index), len(channels))}
     with path.open("wb") as file:
@@ -201,7 +261,7 @@ def open_telemetry(
         for name in channels:
             # The filter drops later rows while reading, so they never reach this program.
             channel, digest = read_parquet_hashed(
-                directory / f"{name}.parquet", filters=[("timestamp", "<", end)]
+                channels_dir / f"{name}.parquet", filters=[("timestamp", "<", end)]
             )
             if hashes is not None:
                 hashes[f"{name}.parquet"] = digest
@@ -211,6 +271,8 @@ def open_telemetry(
 
 def confirmed_before(intervals: pd.DataFrame, start: pd.Timestamp) -> pd.DataFrame:
     """Keep the annotations of events already over: the operator confirms them at the end."""
+    if intervals.empty:
+        return intervals
     ends = intervals.groupby("event_id")["end"].transform("max")
     return intervals[ends < start]
 
@@ -247,6 +309,14 @@ def usual_sizes(
     the one the descriptor uses, sees no annotation known by start. The reference period
     before the window may contain annotations, as it does for any alert.
     """
+    if (
+        pd.isna(first)
+        or pd.isna(start)
+        or first.tzinfo is not None
+        or start.tzinfo is not None
+        or not first < start
+    ):
+        raise ValueError(f"Expected timezone-naive first < start, got {first} and {start}")
     intervals = confirmed_before(intervals, start)
     times = pd.date_range(first, start, periods=QUIET_INSTANTS + 1, inclusive="left")
     vectors = [
@@ -620,9 +690,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     mission = MISSIONS[args.mission]
     data = args.data or Path("data") / mission.name
+
+    def check_folder(**extra: Sequence[str]) -> None:
+        try:
+            check_mission_folder(data, mission.name, require_smed=True, **extra)
+        except ValueError as error:
+            parser.error(str(error))
+
     # With the wrong folder, the test period of Mission2 would pass as training of Mission1.
-    if data.resolve().name != mission.name:
-        parser.error(f"Expected a folder called {mission.name}, found {data}")
+    check_folder()
     configs = configurations()
     if args.configs:
         configs = {name: configs[name] for name in args.configs}
@@ -642,6 +718,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     }
     windows = temporal_windows(boundaries, test_start=mission.test_start)
     limit = windows[-1][1]
+    check_folder(smed=[f"{window_name(*w)}.{ext}" for w in windows for ext in ("parquet", "json")])
 
     # Check these first: they come from another program and the rest takes a while.
     smed, smed_sha256, smed_json_sha256 = {}, {}, {}
@@ -653,11 +730,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             sha256_file(sidecar) if sidecar.is_file() else ORIGIN_NOT_RECORDED
         )
 
-    args.out.mkdir(parents=True, exist_ok=True)
     labels_sha256: dict[str, str] = {}
     table, labels_sha256["channels.csv"] = read_csv_hashed(data / "channels.csv")
-    manifest = load_manifest(data, mission.name, before=limit, hashes=labels_sha256, channels=table)
     channels = table.loc[table["Target"] == "YES", "Channel"].tolist()
+    check_folder(channels=channels)
+    args.out.mkdir(parents=True, exist_ok=True)
+    manifest = load_manifest(data, mission.name, before=limit, hashes=labels_sha256, channels=table)
     channels_sha256: dict[str, str] = {}
     grid = open_telemetry(
         data / "channels",

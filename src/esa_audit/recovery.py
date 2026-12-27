@@ -14,7 +14,6 @@ https://github.com/kplabs-pl/ESA-ADB, commit c0b6b7273e3700c22a2fc02187bf2ae293e
 import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
-from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +22,8 @@ import pandas as pd
 from esa_audit.global_std import GlobalStdModel, detect, fit_global_std
 from esa_audit.grid import STEP, flags_to_active, resample_channel
 from esa_audit.manifest import LIGHT_CHANNELS, TEST_START, build_manifest
+from esa_audit.selection import temporal_windows
+from esa_audit.training import check_mission_folder, confirmed_before, labels_starting_before
 
 NORMAL, ANOMALY, RARE, OTHER = 0, 1, 2, 3
 CODES = {"anomaly": ANOMALY, "rare": RARE}  # Any other category is OTHER.
@@ -108,12 +109,16 @@ def fit(grid: pd.DataFrame) -> GlobalStdModel:
 
 def read_labels(data: Path, limit: pd.Timestamp) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return the events and channel intervals that start before the limit."""
+    check_mission_folder(data, "mission1")
     labels = pd.read_csv(data / "labels.csv")
-    starts = pd.to_datetime(labels["StartTime"], format="mixed", utc=True).dt.tz_localize(None)
     types = pd.read_csv(data / "anomaly_types.csv")
     channels = pd.read_csv(data / "channels.csv")
     manifest = build_manifest(
-        labels[starts < limit], types, channels, mission="mission1", subset="full"
+        labels_starting_before(labels, limit, channels=channels),
+        types,
+        channels,
+        mission="mission1",
+        subset="full",
     )
     events = manifest.events.assign(
         label=manifest.events["category"].map(CODES).fillna(OTHER).astype("uint8"),
@@ -125,11 +130,12 @@ def read_labels(data: Path, limit: pd.Timestamp) -> tuple[pd.DataFrame, pd.DataF
 
 def measure(data: Path, boundaries: Sequence[pd.Timestamp] = BOUNDARIES) -> Result:
     """Run GlobalSTD on every window with and without recovered samples."""
-    first, limit = boundaries[0], boundaries[-1]
-    if limit > TEST_START["mission1"]:
-        raise ValueError(f"{limit} is after the test start")
-    events, intervals = read_labels(data, limit)
+    windows = temporal_windows(boundaries, test_start=TEST_START["mission1"])
+    check_mission_folder(data, "mission1")
+    first, limit = windows[0][0], windows[-1][1]
     targets = pd.read_csv(data / "channels.csv").query("Target == 'YES'")["Channel"].tolist()
+    check_mission_folder(data, "mission1", channels=targets)
+    events, intervals = read_labels(data, limit)
     light = [f"channel_{number}" for number in LIGHT_CHANNELS["mission1"]]
     groups = {"full": targets, "light": [name for name in targets if name in light]}
 
@@ -150,15 +156,25 @@ def measure(data: Path, boundaries: Sequence[pd.Timestamp] = BOUNDARIES) -> Resu
         samples["label"], samples["event"] = label_samples(samples["timestamp"], own)
         plain = to_grid(samples, index)
         found = recover(samples)
-        del samples
         grids = {False: plain, True: add_recovered(plain, found)}
 
         flags = {variant: [] for variant in VARIANTS}
         shift = 0.0
-        for start, end in pairwise(boundaries):
-            past = index < start
+        for start, end in windows:
+            past_index = index[index < start]
             now = (index >= start) & (index < end)
-            models = {helped: fit(grid[past]) for helped, grid in grids.items()}
+            confirmed = confirmed_before(intervals, start)
+            own_confirmed = confirmed[confirmed["channel"] == name]
+            past_samples = samples[samples["timestamp"] < start].copy()
+            past_samples["label"], past_samples["event"] = label_samples(
+                past_samples["timestamp"], own_confirmed
+            )
+            past_plain = to_grid(past_samples, past_index)
+            past_grids = {
+                False: past_plain,
+                True: add_recovered(past_plain, recover(past_samples)),
+            }
+            models = {helped: fit(grid) for helped, grid in past_grids.items()}
             before, after = (models[helped] for helped in [False, True])
             moved = max(abs(after.mean - before.mean).item(), abs(after.std - before.std).item())
             shift = max(shift, moved / before.std.item())
@@ -166,6 +182,7 @@ def measure(data: Path, boundaries: Sequence[pd.Timestamp] = BOUNDARIES) -> Resu
                 cells = grids[score_helped].loc[now, ["value"]]
                 found_now = detect(models[fit_helped], cells, tol=TOLERANCE)
                 flags[variant].append(found_now["value"].to_numpy())
+        del samples
 
         flags = {variant: np.concatenate(parts) for variant, parts in flags.items()}
         for variant, (_, score_helped) in VARIANTS.items():

@@ -52,6 +52,10 @@ def git(*arguments: str) -> str:
 
 def validate_test_guard(mission: str, score_end: pd.Timestamp) -> None:
     """Refuse to score any part of the test period."""
+    if mission not in TEST_START:
+        raise ValueError(f"Unknown mission: {mission!r}")
+    if pd.isna(score_end) or score_end.tzinfo is not None:
+        raise ValueError(f"score_end must be a timezone-naive non-NaT timestamp, got {score_end!r}")
     if score_end > TEST_START[mission]:
         raise ValueError(f"{score_end} is after the {mission} test cutoff {TEST_START[mission]}")
 
@@ -88,8 +92,11 @@ def load_prior_labels(source: Path | io.BytesIO, score_start: pd.Timestamp) -> p
 
 def run_windows(values: pd.Series, threshold: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return the label, first sample and distance of each window."""
+    array = np.ascontiguousarray(values.to_numpy(dtype=np.float32, na_value=np.nan))
+    if not np.isfinite(array).all():
+        raise ValueError("Channel values must be finite")
     return run_algorithm(
-        values=np.ascontiguousarray(values, dtype=np.float32),
+        values=array,
         slide_length=SLIDE_LENGTH,
         query_length=QUERY_LENGTH,
         reference_length=REFERENCE_LENGTH,
@@ -109,7 +116,10 @@ def learn_threshold(warmup: pd.DataFrame, labels: pd.DataFrame) -> float:
         annotated |= starts_before_end & ends_after_start
     if annotated.all():
         raise ValueError("No warm-up windows without annotations")
-    low, high = np.percentile(distances[~annotated], [TUKEY_P, 100 - TUKEY_P])
+    clean = distances[~annotated]
+    if not np.isfinite(clean).all():
+        raise ValueError("Warm-up distances must be finite")
+    low, high = np.percentile(clean, [TUKEY_P, 100 - TUKEY_P])
     return high + TUKEY_K * (high - low)
 
 
@@ -162,8 +172,10 @@ def run_smed_channels(
     """
     validate_test_guard(mission, score_end)
     validate_mission_folder(mission, channels_dir, labels_path, channels)
-    if not warmup_start < score_start < score_end:
-        raise ValueError("Expected warmup_start < score_start < score_end")
+    if any(pd.isna(t) or t.tzinfo is not None for t in (warmup_start, score_start)) or not (
+        warmup_start < score_start < score_end
+    ):
+        raise ValueError("Expected timezone-naive warmup_start < score_start < score_end")
 
     # Read Git state now: the working tree may change while SMED runs.
     code = {
@@ -187,6 +199,9 @@ def run_smed_channels(
             raise ValueError(f"Timestamps of {name} are not sorted")
         warmup = channel[(time >= warmup_start) & (time < score_start)]
         scored = channel[time >= score_start]
+        for part, frame in (("warm-up", warmup), ("scoring", scored)):
+            if not np.isfinite(frame["value"].to_numpy(dtype=np.float32, na_value=np.nan)).all():
+                raise ValueError(f"Channel {name} has non-finite values in {part}")
         threshold = learn_threshold(warmup, labels[labels["Channel"] == name])
         alarms, first, _ = run_windows(scored["value"], threshold)
         spans.append(windows_to_spans(scored["timestamp"], first, alarms, max_gap=max_gap))

@@ -715,3 +715,44 @@ def test_provenance_changes_no_alarms(tmp_path: Path) -> None:
     saved = pd.read_parquet(out_path)
     pd.testing.assert_frame_equal(active, expected_before)
     pd.testing.assert_frame_equal(saved, expected_before)
+
+
+@pytest.mark.parametrize("bad_value", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("where", ["warm-up", "scoring"])
+def test_nonfinite_values_raise_value_error_with_channel_name(
+    tmp_path: Path, bad_value: float, where: str
+) -> None:
+    """Any NaN or Inf in warm-up or scoring fails loudly with the channel name."""
+    warmup_start = pd.Timestamp("2006-01-01 00:00:00")
+    df = _make_periodic_channel(warmup_start, 2_600, step_seconds=10, seed=9)
+    idx = 900 if where == "warm-up" else 2_000
+    df.loc[idx, "value"] = np.float32(bad_value)
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    df.to_parquet(channels_dir / "channel_41.parquet", index=False)
+    labels_path = tmp_path / "labels.csv"
+    _write_labels_csv(labels_path, [])
+
+    with pytest.raises(ValueError, match="channel_41"):
+        run_smed.run_smed_channels(
+            channels_dir=channels_dir,
+            channels=["channel_41"],
+            mission="mission1",
+            max_gap=pd.Timedelta("1h"),
+            warmup_start=df["timestamp"].iloc[0],
+            score_start=df["timestamp"].iloc[1_300],
+            score_end=df["timestamp"].iloc[-1],
+            labels_path=labels_path,
+            out_path=tmp_path / "active.parquet",
+        )
+
+
+def test_validate_test_guard_rejects_nat_tz_and_unknown_mission() -> None:
+    """validate_test_guard rejects NaT, timezone-aware dates, and unknown missions."""
+    with pytest.raises(ValueError):
+        run_smed.validate_test_guard("mission1", pd.NaT)
+    with pytest.raises(ValueError):
+        run_smed.validate_test_guard("mission1", pd.Timestamp("2006-01-01", tz="UTC"))
+    with pytest.raises(ValueError):
+        run_smed.validate_test_guard("mission99", pd.Timestamp("2006-01-01"))

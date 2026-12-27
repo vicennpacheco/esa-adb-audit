@@ -261,13 +261,6 @@ def _write_mini_recovery_mission(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "protocol.require_frozen inspects only the Git repo containing frozen_path, never "
-        "checking the running esa_audit repository or that PROTECTED_PATHS even exist there"
-    ),
-)
 def test_protocol_rejects_external_clean_repo_bypass(tmp_path: Path) -> None:
     """An unrelated clean Git repo with only frozen.json must not authorize a test run."""
     external = tmp_path / "external_repo"
@@ -293,13 +286,6 @@ def test_protocol_rejects_external_clean_repo_bypass(tmp_path: Path) -> None:
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "training.open_telemetry joins channel names from channels.csv without checking that "
-        "the resolved parquet stays inside data/mission1, allowing Mission2 test reads"
-    ),
-)
 def test_training_rejects_channel_path_traversal_into_mission2_test(tmp_path: Path) -> None:
     """Path traversal in mission1/channels.csv must not read Mission2's post-2001-10-01 test."""
     start = pd.Timestamp("2006-10-01")
@@ -342,13 +328,6 @@ def test_training_rejects_channel_path_traversal_into_mission2_test(tmp_path: Pa
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "training.main only checks data.resolve().name == mission.name; a symlinked or "
-        "junctioned mission1/channels -> ../mission2/channels silently reads Mission2's test split"
-    ),
-)
 def test_training_rejects_linked_channels_dir_into_mission2_test(tmp_path: Path) -> None:
     """A mission1/channels link targeting mission2/channels must be rejected before reading."""
     start = pd.Timestamp("2006-10-01")
@@ -389,13 +368,6 @@ def test_training_rejects_linked_channels_dir_into_mission2_test(tmp_path: Path)
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "recovery.measure hardcodes TEST_START['mission1'] and never checks that data belongs "
-        "to mission1, silently scoring Mission2's post-2001-10-01 test split"
-    ),
-)
 def test_recovery_rejects_mission2_folder_reading_test_split(tmp_path: Path) -> None:
     """Passing a mission2 directory to recovery.measure must not score dates >= 2001-10-01."""
     m2 = tmp_path / "mission2"
@@ -427,13 +399,6 @@ def test_recovery_rejects_mission2_folder_reading_test_split(tmp_path: Path) -> 
         recovery.measure(m2, pd.to_datetime(["2002-01-01", "2002-01-03"]))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "dilution.main never checks that --data or run.json belong to mission1, silently "
-        "running on Mission2's post-2001-10-01 test split up to 2007-01-01"
-    ),
-)
 def test_dilution_rejects_mission2_folder_reading_test_split(tmp_path: Path) -> None:
     """dilution.main must refuse a mission2 folder with post-2001-10-01 boundaries."""
     start = pd.Timestamp("2002-01-01")
@@ -484,13 +449,6 @@ def test_dilution_rejects_mission2_folder_reading_test_split(tmp_path: Path) -> 
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "dilution.main calls load_manifest and np.load(grid.npy) before temporal_windows "
-        "checks boundaries against TEST_START, reading post-cutoff test labels first"
-    ),
-)
 def test_dilution_rejects_post_test_boundaries_before_reading_labels(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -531,13 +489,6 @@ def test_dilution_rejects_post_test_boundaries_before_reading_labels(
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "training.usual_sizes does not verify first < start; pd.date_range(first, start, "
-        "periods=301, inclusive='left') silently samples 300 future instants in (start, first]"
-    ),
-)
 def test_usual_sizes_rejects_first_at_or_after_start_future_leakage() -> None:
     """usual_sizes must never sample instants at or after start when history is shorter."""
     start = pd.Timestamp("2006-10-05")
@@ -622,14 +573,6 @@ def test_smed_windows_to_spans_is_causal_at_decision_time() -> None:
     assert emitted_a == emitted_b
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "training.load_manifest and recovery.read_labels filter labels[StartTime < before] "
-        "before grouping by event_id, truncating multi-channel events whose later channel "
-        "starts at or after before and causing premature confirmation and inflated known_rares"
-    ),
-)
 def test_load_manifest_does_not_truncate_multichannel_event_end(tmp_path: Path) -> None:
     """Dropping channel intervals with StartTime >= before must not fake an earlier event end."""
     data = tmp_path / "mission1"
@@ -724,13 +667,39 @@ def test_smed_learn_threshold_rejects_nan_instead_of_silently_disabling_alarms(
     assert not active.empty
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "recovery.measure labels all samples up to limit once without filtering ends < start, "
-        "so an unconfirmed open event crossing a window boundary leaks into GlobalSTD's fit"
-    ),
-)
+@pytest.mark.parametrize("bad_value", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("bad_index", [900, 2_000])
+def test_smed_rejects_nonfinite_values_with_channel_name(
+    tmp_path: Path, bad_value: float, bad_index: int
+) -> None:
+    """SMED must fail loudly with ValueError naming the channel on non-finite input."""
+    run_smed = _load_run_smed()
+    folder = tmp_path / "mission1"
+    (folder / "channels").mkdir(parents=True)
+    times = pd.date_range("2006-01-01", periods=2_600, freq="10s")
+    values = np.sin(np.arange(2_600) * 2 * np.pi / 50).astype(np.float32)
+    values[bad_index] = np.float32(bad_value)
+    pd.DataFrame({"timestamp": times, "value": values}).to_parquet(
+        folder / "channels" / "channel_41.parquet", index=False
+    )
+    pd.DataFrame(columns=["ID", "Channel", "StartTime", "EndTime"]).to_csv(
+        folder / "labels.csv", index=False
+    )
+
+    with pytest.raises(ValueError, match="channel_41"):
+        run_smed.run_smed_channels(
+            channels_dir=folder / "channels",
+            channels=["channel_41"],
+            mission="mission1",
+            max_gap=HOUR,
+            warmup_start=times[0],
+            score_start=times[1_300],
+            score_end=times[-1],
+            labels_path=folder / "labels.csv",
+            out_path=folder / "active.parquet",
+        )
+
+
 def test_recovery_fit_ignores_unconfirmed_open_event_crossing_window_start(
     tmp_path: Path,
 ) -> None:
@@ -806,10 +775,6 @@ def test_smed_learn_threshold_query_window_end_not_off_by_one() -> None:
     assert th_after == pytest.approx(th_empty)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="tools/smed/run_smed.py:validate_test_guard uses `score_end > cutoff`, accepting pd.NaT",
-)
 def test_smed_validate_test_guard_rejects_nat() -> None:
     """validate_test_guard must reject pd.NaT instead of returning silently."""
     run_smed = _load_run_smed()
@@ -817,13 +782,6 @@ def test_smed_validate_test_guard_rejects_nat() -> None:
         run_smed.validate_test_guard("mission1", pd.NaT)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "recovery.measure never verifies that boundaries are strictly increasing; non-monotonic "
-        "boundaries like [t0, t2, t1] silently score [t0, t1) without raising"
-    ),
-)
 def test_recovery_rejects_nonmonotonic_boundaries(tmp_path: Path) -> None:
     """Non-monotonic boundaries in recovery.measure must raise ValueError."""
     m1 = tmp_path / "mission1"
