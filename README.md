@@ -55,7 +55,7 @@ In development. On `main`:
 - Simple and TSPulse descriptors, the memory, the simulated operator, the controls and the training-only selection.
 - The test-period guard and the operator tool.
 
-Not done yet: freezing the protocol, the single test run and the final report.
+Not done yet: connecting the guard to the test run, freezing the protocol, the single test run and the final report.
 
 The official GlobalSTD replica on Mission1 light detects 7 of 29 anomalies, the same as the published figure.
 
