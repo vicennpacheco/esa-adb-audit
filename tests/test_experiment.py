@@ -87,6 +87,21 @@ def test_history_needs_confirmation_finite_data_and_an_unambiguous_normal():
     ]
 
 
+def test_history_samples_a_finished_short_event_but_not_quiet_time_after_it():
+    data = manifest(("short", "rare", 2, 2), ("split", "rare", 7, 10))
+    data.intervals["end"] = data.intervals["start"] + pd.Timedelta("5min")
+    examples = event_examples(
+        data,
+        signal(),
+        before=TIMES[12],
+        offsets=[0 * HOUR, HOUR, 2 * HOUR, 20 * HOUR],
+        window=HOUR,
+        reference=HOUR,
+        scale=SCALE,
+    )
+    assert [e.key for e in examples] == ["short@0h", "short@1h", "split@0h", "split@1h"]
+
+
 def test_online_learning_removes_one_repeat_and_keeps_the_fault():
     data = manifest(("first", "rare", 4, 5), ("repeat", "rare", 7, 8), ("fault", "anomaly", 10, 11))
     result = run(data, signal(), [4, 7, 10])

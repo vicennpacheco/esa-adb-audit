@@ -54,7 +54,11 @@ def event_examples(
     reference: pd.Timedelta,
     scale: pd.Series,
 ) -> list[Example]:
-    """Sample confirmed events, never using a rare overlapping a fault as normal."""
+    """Sample confirmed events at fixed offsets while the window still sees an annotated span.
+
+    A short event may already be over, as it is when a notification is decided after its
+    wait. A rare event overlapping a fault is never used as normal.
+    """
     manifest = _before(manifest, before)
     events = manifest.events
     overlapping = rare_ids_overlapping_anomalies(manifest)
@@ -67,9 +71,11 @@ def event_examples(
             label = "normal"
         else:
             continue
+        spans = manifest.intervals[manifest.intervals.event_id == event.event_id]
         for offset in offsets:
             time = event.start + offset
-            if not event.start <= time <= event.end:
+            seen = (spans.start <= time) & (spans.end > time - window)
+            if time >= before or not seen.any():
                 continue
             vector = simple_descriptor(grid, time, window=window, reference=reference, scale=scale)
             if np.isfinite(vector).all():
