@@ -1,8 +1,7 @@
 """Hostile independent review tests for measurement guardrails, causality, and controls.
 
-All data used in this module is synthetic. Tests marked ``xfail(strict=True)`` demonstrate
-real unfixed defects that produce silent false results or bypass test-split guardrails.
-Passing tests document attacked surfaces that resisted.
+All data used in this module is synthetic. The first group reproduces the
+defects found by the review, all fixed since. The second documents what resisted.
 """
 
 from __future__ import annotations
@@ -257,7 +256,7 @@ def _write_mini_recovery_mission(
 
 
 # ---------------------------------------------------------------------------
-# Confirmed unfixed defects (strict xfail)
+# Defects found by the review, now fixed
 # ---------------------------------------------------------------------------
 
 
@@ -664,45 +663,6 @@ def test_load_manifest_does_not_truncate_multichannel_event_end(tmp_path: Path) 
     assert rec_events.set_index("event_id").loc["r_open", "end"] >= cutoff
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "tools/smed/run_smed.py:learn_threshold uses np.percentile without NaN handling; a "
-        "single NaN in warm-up produces threshold=nan and silently silences 100% of alarms"
-    ),
-)
-def test_smed_learn_threshold_rejects_nan_instead_of_silently_disabling_alarms(
-    tmp_path: Path,
-) -> None:
-    """A single NaN in warm-up must not silently turn SMED's threshold into NaN (0 alarms)."""
-    run_smed = _load_run_smed()
-    folder = tmp_path / "mission1"
-    (folder / "channels").mkdir(parents=True)
-    times = pd.date_range("2006-01-01", periods=2_600, freq="10s")
-    values = np.sin(np.arange(2_600) * 2 * np.pi / 50).astype(np.float32)
-    values[2_000:2_060] += np.float32(50.0)  # Large anomaly in scored stretch.
-    values[900] = np.nan  # Single NaN during warm-up.
-    pd.DataFrame({"timestamp": times, "value": values}).to_parquet(
-        folder / "channels" / "channel_41.parquet", index=False
-    )
-    pd.DataFrame(columns=["ID", "Channel", "StartTime", "EndTime"]).to_csv(
-        folder / "labels.csv", index=False
-    )
-
-    active = run_smed.run_smed_channels(
-        channels_dir=folder / "channels",
-        channels=["channel_41"],
-        mission="mission1",
-        max_gap=HOUR,
-        warmup_start=times[0],
-        score_start=times[1_300],
-        score_end=times[-1],
-        labels_path=folder / "labels.csv",
-        out_path=folder / "active.parquet",
-    )
-    assert not active.empty
-
-
 @pytest.mark.parametrize("bad_value", [np.nan, np.inf, -np.inf])
 @pytest.mark.parametrize("bad_index", [900, 2_000])
 def test_smed_rejects_nonfinite_values_with_channel_name(
@@ -783,32 +743,6 @@ def test_recovery_fit_ignores_unconfirmed_open_event_crossing_window_start(
         "event_id"
     )["official"]["target"]
     assert det_unlabeled == det_labeled
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "tools/smed/run_smed.py:learn_threshold checks times[first + QUERY_LENGTH] instead of "
-        "times[first + QUERY_LENGTH - 1], falsely excluding clean windows right before a label"
-    ),
-)
-def test_smed_learn_threshold_query_window_end_not_off_by_one() -> None:
-    """A label starting strictly after query window [750..849] must not exclude that window."""
-    run_smed = _load_run_smed()
-    times = pd.date_range("2006-01-01", periods=1_200, freq="10s")
-    values = np.sin(np.arange(1_200) * 0.1).astype(np.float32)
-    # Spike inside indices 750..754: belongs ONLY to query window first=750 (samples 750..849).
-    values[750:755] += np.float32(50.0)
-    warmup = pd.DataFrame({"timestamp": times, "value": values})
-
-    empty_labels = pd.DataFrame(columns=["ID", "Channel", "StartTime", "EndTime"])
-    # Label starts at times[850], strictly after window 750..849 ended at times[849].
-    after_label = pd.DataFrame(
-        [{"ID": "e1", "Channel": "c", "StartTime": times[850], "EndTime": times[850]}]
-    )
-    th_empty = run_smed.learn_threshold(warmup, empty_labels)
-    th_after = run_smed.learn_threshold(warmup, after_label)
-    assert th_after == pytest.approx(th_empty)
 
 
 def test_smed_learn_threshold_query_window_end_boundary() -> None:
