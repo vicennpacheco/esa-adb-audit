@@ -177,3 +177,7 @@ Las ocho son elegibles, así que quedan las 16 comparaciones transferidas. Las d
 3. La tabla de conclusiones dice qué memoria se transfirió y separa «falla», «no evaluable» y «sin configuración elegible».
 4. Los límites del 12 % y el 19 % se describen bien, y se avisa de que el denominador real puede ser menor.
 5. Se añade el límite de la máscara.
+
+**2026-12-27, tras la última revisión de Astra.** SMED ya se estaba ejecutando en Mission2, pero nadie había abierto sus alarmas ni medido ninguna memoria.
+
+7. **Redondeo en el límite.** Astra construyó dos casos en los que una diferencia en el decimal 16 decide si se calla: una distancia un paso por encima del umbral y un canal un paso por encima de su límite. No se pasa a aritmética exacta: el umbral es un número redondo elegido a mano, y nada real depende de su decimal 16. A cambio, cada medición cuenta sus decisiones a menos de 10⁻¹² de cualquiera de esos límites. Si no hay ninguna, el redondeo no ha podido cambiar nada. Si hay alguna, se resuelven esas decisiones con aritmética exacta y se dan los dos resultados.
