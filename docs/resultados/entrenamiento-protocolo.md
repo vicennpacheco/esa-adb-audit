@@ -33,10 +33,23 @@ Fijos y sin ajustar:
 - Silencio aleatorio: 2.000 repeticiones con semilla 0. En cada ventana calla tantos avisos como la memoria.
 
 ## Cómo se elige
-Con `choose`: entre las que pierden como mucho el 10 % de las averías avisadas, sumando ventanas y detectores, la que avisa de menos raros conocidos. En empate, la que menos calla.
+Con `choose`, **por separado en cada una de las cuatro parejas de hueco y espera** (16 configuraciones cada una). Entre las que pierden como mucho el 10 % de las averías avisadas, sumando ventanas y detectores, gana la que avisa de menos raros conocidos. En empate, la que menos calla.
+
+No se elige automáticamente entre parejas. Se enseñan las cuatro con sus recuentos sin memoria, y decide el usuario. Al dejar una ventana fuera se hace igual, dentro de cada pareja.
 
 ## Avisos escritos de antemano
 1. **La regla puede premiar a un detector peor.** Hueco y espera cambian también lo que se avisa *sin* memoria. Una configuración puede repetir menos solo porque avisa menos. Por eso la tabla incluye los recuentos sin memoria de cada configuración.
 2. **Elegir y medir en las mismas ventanas es optimista.** Se da también el resultado dejando una ventana fuera: se elige con tres y se mide en la cuarta. El control aleatorio no corrige este optimismo.
 3. **Riesgo esperado:** en entrenamiento, la clase 22 tiene 17 averías y 15 raros. Es donde se espera que la memoria calle averías.
 4. **Los canales 61 a 63** tienen una muestra cada 15 minutos. SMED tarda allí 25 h en avisar, y el descriptor no llega tan atrás.
+
+## Cambios del protocolo
+**2026-12-27, elección por parejas. Decidido por el director.** La primera versión elegía una sola configuración entre las 64. El hueco y la espera cambian lo que avisa el detector sin memoria, así que podía ganar una configuración solo porque el detector avisara menos (el aviso 1). La rejilla es la misma.
+
+**Qué se había visto ya.** El director lo decidió sin ver resultados. Quien ejecuta la medición sí había visto un ensayo de la rejilla solo con GlobalSTD, hecho después del commit `557cbe4`. En ese ensayo la memoria no reducía repeticiones sin perder averías, y la regla antigua favorecía la pareja que menos avisaba. SMED no se había medido. Por eso este cambio no es del todo ciego.
+
+**Otros cambios incorporados antes de la medición definitiva:**
+- Arreglos de otros agentes: `episodes.py` ya no crea avisos fantasma en el corte de 24 h y `event_examples` ya no usa la categoría de eventos sin terminar.
+- El criterio (c) se calcula con `verdict.py`: (k + 1) / (n + 1), con n = 2.000.
+- Se cuentan las averías que se callan en el borde entre dos ventanas sin figurar como perdidas en ninguna.
+- Respuestas equivocadas del operador (`run_robustness`), con p = 0,05 y 0,1 y 20 semillas, en las configuraciones elegidas.

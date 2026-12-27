@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from esa_audit import experiment
+from esa_audit.descriptors import simple_descriptor
 from esa_audit.episodes import build_notifications
-from esa_audit.experiment import Config, event_examples, run_window
+from esa_audit.experiment import Config
 from esa_audit.manifest import Manifest
 from esa_audit.memory import Example, NearestMemory
 from esa_audit.replay import replay
@@ -37,6 +41,20 @@ BASE_CONFIG = Config(
     threshold=0.1,
     contrast=True,
 )
+
+
+def event_examples(manifest, grid, *, window, reference, scale, **options):
+    """Call the current function, which takes the descriptor instead of the grid."""
+    descriptor = partial(simple_descriptor, grid, window=window, reference=reference, scale=scale)
+    return experiment.event_examples(manifest, descriptor, window=window, **options)
+
+
+def run_window(active, grid, manifest, config, *, scale, **options):
+    """Call the current function, which takes the descriptor instead of the grid."""
+    descriptor = partial(
+        simple_descriptor, grid, window=config.window, reference=config.reference, scale=scale
+    )
+    return experiment.run_window(active, manifest, config, descriptor=descriptor, **options)
 
 
 def _manifest(rows: list[tuple[object, ...]]) -> Manifest:
