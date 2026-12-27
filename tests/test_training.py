@@ -100,6 +100,7 @@ def test_end_to_end_silences_the_repeats_and_keeps_the_faults(results):
     assert len(grid) == len(configurations()) * 2 * 2  # detectors x windows
     metadata = json.loads((root / "out" / "run.json").read_text(encoding="utf8"))
     assert {"commit", "versions", "parameters", "seconds", "peak_memory_mb"} <= set(metadata)
+    assert "TRAINING" in (root / "out" / "gap1h-wait1h-smed.svg").read_text(encoding="utf8")
     # One choice per gap and wait, never one between them.
     assert sorted(metadata["chosen"]) == [
         "gap1h-wait1h",

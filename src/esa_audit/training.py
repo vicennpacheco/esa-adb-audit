@@ -35,6 +35,7 @@ from esa_audit.experiment import (
     event_examples,
     prepare_window,
 )
+from esa_audit.figure import render_svg
 from esa_audit.global_std import detect, fit_global_std
 from esa_audit.grid import STEP, annotated_mask, flags_to_active, resample_channel
 from esa_audit.manifest import TEST_START, Manifest, build_manifest
@@ -58,6 +59,7 @@ THRESHOLDS = [0.125, 0.25, 0.5, 1.0]
 
 # Each past event is described as if its notification had been opened this long after it began.
 LAGS = [0 * HOUR, 2 * HOUR, DAY, 3 * DAY, 7 * DAY]
+MAIN_POLICY = "history+learning+contrast"
 COOLDOWNS = [DAY, 3 * DAY, 7 * DAY]
 
 # Wrong operator answers.
@@ -313,7 +315,7 @@ def edge_silenced(cases: Sequence[Case], decisions: Sequence[pd.DataFrame]) -> s
     missing = set()
     for i in range(1, len(cases)):
         before, after = cases[i - 1].window, cases[i].window
-        scored = before.events[(before.events.split == "test")]
+        scored = before.events[before.events.split == "test"]
         anomalies = set(scored.loc[scored.category == "anomaly", "event_id"])
         decided = after.matches.merge(decisions[i], on="notification_id")
         silenced = set(decided["event_id"]) - set(decided.loc[decided.emitted, "event_id"])
@@ -351,12 +353,13 @@ def policies_for(config: Config) -> dict[str, Callable[[Case], Policy]]:
 
 def evaluate_chosen(
     cases: Sequence[Case], config: Config, *, repeats: int, seed: int
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, Verdict]]:
     """Compare the chosen memory with its variants and controls.
 
-    Returns the counts per window, their sums with the verdict, and every decision.
+    Returns the counts per window, their sums with the verdict, every decision, and the full
+    verdict of the main memory for each detector.
     """
-    rows, totals, decisions = [], [], []
+    rows, totals, decisions, main_verdicts = [], [], [], {}
     for policy, build in policies_for(config).items():
         for detector in dict.fromkeys(case.detector for case in cases):
             own = [case for case in cases if case.detector == detector]
@@ -370,6 +373,8 @@ def evaluate_chosen(
             ]
             table = pd.DataFrame(counts).drop(columns=["detector", "window", "lost_ids"])
             verdict = judge(own, decided, repeats=repeats, seed=seed)
+            if policy == MAIN_POLICY:
+                main_verdicts[detector] = verdict
             points = np.array(verdict.random_points)  # (lost, avoided) of each repetition.
             totals.append(
                 {"policy": policy, "detector": detector}
@@ -387,7 +392,8 @@ def evaluate_chosen(
                     "verdict": verdict.status,
                 }
             )
-    return pd.DataFrame(rows), pd.DataFrame(totals), pd.concat(decisions, ignore_index=True)
+    decisions = pd.concat(decisions, ignore_index=True)
+    return pd.DataFrame(rows), pd.DataFrame(totals), decisions, main_verdicts
 
 
 def wrong_answers(cases: Sequence[Case], config: Config) -> pd.DataFrame:
@@ -516,12 +522,16 @@ def main(argv: Sequence[str] | None = None) -> None:
             save("leave_one_window_out", pair, leave_one_window_out(own, MAX_LOST_FRACTION))
         config = configs[chosen[pair]]
         cases = prepared[replace(config, threshold=0, contrast=False)]
-        by_window, summary, decisions = evaluate_chosen(
+        by_window, summary, decisions, verdicts = evaluate_chosen(
             cases, config, repeats=args.repeats, seed=args.seed
         )
         save("policies", pair, by_window)
         save("summary", pair, summary)
         save("decisions", pair, decisions)
+        for detector, verdict in verdicts.items():
+            title = f"TRAINING, not test: {detector}, {pair}"
+            path = args.out / f"{pair}-{detector}.svg"
+            path.write_text(render_svg(verdict, title=title), encoding="utf8")
         print(f"{pair}: chosen {chosen[pair]}", flush=True)
     for pair, name in chosen.items():
         cases = prepared[replace(configs[name], threshold=0, contrast=False)]
