@@ -152,7 +152,20 @@ En este orden. Nada de esto se ha lanzado todavía.
 El número de avisos no se sabe hasta ejecutar los detectores. Si GlobalSTD avisara tanto como en Mission1 (unos 20.000 sumando parejas), serían como mucho 35 min con A y 2 h con F. En Mission1 esta misma cuenta da el doble de lo que se tardó de verdad.
 
 ## Memoria transferida
-*Pendiente: se rellena con el resultado de la segunda ronda, antes de ejecutar nada en Mission2.*
+*Anotada el 2026-12-27, antes de pasar ningún detector o memoria por Mission2.*
+
+**Se transfiere A, porque F no cumple en Mission1.** En su comparación principal (SMED, hueco 1 h y espera 6 h) evita 11 de 25 repeticiones, y hacían falta 13. Pierde 4 de 48 averías, y el máximo era 1. Sí gana al azar: 0 de 2.000. Es la medición del commit `87d1d5f`, y el director obtuvo los mismos recuentos y averías con código propio.
+
+**Comparación principal:** `gap1h-wait6h-ref168h-t0.5-contrast` con la memoria A.
+
+| Pareja | A (commit `6025c62`) | F (commit `87d1d5f`) |
+|---|---|---|
+| hueco 1 h, espera 1 h | `gap1h-wait1h-ref168h-t0.25-contrast` | `gap1h-wait1h-ref168h-t1-contrast` |
+| hueco 1 h, espera 6 h | `gap1h-wait6h-ref168h-t0.5-contrast` | `gap1h-wait6h-ref168h-t1-contrast` |
+| hueco 6 h, espera 1 h | `gap6h-wait1h-ref168h-t0.5-contrast` | `gap6h-wait1h-ref168h-t1-contrast` |
+| hueco 6 h, espera 6 h | `gap6h-wait6h-ref168h-t0.5-contrast` | `gap6h-wait6h-ref168h-t1-contrast` |
+
+Las ocho son elegibles, así que quedan las 16 comparaciones transferidas. Las de F son todas secundarias.
 
 ## Cambios del protocolo
 **2026-12-27, tras la revisión de la segunda ronda de Mission1.** Aún no se había ejecutado nada en Mission2. La memoria transferida y las elegidas dentro llevan siempre contraste, y las máscaras solo usan eventos ya terminados, como en el protocolo de Mission1.
