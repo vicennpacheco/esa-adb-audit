@@ -4,6 +4,7 @@ import hashlib
 import json
 import sqlite3
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -24,14 +25,57 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE TABLE IF NOT EXISTS decisions (
     run_id INTEGER NOT NULL, notification_id INTEGER NOT NULL,
     emitted INTEGER NOT NULL, evidence TEXT NOT NULL,
+    position INTEGER NOT NULL, digest TEXT NOT NULL,
     PRIMARY KEY (run_id, notification_id)
 );
 CREATE TABLE IF NOT EXISTS answers (
-    answer_id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL, notification_id INTEGER NOT NULL,
+    run_id INTEGER NOT NULL, notification_id INTEGER NOT NULL,
     label TEXT NOT NULL CHECK (label IN ('normal', 'anomaly', 'withdrawn')),
-    clock TEXT NOT NULL, saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    clock TEXT NOT NULL, saved_at TEXT NOT NULL, answer_id INTEGER NOT NULL, digest TEXT NOT NULL,
+    PRIMARY KEY (run_id, answer_id)
 );
 """
+
+
+class BrokenChain(ValueError):
+    """A stored record no longer matches the audit chain."""
+
+
+def _digest(*fields) -> str:
+    if any(isinstance(field, bytes) for field in fields):
+        raise BrokenChain("Broken chain: unexpected binary data.")
+    return hashlib.sha256(json.dumps(fields, separators=(",", ":")).encode()).hexdigest()
+
+
+def verify_chain(db: sqlite3.Connection, run: int, source: str) -> tuple[int, str]:
+    """Replay the shared sequence of decisions and answers. Return its length and tip."""
+    rows = db.execute(
+        "SELECT position, 'decision', notification_id, emitted, evidence, NULL, digest "
+        "FROM decisions WHERE run_id = ? UNION ALL "
+        "SELECT answer_id, 'answer', notification_id, label, clock, saved_at, digest "
+        "FROM answers WHERE run_id = ? ORDER BY 1",
+        (run, run),
+    )
+    count, previous = 0, _digest(run, source)
+    for position, kind, *fields, digest in rows:
+        count += 1
+        if position != count or digest != _digest(previous, position, kind, *fields):
+            raise BrokenChain(f"Broken chain in run {run} at entry {count}.")
+        previous = digest
+    return count, previous
+
+
+def verify_database(db: sqlite3.Connection) -> dict[int, tuple[int, str]]:
+    """Check all saved runs, including those from before a restart."""
+    for table in ("answers", "decisions"):
+        columns = db.execute(f"PRAGMA table_info({table})")
+        if "digest" not in {row[1] for row in columns}:
+            raise ValueError("Missing audit hashes. Keep this file and use a new --db path.")
+    runs = dict(db.execute("SELECT run_id, source FROM runs"))
+    for (run,) in db.execute("SELECT run_id FROM answers UNION SELECT run_id FROM decisions"):
+        if run not in runs:
+            raise BrokenChain(f"Broken chain in run {run}: missing run.")
+    return {run: verify_chain(db, run, source) for run, source in runs.items()}
 
 
 class NotArrived(LookupError):
@@ -69,7 +113,13 @@ class Session:
         self._notes = source.notes.set_index("notification_id").sort_values("decision_time")
         self._lock = threading.RLock()
         self._db = sqlite3.connect(database, check_same_thread=False)
-        self._db.executescript(_SCHEMA)
+        try:
+            if not self._db.execute("SELECT 1 FROM sqlite_master").fetchone():
+                self._db.executescript(_SCHEMA)
+            verify_database(self._db)
+        except (ValueError, sqlite3.Error):
+            self.close()
+            raise
         self._fingerprint = fingerprint(source)
         last = "SELECT max(run_id) FROM runs WHERE source = ?"
         self._run = self._db.execute(last, (self._fingerprint,)).fetchone()[0]
@@ -90,23 +140,33 @@ class Session:
     def advance(self) -> None:
         """Move time forward to the next alert and decide whether to show it."""
         with self._lock, self._db:
+            count, previous = self._verified_history()
             waiting = self._notes.index.difference(list(self._decisions()), sort=False)
             clock = self._source.end
             if len(waiting):
                 notification_id = int(waiting[0])
                 clock = self._notes.decision_time[notification_id]
-                self._decide(notification_id, clock)
+                self._decide(notification_id, clock, count + 1, previous)
             self._db.execute(
                 "UPDATE runs SET clock = ? WHERE run_id = ?", (clock.isoformat(), self._run)
             )
 
+    def _verified_history(self) -> tuple[int, str]:
+        # Keep other writers out between checking the history and appending to it.
+        self._db.execute("BEGIN IMMEDIATE")
+        return verify_chain(self._db, self._run, self._fingerprint)
+
     def answer(self, notification_id: int, label: Answer) -> None:
         """Save what the operator says about an alert. It affects later decisions only."""
         with self._lock, self._db:
+            count, previous = self._verified_history()
             self._require(notification_id)
+            saved = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+            fields = (notification_id, label, self._clock().isoformat(), saved)
+            digest = _digest(previous, count + 1, "answer", *fields)
             self._db.execute(
-                "INSERT INTO answers (run_id, notification_id, label, clock) VALUES (?, ?, ?, ?)",
-                (self._run, notification_id, label, self._clock().isoformat()),
+                "INSERT INTO answers VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (self._run, *fields, count + 1, digest),
             )
 
     def _clock(self) -> pd.Timestamp:
@@ -145,14 +205,18 @@ class Session:
             memory.learn(notification_id, label, self._clock())
         return memory
 
-    def _decide(self, notification_id: int, time: pd.Timestamp) -> None:
+    def _decide(
+        self, notification_id: int, time: pd.Timestamp, position: int, previous: str
+    ) -> None:
         decision = self._memory().decide(notification_id, time)
         evidence = self._evidence(notification_id)
         if not decision.emit:  # The case shown must be the one the memory used.
             evidence["normal"]["id"] = int(decision.reason.removeprefix("notification:"))
+        fields = (notification_id, int(decision.emit), json.dumps(evidence))
+        digest = _digest(previous, position, "decision", *fields, None)
         self._db.execute(
-            "INSERT INTO decisions VALUES (?, ?, ?, ?)",
-            (self._run, notification_id, decision.emit, json.dumps(evidence)),
+            "INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
+            (self._run, *fields, position, digest),
         )
 
     def _evidence(self, notification_id: int) -> dict:

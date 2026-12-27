@@ -41,6 +41,14 @@ The folder needs `labels.csv`, `anomaly_types.csv`, `channels.csv` and `channels
 - Answers go to a SQLite file (`data/tool.sqlite`, or `--db FILE`). Corrections are added, so the earlier answer stays. Restarting rebuilds the memory from that file.
 - It listens only on this computer and loads nothing from the internet.
 
+## Check the history
+
+Run `uv run --extra tool python -m esa_audit.tool --verify --db data/tool.sqlite` to check every run without loading telemetry. Save the output separately when you stop. Compare it before resuming to spot missing or changed entries at the end.
+
+Each run links decisions and answers in order with SHA-256. The tool refuses to open a broken chain. This catches accidental edits, but someone who can rewrite the file can recompute the hashes or remove the last entries. For an older database without hashes, keep the original and start with a new `--db` path. Its past cannot be verified.
+
+POST requests require JSON and the page's exact `Origin`, including the port. Without it the tool cannot check where a browser request came from. With curl, supply e.g. `-H 'Origin: http://127.0.0.1:8000'` when using that address. Local programs can set this header freely.
+
 ## Limits
 
 - The settings, such as the limit of 0.70, are illustrative and were picked on training data. They are not the configuration being evaluated, and this tool says nothing about how many faults the memory misses.
