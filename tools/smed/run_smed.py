@@ -129,12 +129,15 @@ def run_smed_channels(
 
     spans = []
     for name in channels:
-        channel = pd.read_parquet(channels_dir / f"{name}.parquet")
+        # The filter drops later rows while reading, so the test period never gets here.
+        channel = pd.read_parquet(
+            channels_dir / f"{name}.parquet", filters=[("timestamp", "<", score_end)]
+        )
         time = channel["timestamp"]
         if not time.is_monotonic_increasing:
             raise ValueError(f"Timestamps of {name} are not sorted")
         warmup = channel[(time >= warmup_start) & (time < score_start)]
-        scored = channel[(time >= score_start) & (time < score_end)]
+        scored = channel[time >= score_start]
         threshold = learn_threshold(warmup, labels[labels["Channel"] == name])
         alarms, first, _ = run_windows(scored["value"], threshold)
         spans.append(windows_to_spans(scored["timestamp"], first, alarms, max_gap=max_gap))

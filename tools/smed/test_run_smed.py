@@ -418,6 +418,31 @@ def test_warmup_excludes_labeled_windows(tmp_path: Path) -> None:
     assert not active_labeled.empty
 
 
+@pytest.mark.parametrize("mission", ["mission1", "mission2"])
+def test_test_period_is_dropped_while_reading(tmp_path: Path, mission: str) -> None:
+    """Rows from the cutoff on never reach the program, whatever they contain."""
+    cutoff = run_smed.TEST_START[mission]
+    step = pd.Timedelta("10s")
+    channel = _make_periodic_channel(cutoff - 2_600 * step, 2_600)
+    # Unsorted rows in the test period: noticing them would mean having read them.
+    later = pd.DataFrame({"timestamp": [cutoff + step, cutoff], "value": [1e9, -1e9]})
+    channel = pd.concat([channel, later.astype({"value": np.float32})], ignore_index=True)
+    channel.to_parquet(tmp_path / "channel_18.parquet", index=False)
+    _write_labels_csv(tmp_path / "labels.csv", [])
+    active = run_smed.run_smed_channels(
+        channels_dir=tmp_path,
+        channels=["channel_18"],
+        mission=mission,
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=cutoff - 2_600 * step,
+        score_start=cutoff - 1_300 * step,
+        score_end=cutoff,
+        labels_path=tmp_path / "labels.csv",
+        out_path=tmp_path / "active.parquet",
+    )
+    assert active.empty
+
+
 def test_warmup_only_uses_events_finished_before_scoring(tmp_path: Path) -> None:
     """An event still open when scoring starts has not been confirmed by anyone yet."""
     path = tmp_path / "labels.csv"
