@@ -13,7 +13,7 @@ import platform
 import subprocess
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache, partial
 from importlib.metadata import version
@@ -183,7 +183,7 @@ def prepare(
 
 def count(window: Window, report: Report, silenced: int) -> dict[str, object]:
     """Count events with and without a policy, starting with the columns `choose` needs."""
-    baseline, _ = window.score(AlwaysEmit())
+    baseline = window.baseline
     lost = compare(baseline, report).lost_anomaly_ids
     return {
         "anomalies": baseline.anomaly_recall.total,
@@ -229,24 +229,29 @@ def perfect_class(window: Window) -> PerfectClassMemory:
     return PerfectClassMemory(by_notification, known_since.to_dict())
 
 
+def notifications_by_event(window: Window, event_ids: Iterable[str]) -> list[set[int]]:
+    """Return, for each event, the notifications that alerted of it."""
+    matches = window.matches[window.matches.event_id.isin(event_ids)]
+    return [set(ids) for _, ids in matches.groupby("event_id")["notification_id"]]
+
+
 def random_control(cases: Sequence[tuple[Window, int]], *, repeats: int, seed: int) -> pd.DataFrame:
     """Silence the given number of notifications of each window at random, many times.
 
-    Each row adds up one repetition over all windows.
+    Each row adds up one repetition over all windows. An event stays alerted while any of
+    its notifications is emitted.
     """
     seeds = Random(seed)
-    baselines = [window.score(AlwaysEmit())[0] for window, _ in cases]
-    rows = []
-    for _ in range(repeats):
-        alerted = lost = 0
-        for (window, silenced), baseline in zip(cases, baselines, strict=True):
-            ids = window.notes.notification_id.tolist()
+    alerted, lost = np.zeros(repeats, dtype=int), np.zeros(repeats, dtype=int)
+    for window, silenced in cases:
+        ids = window.notes.notification_id.tolist()
+        rares = notifications_by_event(window, window.baseline.alerted_known_rare_ids)
+        anomalies = notifications_by_event(window, window.baseline.alerted_anomaly_ids)
+        for i in range(repeats):
             emitted = random_silence(ids, silenced=silenced, seed=seeds.getrandbits(32))
-            report = window.report(emitted)
-            alerted += report.repetition.hits
-            lost += len(compare(baseline, report).lost_anomaly_ids)
-        rows.append((alerted, lost))
-    return pd.DataFrame(rows, columns=["alerted_known_rares", "lost_anomalies"])
+            alerted[i] += sum(not emitted.isdisjoint(event) for event in rares)
+            lost[i] += sum(emitted.isdisjoint(event) for event in anomalies)
+    return pd.DataFrame({"alerted_known_rares": alerted, "lost_anomalies": lost})
 
 
 def leave_one_window_out(results: pd.DataFrame, *, max_lost_fraction: float) -> pd.DataFrame:

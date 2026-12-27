@@ -203,5 +203,9 @@ def test_random_control_silences_as_many_notifications_and_is_reproducible():
     draws = random_control([(window, 1)], repeats=200, seed=7)
     # One of the two is silenced each time: either the repeat or the fault, never both.
     assert (draws.alerted_known_rares == draws.lost_anomalies).all()
+    # Silencing both leaves nothing alerted, as the evaluator says for an empty set.
+    both = random_control([(window, 2)], repeats=1, seed=7).iloc[0]
+    assert (both.alerted_known_rares, both.lost_anomalies) == (0, 1)
+    assert window.report(set()).repetition.hits == 0
     assert 0.3 < draws.lost_anomalies.mean() < 0.7
     pd.testing.assert_frame_equal(draws, random_control([(window, 1)], repeats=200, seed=7))

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import pandas as pd
@@ -10,7 +11,7 @@ from esa_audit.episodes import build_notifications, match_notifications, merge_i
 from esa_audit.evaluation import Comparison, Report, compare, evaluate
 from esa_audit.manifest import Manifest, known_rare_ids, rare_ids_overlapping_anomalies
 from esa_audit.memory import Example, NearestMemory
-from esa_audit.replay import AlwaysEmit, Policy, replay
+from esa_audit.replay import Policy, replay
 
 HOUR = pd.Timedelta("1h")
 TICK = pd.Timedelta("1us")
@@ -117,6 +118,11 @@ class Window:
             alarm_hours=self.alarm_hours,
         )
 
+    @cached_property
+    def baseline(self) -> Report:
+        """Evaluate the detector alone, with every notification emitted."""
+        return self.report(set(self.notes["notification_id"]))
+
     def score(self, policy: Policy) -> tuple[Report, pd.DataFrame]:
         """Replay the window with a policy and evaluate what it emitted."""
         decisions = replay(self.notes, self.matches, self.events, policy)
@@ -190,6 +196,5 @@ def run_window(
     memory = NearestMemory(
         vectors, threshold=config.threshold, contrast=config.contrast, examples=examples
     )
-    baseline, _ = window.score(AlwaysEmit())
     report, decisions = window.score(memory)
-    return WindowResult(baseline, report, compare(baseline, report), decisions)
+    return WindowResult(window.baseline, report, compare(window.baseline, report), decisions)
