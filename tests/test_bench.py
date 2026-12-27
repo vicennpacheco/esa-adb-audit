@@ -377,21 +377,25 @@ def test_an_alert_with_rares_of_two_classes_is_not_clear():
 # Saved telemetry.
 
 
-def test_the_saved_grid_must_belong_to_the_mission(tmp_path):
-    index = pd.date_range("2001-09-30", "2001-10-01", freq="18s", inclusive="left")
-    np.save(tmp_path / "grid.npy", np.zeros((len(index), 1), dtype="float32"))
+def save_run(folder, rows: int) -> None:
     parameters = {
         "mission": "mission2",
         "boundaries": ["2000-04-01", "2000-10-01", "2001-04-01", "2001-10-01"],
         "history_start": "2001-09-30",
         "channels": ["a"],
     }
-    path = tmp_path / "run.json"
-    path.write_text(json.dumps({"parameters": parameters}), encoding="utf8")
-    grid, start = open_grid(tmp_path, "mission2")
-    assert grid.index[-1] < pd.Timestamp("2001-10-01") and start == index[0]
+    folder.mkdir()
+    (folder / "run.json").write_text(json.dumps({"parameters": parameters}), encoding="utf8")
+    np.save(folder / "grid.npy", np.zeros((rows, 1), dtype="float32"))
+
+
+def test_the_saved_grid_must_belong_to_the_mission(tmp_path):
+    save_run(tmp_path / "good", 4800)  # One day at 18 s.
+    grid, start = open_grid(tmp_path / "good", "mission2")
+    assert start == grid.index[0] == pd.Timestamp("2001-09-30")
+    assert grid.index[-1] < pd.Timestamp("2001-10-01")
     with pytest.raises(ValueError, match="does not match"):
-        open_grid(tmp_path, "mission1")
-    np.save(tmp_path / "grid.npy", np.zeros((2880, 1), dtype="float32"))  # One day at 30 s.
+        open_grid(tmp_path / "good", "mission1")
+    save_run(tmp_path / "bad", 2880)  # One day at 30 s.
     with pytest.raises(ValueError, match="Shape"):
-        open_grid(tmp_path, "mission2")
+        open_grid(tmp_path / "bad", "mission2")
