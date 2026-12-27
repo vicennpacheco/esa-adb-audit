@@ -10,5 +10,7 @@ Las respuestas son del usuario, con sus palabras.
 ## ¿Qué comprueba el CI y para qué sirve `uv.lock`?
 > El CI comprueba que funcione en ambos sistemas, y `uv.lock` fija las mismas versiones, así no tenemos problemas por trabajar en distintos equipos.
 
-## ¿Qué es un PR y para qué sirve si trabajas solo?
-> *(pendiente)*
+## ¿Para qué sirve un PR si trabajas solo? (PR 12)
+> Para revisar los cambios y pillar fallos antes de que entren.
+
+*Ejemplo:* en el PR 16, la revisión descubrió que SMED avisaba hasta 25 horas antes de poder saberlo. Las pruebas automáticas pasaban.
