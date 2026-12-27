@@ -8,6 +8,7 @@ docs/resultados/mission2-protocolo.md.
 """
 
 import argparse
+import json
 import os
 import platform
 import subprocess
@@ -23,7 +24,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from esa_audit import provenance
 from esa_audit.controls import PerfectClassMemory, random_silence
 from esa_audit.descriptors import channel_size, simple_descriptor
 from esa_audit.evaluation import Rate, Report, compare
@@ -41,6 +41,12 @@ from esa_audit.global_std import detect, fit_global_std
 from esa_audit.grid import STEP, annotated_mask, flags_to_active, resample_channel
 from esa_audit.manifest import TEST_START, Manifest, build_manifest
 from esa_audit.memory import Example, NearestMemory, stands_out
+from esa_audit.provenance import (
+    ORIGIN_NOT_RECORDED,
+    read_csv_hashed,
+    read_parquet_hashed,
+    sha256_file,
+)
 from esa_audit.replay import AlwaysEmit, Cooldown, Policy
 from esa_audit.robustness import run_robustness
 from esa_audit.selection import NoEligibleConfiguration, choose, temporal_windows
@@ -154,30 +160,27 @@ def configurations() -> dict[str, Config]:
     return configs
 
 
-def _load_manifest_and_channels(
-    data: Path, mission: str, *, before: pd.Timestamp
-) -> tuple[Manifest, list[str], dict[str, str]]:
-    """Read label and channel CSVs once, returning the manifest, target channels and SHA-256."""
-    labels, labels_sha = provenance.read_csv_hashed(data / "labels.csv")
-    starts = pd.to_datetime(labels["StartTime"], format="mixed", utc=True).dt.tz_localize(None)
-    types, types_sha = provenance.read_csv_hashed(data / "anomaly_types.csv")
-    channels_table, channels_sha = provenance.read_csv_hashed(data / "channels.csv")
-    manifest = build_manifest(
-        labels[starts < before], types, channels_table, mission=mission, subset="full"
-    )
-    channels = channels_table.loc[channels_table["Target"] == "YES", "Channel"].tolist()
-    hashes = {
-        "labels.csv": labels_sha,
-        "anomaly_types.csv": types_sha,
-        "channels.csv": channels_sha,
-    }
-    return manifest, channels, hashes
-
-
-def load_manifest(data: Path, mission: str, *, before: pd.Timestamp) -> Manifest:
+def load_manifest(
+    data: Path,
+    mission: str,
+    *,
+    before: pd.Timestamp,
+    hashes: dict[str, str] | None = None,
+    channels: pd.DataFrame | None = None,
+) -> Manifest:
     """Build the event tables from annotations that start before the limit."""
-    manifest, _, _ = _load_manifest_and_channels(data, mission, before=before)
-    return manifest
+    labels, labels_sha = read_csv_hashed(data / "labels.csv")
+    starts = pd.to_datetime(labels["StartTime"], format="mixed", utc=True).dt.tz_localize(None)
+    types, types_sha = read_csv_hashed(data / "anomaly_types.csv")
+    channels_sha = None
+    if channels is None:
+        channels, channels_sha = read_csv_hashed(data / "channels.csv")
+    if hashes is not None:
+        hashes["labels.csv"] = labels_sha
+        hashes["anomaly_types.csv"] = types_sha
+        if channels_sha is not None:
+            hashes["channels.csv"] = channels_sha
+    return build_manifest(labels[starts < before], types, channels, mission=mission, subset="full")
 
 
 def open_telemetry(
@@ -193,60 +196,17 @@ def open_telemetry(
     """Put telemetry in [start, end) on a regular grid, kept on disk to save memory."""
     index = pd.date_range(start, end, freq=step, inclusive="left")
     layout = {"descr": "<f4", "fortran_order": True, "shape": (len(index), len(channels))}
-    channels_root = directory.resolve()
     with path.open("wb") as file:
         np.lib.format.write_array_header_1_0(file, layout)
         for name in channels:
-            channel_path = directory / f"{name}.parquet"
-            if channel_path.resolve().parent != channels_root:
-                raise ValueError(f"Channel {name!r} is outside {directory}")
             # The filter drops later rows while reading, so they never reach this program.
-            channel, digest = provenance.read_parquet_hashed(
-                channel_path, filters=[("timestamp", "<", end)]
+            channel, digest = read_parquet_hashed(
+                directory / f"{name}.parquet", filters=[("timestamp", "<", end)]
             )
             if hashes is not None:
                 hashes[f"{name}.parquet"] = digest
             resample_channel(channel, index).to_numpy(dtype="<f4").tofile(file)
     return pd.DataFrame(np.load(path, mmap_mode="r"), index=index, columns=channels, copy=False)
-
-
-def _load_smed_windows(
-    data: Path,
-    mission: str,
-    windows: Sequence[tuple[pd.Timestamp, pd.Timestamp]],
-) -> tuple[
-    dict[tuple[pd.Timestamp, pd.Timestamp], pd.DataFrame],
-    dict[str, str],
-    dict[str, dict[str, str | None]],
-]:
-    """Read each SMED alarm Parquet once, plus its provenance JSON when available."""
-    smed: dict[tuple[pd.Timestamp, pd.Timestamp], pd.DataFrame] = {}
-    smed_sha256: dict[str, str] = {}
-    smed_provenance: dict[str, dict[str, str | None]] = {}
-    for window in windows:
-        path = data / "smed" / f"{window_name(*window)}.parquet"
-        smed[window], digest = provenance.read_parquet_hashed(path)
-        smed_sha256[path.name] = digest
-        sidecar = path.with_suffix(".json")
-        if not sidecar.is_file():
-            smed_provenance[path.name] = {
-                "status": provenance.ORIGIN_NOT_RECORDED,
-                "file": None,
-                "sha256": None,
-            }
-            continue
-        meta, sidecar_digest = provenance.read_json_hashed(sidecar)
-        if not isinstance(meta, dict) or meta.get("mission") != mission:
-            raise ValueError(f"SMED provenance {sidecar.name} is not for mission {mission}")
-        out_map = meta.get("output_sha256")
-        if not isinstance(out_map, dict) or out_map.get(path.name) != digest:
-            raise ValueError(f"SMED provenance {sidecar.name} does not match {path.name}")
-        smed_provenance[path.name] = {
-            "status": "recorded",
-            "file": sidecar.name,
-            "sha256": sidecar_digest,
-        }
-    return smed, smed_sha256, smed_provenance
 
 
 def confirmed_before(intervals: pd.DataFrame, start: pd.Timestamp) -> pd.DataFrame:
@@ -684,12 +644,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     limit = windows[-1][1]
 
     # Check these first: they come from another program and the rest takes a while.
-    smed, smed_sha256, smed_provenance = _load_smed_windows(data, mission.name, windows)
+    smed, smed_sha256, smed_json_sha256 = {}, {}, {}
+    for window in windows:
+        path = data / "smed" / f"{window_name(*window)}.parquet"
+        smed[window], smed_sha256[path.name] = read_parquet_hashed(path)
+        sidecar = path.with_suffix(".json")
+        smed_json_sha256[sidecar.name] = (
+            sha256_file(sidecar) if sidecar.is_file() else ORIGIN_NOT_RECORDED
+        )
 
     args.out.mkdir(parents=True, exist_ok=True)
-    manifest, channels, labels_sha256 = _load_manifest_and_channels(
-        data, mission.name, before=limit
-    )
+    labels_sha256: dict[str, str] = {}
+    table, labels_sha256["channels.csv"] = read_csv_hashed(data / "channels.csv")
+    manifest = load_manifest(data, mission.name, before=limit, hashes=labels_sha256, channels=table)
+    channels = table.loc[table["Target"] == "YES", "Channel"].tolist()
     channels_sha256: dict[str, str] = {}
     grid = open_telemetry(
         data / "channels",
@@ -781,14 +749,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(f"{pair}: wrong answers done", flush=True)
 
     outputs_sha256 = {
-        path.name: provenance.sha256_file(path)
+        path.name: sha256_file(path)
         for path in sorted(args.out.iterdir())
-        if path.is_file() and path.name != "run.json" and not path.name.startswith(".")
+        if path.is_file() and path.name != "run.json"
     }
     metadata = code | {
         "versions": {"python": platform.python_version()}
         | {name: version(name) for name in ("numpy", "pandas", "pyarrow")},
-        "data_dir": data.as_posix(),
         "parameters": {
             "mission": mission.name,
             "grid_step": str(mission.step),
@@ -808,7 +775,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "labels_sha256": labels_sha256,
         "channels_sha256": channels_sha256,
         "smed_sha256": smed_sha256,
-        "smed_provenance": smed_provenance,
+        "smed_json_sha256": smed_json_sha256,
         "outputs_sha256": outputs_sha256,
         "seed": args.seed,
         "configurations": {
@@ -825,7 +792,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "seconds": round(time.perf_counter() - began, 1),
         "peak_memory_mb": round(peak_memory_mb()),
     }
-    provenance.atomic_write_json(args.out / "run.json", metadata)
+    (args.out / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf8")
 
 
 if __name__ == "__main__":

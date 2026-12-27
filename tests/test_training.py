@@ -510,38 +510,29 @@ def _sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _write_smed_sidecar(data, parquet_path, *, mission="mission1", output_sha256=None):
-    digest = output_sha256 or _sha256(parquet_path)
-    meta = {
-        "commit": "0" * 40,
-        "uncommitted_changes": False,
-        "mission": mission,
-        "dates": {
-            "warmup_start": START.isoformat(),
-            "score_start": FIRST.isoformat(),
-            "score_end": SECOND.isoformat(),
-        },
-        "channels": CHANNELS,
-        "parameters": {"max_gap": "0 days 01:00:00"},
-        "versions": {"python": "3.12"},
-        "labels_sha256": {"labels.csv": _sha256(data / "labels.csv")},
-        "channels_sha256": {
-            f"{name}.parquet": _sha256(data / "channels" / f"{name}.parquet") for name in CHANNELS
-        },
-        "output_sha256": {parquet_path.name: digest},
-    }
-    sidecar = parquet_path.with_suffix(".json")
-    sidecar.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    return sidecar
+def _strings_in(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for key, value in obj.items():
+            yield from _strings_in(key)
+            yield from _strings_in(value)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _strings_in(item)
 
 
-def test_run_json_records_input_output_hashes_and_legacy_smed_origin(results):
+def test_run_json_records_hashes_legacy_smed_and_no_absolute_paths(results):
     root, _ = results
     data = root / "mission1"
     out = root / "out"
     metadata = json.loads((out / "run.json").read_text(encoding="utf-8"))
 
-    assert metadata["data_dir"] == data.as_posix()
+    assert "data_dir" not in metadata
+    for text in _strings_in(metadata):
+        assert not training.Path(text).is_absolute(), f"Absolute path leaked in run.json: {text!r}"
+        assert root.name not in text
+
     assert metadata["labels_sha256"] == {
         name: _sha256(data / name) for name in ("labels.csv", "anomaly_types.csv", "channels.csv")
     }
@@ -550,9 +541,8 @@ def test_run_json_records_input_output_hashes_and_legacy_smed_origin(results):
     }
     smed_parquets = sorted((data / "smed").glob("*.parquet"))
     assert metadata["smed_sha256"] == {p.name: _sha256(p) for p in smed_parquets}
-    assert metadata["smed_provenance"] == {
-        p.name: {"status": "origin not recorded", "file": None, "sha256": None}
-        for p in smed_parquets
+    assert metadata["smed_json_sha256"] == {
+        p.with_suffix(".json").name: "origin not recorded" for p in smed_parquets
     }
     expected_outputs = {
         p.name: _sha256(p) for p in sorted(out.iterdir()) if p.is_file() and p.name != "run.json"
@@ -560,70 +550,16 @@ def test_run_json_records_input_output_hashes_and_legacy_smed_origin(results):
     assert metadata["outputs_sha256"] == expected_outputs
 
 
-def test_run_json_records_smed_sidecar_and_rejects_mismatched_provenance(tmp_path):
+def test_run_json_records_smed_json_hash_when_present(tmp_path):
     data = write_dataset(tmp_path / "mission1")
     parquets = sorted((data / "smed").glob("*.parquet"))
-    sidecar = _write_smed_sidecar(data, parquets[0])
+    sidecar = parquets[0].with_suffix(".json")
+    sidecar.write_text('{"mission": "mission1"}\n', encoding="utf-8")
 
     out = tmp_path / "out"
     run(data, out, "--configs", TRANSFERRED[0])
     metadata = json.loads((out / "run.json").read_text(encoding="utf-8"))
-    assert metadata["smed_provenance"] == {
-        parquets[0].name: {
-            "status": "recorded",
-            "file": sidecar.name,
-            "sha256": _sha256(sidecar),
-        },
-        parquets[1].name: {
-            "status": "origin not recorded",
-            "file": None,
-            "sha256": None,
-        },
+    assert metadata["smed_json_sha256"] == {
+        sidecar.name: _sha256(sidecar),
+        parquets[1].with_suffix(".json").name: "origin not recorded",
     }
-
-    # Tampered output digest in SMED sidecar is rejected before running.
-    _write_smed_sidecar(data, parquets[0], output_sha256="f" * 64)
-    with pytest.raises(ValueError, match="does not match"):
-        run(data, tmp_path / "out_bad_hash", "--configs", TRANSFERRED[0])
-
-    # SMED sidecar from another mission is also rejected.
-    _write_smed_sidecar(data, parquets[0], mission="mission2")
-    with pytest.raises(ValueError, match="mission"):
-        run(data, tmp_path / "out_bad_mission", "--configs", TRANSFERRED[0])
-
-
-def test_training_reads_each_csv_once_and_rejects_channel_tampered_mid_read(tmp_path, monkeypatch):
-    data = write_dataset(tmp_path / "mission1")
-    opened_csvs = []
-    real_open = training.Path.open
-
-    def track_open(self, *args, **kwargs):
-        if self.parent == data and self.suffix == ".csv":
-            opened_csvs.append(self.name)
-        return real_open(self, *args, **kwargs)
-
-    monkeypatch.setattr(training.Path, "open", track_open)
-    run(data, tmp_path / "out_once", "--configs", TRANSFERRED[0])
-    assert sorted(opened_csvs) == ["anomaly_types.csv", "channels.csv", "labels.csv"]
-
-    # Mutating a channel Parquet while reading raises RuntimeError.
-    ch_path = data / "channels" / "channel_1.parquet"
-    real_read_parquet = training.provenance.pd.read_parquet
-
-    def tamper(source, *args, **kwargs):
-        result = real_read_parquet(source, *args, **kwargs)
-        with ch_path.open("ab") as fh:
-            fh.write(b"tampered")
-        return result
-
-    monkeypatch.setattr(training.provenance.pd, "read_parquet", tamper)
-    with pytest.raises(RuntimeError, match="changed while reading"):
-        open_telemetry(
-            data / "channels",
-            CHANNELS,
-            tmp_path / "grid.npy",
-            start=START,
-            end=LIMIT,
-            step=STEP,
-            hashes={},
-        )

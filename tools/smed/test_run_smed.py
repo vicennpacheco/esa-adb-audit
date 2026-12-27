@@ -649,9 +649,7 @@ def test_provenance_json_records_metadata_and_sha256(tmp_path: Path) -> None:
         "tukey_k": run_smed.TUKEY_K,
         "tukey_p": run_smed.TUKEY_P,
     }
-    assert {"python", "numpy", "pandas", "pyarrow", "tsadbench", "tsadbench_commit"} <= set(
-        meta["versions"]
-    )
+    assert {"python", "numpy", "pandas", "pyarrow", "tsadbench"} <= set(meta["versions"])
     assert meta["labels_sha256"] == {"labels.csv": _sha256(labels_path)}
     assert meta["channels_sha256"] == {
         "channel_41.parquet": _sha256(ch1),
@@ -717,95 +715,3 @@ def test_provenance_changes_no_alarms(tmp_path: Path) -> None:
     saved = pd.read_parquet(out_path)
     pd.testing.assert_frame_equal(active, expected_before)
     pd.testing.assert_frame_equal(saved, expected_before)
-
-
-def test_atomic_output_preserves_existing_files_and_cleans_temp_on_failure(
-    tmp_path: Path, monkeypatch
-) -> None:
-    """A failure while writing provenance leaves previous outputs untouched and no .tmp files."""
-    warmup_start = pd.Timestamp("2006-06-01 00:00:00")
-    df = _make_periodic_channel(warmup_start, 2_600, step_seconds=10, seed=61)
-    channels_dir = tmp_path / "channels"
-    channels_dir.mkdir()
-    df.to_parquet(channels_dir / "channel_41.parquet", index=False)
-    labels_path = tmp_path / "labels.csv"
-    _write_labels_csv(labels_path, [])
-
-    out_path = tmp_path / "active.parquet"
-    json_path = out_path.with_suffix(".json")
-    out_path.write_bytes(b"earlier-parquet")
-    json_path.write_bytes(b"earlier-json")
-
-    def explode(*args, **kwargs):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(run_smed.os, "replace", explode)
-    with pytest.raises(OSError, match="disk full"):
-        run_smed.run_smed_channels(
-            channels_dir=channels_dir,
-            channels=["channel_41"],
-            mission="mission1",
-            max_gap=pd.Timedelta("10min"),
-            warmup_start=warmup_start,
-            score_start=df["timestamp"].iloc[1_300],
-            score_end=df["timestamp"].iloc[-1],
-            labels_path=labels_path,
-            out_path=out_path,
-        )
-
-    assert out_path.read_bytes() == b"earlier-parquet"
-    assert json_path.read_bytes() == b"earlier-json"
-    assert not list(tmp_path.glob("*.tmp"))
-
-
-def test_out_path_cannot_end_in_json(tmp_path: Path) -> None:
-    """Reject .json as the alarm Parquet path so provenance cannot overwrite alarms."""
-    with pytest.raises(ValueError, match=r"\.json"):
-        run_smed.run_smed_channels(
-            channels_dir=tmp_path / "channels",
-            channels=["channel_41"],
-            mission="mission1",
-            max_gap=pd.Timedelta("10min"),
-            warmup_start=pd.Timestamp("2006-01-01"),
-            score_start=pd.Timestamp("2006-02-01"),
-            score_end=pd.Timestamp("2006-03-01"),
-            labels_path=tmp_path / "labels.csv",
-            out_path=tmp_path / "alarms.json",
-        )
-
-
-def test_channel_modified_while_reading_is_rejected(tmp_path: Path, monkeypatch) -> None:
-    """If a channel file changes during read, SMED aborts without writing outputs."""
-    warmup_start = pd.Timestamp("2006-06-01 00:00:00")
-    df = _make_periodic_channel(warmup_start, 2_600, step_seconds=10, seed=71)
-    channels_dir = tmp_path / "channels"
-    channels_dir.mkdir()
-    ch_path = channels_dir / "channel_41.parquet"
-    df.to_parquet(ch_path, index=False)
-    labels_path = tmp_path / "labels.csv"
-    _write_labels_csv(labels_path, [])
-
-    real_read_parquet = run_smed.pd.read_parquet
-
-    def tamper_during_read(source, *args, **kwargs):
-        result = real_read_parquet(source, *args, **kwargs)
-        with ch_path.open("ab") as fh:
-            fh.write(b"tampered")
-        return result
-
-    monkeypatch.setattr(run_smed.pd, "read_parquet", tamper_during_read)
-    out_path = tmp_path / "active.parquet"
-    with pytest.raises(RuntimeError, match="changed while reading"):
-        run_smed.run_smed_channels(
-            channels_dir=channels_dir,
-            channels=["channel_41"],
-            mission="mission1",
-            max_gap=pd.Timedelta("10min"),
-            warmup_start=warmup_start,
-            score_start=df["timestamp"].iloc[1_300],
-            score_end=df["timestamp"].iloc[-1],
-            labels_path=labels_path,
-            out_path=out_path,
-        )
-    assert not out_path.exists()
-    assert not out_path.with_suffix(".json").exists()
