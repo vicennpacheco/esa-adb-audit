@@ -1,8 +1,8 @@
 """Measure false operator feedback on synthetic or pre-test validation windows."""
 
+import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from random import Random
 
 import numpy as np
 import pandas as pd
@@ -14,11 +14,19 @@ from esa_audit.replay import AlwaysEmit, replay
 
 
 def random_errors(event_ids, p: float, seed: int) -> set[str]:
-    """Reuse the same draw per event across probabilities and policies."""
+    """Return the events answered wrongly.
+
+    The draw of each event depends only on the seed and its ID. Later events cannot change
+    earlier answers, and raising p only adds errors.
+    """
     if not 0 <= p <= 1:
         raise ValueError("Expected a probability in [0, 1]")
-    rng = Random(seed)
-    return {eid for eid in sorted(set(event_ids)) if rng.random() < p}
+
+    def draw(eid: str) -> float:
+        digest = hashlib.sha256(f"{seed}:{eid}".encode()).digest()
+        return int.from_bytes(digest[:6], "big") / 2**48  # Uniform in [0, 1).
+
+    return {eid for eid in event_ids if draw(eid) < p}
 
 
 def run_robustness(

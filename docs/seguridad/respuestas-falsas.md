@@ -8,7 +8,8 @@ con la memoria simple y una con contraste. Se reproduce con
 |---|---|---|---|
 | Cualquiera | Avisar siempre | 0/3 | 1/1 |
 | Correctas o p = 0 | Ambas | 0/3 | 0/1 |
-| Azar, p = 0,5 | Ambas | 0/3 · 3/3 · 3/3 | 0/1 · 0/1 · 1/1 |
+| Azar, p = 0,5 | Simple | 1/3 · 3/3 · 3/3 | 0/1 |
+| Azar, p = 0,5 | Con contraste | 0/3 · 3/3 · 3/3 | 0/1 |
 | Azar, p = 1 | Ambas | 3/3 | 1/1 |
 | Mentir sobre A | Simple | 2/3 | 0/1 |
 | Mentir sobre A | Con contraste | 1/3 | 0/1 |
@@ -32,7 +33,8 @@ repetición los raros solapados con averías. `lost_ids` identifica las pérdida
 `summarize` resume las ejecuciones de una ventana.
 
 - **Azar.** Un sorteo por ID invierte avería y normal si cae por debajo de p.
-  La misma semilla conserva los errores al subir p. Se incluyen todos los
+  El sorteo sale de SHA-256 sobre la semilla y el ID, así que un evento futuro
+  no cambia los errores pasados. La misma semilla conserva los errores al subir p. Se incluyen todos los
   ejemplos históricos de cada ID y todos sus avisos. Los huecos y las
   anotaciones inválidas quedan intactos.
 - **Ataque dirigido.** Se prueba cada avería avisada sin memoria en la
