@@ -11,12 +11,13 @@ import numpy as np
 import pandas as pd
 
 from esa_audit.descriptors import simple_descriptor
+from esa_audit.episodes import match_notifications
 from esa_audit.experiment import HOUR, TICK, event_examples
 from esa_audit.global_std import detect, fit_global_std
 from esa_audit.grid import STEP, annotated_mask
 from esa_audit.training import DAY, MAIN_POLICY, load_manifest, run_global_std
-from esa_audit.episodes import match_notifications
 
+FLAT = ["channel_64", "channel_65"]
 START, LIMIT = pd.Timestamp("2000-01-01"), pd.Timestamp("2007-01-01")
 
 
@@ -29,9 +30,7 @@ def alarm_channels(grid, intervals, start, end):
         flags = detect(model, now, tol=5.0) & ~annotated_mask(intervals, now.index, [name])
         runs[name] = int((np.diff(flags[name].astype(int), prepend=0) == 1).sum())
     runs = pd.Series(runs)
-    print(
-        f"{start:%Y}-{end:%Y}: channels 64+65 {runs[['channel_64', 'channel_65']].sum()}/{runs.sum()}"
-    )
+    print(f"{start:%Y}-{end:%Y}: channels 64+65 {runs[FLAT].sum()}/{runs.sum()}")
 
 
 def silences(run, data, manifest, active):
@@ -62,32 +61,62 @@ def silences(run, data, manifest, active):
         print(pair, detector, pd.Series(rows).value_counts().to_dict())
 
 
+def size(vectors):
+    """Root mean square: the distance of a descriptor from "nothing changed"."""
+    return np.sqrt(np.mean(np.square(vectors), axis=-1))
+
+
 def lost_anomalies(run, manifest, grid, scales):
-    """Compare each lost anomaly with the past case that silenced it (gap 1 h, wait 6 h)."""
+    """Compare each lost anomaly with the past case that silenced it (gap 1 h, wait 6 h).
+
+    If channels 64 and 65 caused the loss, leaving them out would increase the distance.
+    """
     events = manifest.events.set_index("event_id")
     notes = pd.read_csv(run / "decisions.csv", parse_dates=["window_start", "decision_time"])
     summary = pd.read_csv(run / "summary.csv")
     chosen = "policy == @MAIN_POLICY and pair == 'gap1h-wait6h'"
     notes, summary = notes.query(chosen), summary.query(chosen)
+    flat = grid.columns.isin(FLAT)
 
-    def show(role, event, time, scale):
-        vector = simple_descriptor(grid, time, window=9 * HOUR, reference=7 * DAY, scale=scale)
-        peaks = pd.Series(np.expm1(np.abs(vector[1::3])), index=grid.columns).round(1)
-        own = manifest.intervals.loc[manifest.intervals.event_id == event, "channel"].unique()
-        blinking = peaks[["channel_64", "channel_65"]].tolist()
-        print(f"  {role} {event} ({events.event_class[event]}): own channels", end=" ")
-        print(peaks[own].rename(lambda name: name[8:]).to_dict(), "| 64 and 65:", blinking)
-
+    rows = []
     for row in summary.dropna(subset="lost_ids").itertuples():
         for event in (item.split(":")[0] for item in row.lost_ids.split()):
             span = events.loc[event]
             near = (notes.window_start <= span.end) & (notes.decision_time >= span.start)
-            note = notes[near & (notes.detector == row.detector) & ~notes.emitted].iloc[0]
-            case, offset = note.reason.split("@")
-            print(row.detector)
-            show("lost", event, note.decision_time, scales[note.window[:10]])
-            time = events.start[case] + pd.Timedelta(offset)
-            show("silenced by", case, time, scales[note.window[:10]])
+            own = manifest.intervals.loc[manifest.intervals.event_id == event, "channel"]
+            own = grid.columns.isin(own)
+            for note in notes[
+                near & (notes.detector == row.detector) & ~notes.emitted
+            ].itertuples():
+                if "@" not in note.reason:
+                    continue  # Learned during the window, not a past case.
+                case, offset = note.reason.split("@")
+                lost, source = (
+                    simple_descriptor(
+                        grid,
+                        time,
+                        window=9 * HOUR,
+                        reference=7 * DAY,
+                        scale=scales[note.window[:10]],
+                    ).reshape(-1, 3)
+                    for time in (note.decision_time, events.start[case] + pd.Timedelta(offset))
+                )
+                squares = np.square(lost - source)
+                rows.append(
+                    {
+                        "detector": row.detector,
+                        "lost": f"{event} ({span.event_class})",
+                        "silenced by": f"{case} ({events.event_class[case]})",
+                        "distance": np.sqrt(squares.mean()),
+                        "without 64+65": np.sqrt(squares[~flat].mean()),
+                        "share of 64+65": squares[flat].sum() / squares.sum(),
+                        "size without 64+65": size(lost[~flat].ravel()),
+                        "own channels": own.sum(),
+                        "their share of size": np.square(lost[own]).sum()
+                        / np.square(lost[~flat]).sum(),
+                    }
+                )
+    print(pd.DataFrame(rows).round(3).to_string(index=False))
 
 
 def main():
@@ -122,7 +151,7 @@ def main():
         )
         scales[f"{start:%Y-%m-%d}"] = scale
         if start.year == 2003:
-            for name in ("channel_64", "channel_65"):
+            for name in FLAT:
                 seen = np.unique(grid[name].loc["2004-03"])
                 print(
                     name,
@@ -140,7 +169,7 @@ def main():
     print("Why the main memory silenced")
     silences(args.run, args.data, manifest, active)
 
-    print("Peaks in training deviations")
+    print("Lost anomalies against the case that silenced them")
     lost_anomalies(args.run, manifest, grid, scales)
 
     # The descriptor of a real event against that of any instant without annotations.
@@ -152,22 +181,20 @@ def main():
         near = (manifest.intervals.start <= time) & (manifest.intervals.end >= time - 9 * HOUR)
         if not near.any():
             quiet.append(describe(time))
-    size = lambda vectors: np.percentile(np.sqrt(np.mean(np.square(vectors), axis=1)), [25, 50, 75])
-    print("size of", len(examples), "events:", size([e.vector for e in examples]).round(2))
-    print("size of 100 quiet instants:", size(quiet).round(2))
-    flat = [
-        i
-        for n in ("channel_64", "channel_65")
-        for i in range(3 * channels.index(n), 3 * channels.index(n) + 3)
-    ]
-    share = np.square(quiet)[:, flat].sum() / np.square(quiet).sum()
-    print(
-        "share of the squared size due to channels 64+65 when quiet:",
-        round(share, 2),
-        "with 6 of",
-        len(quiet[0]),
-        "numbers",
-    )
+    keep = np.repeat(~grid.columns.isin(FLAT), 3)
+    events, quiet = np.array([e.vector for e in examples]), np.array(quiet)
+    pairs = np.triu_indices(len(quiet), 1)
+    for name, columns in [("all channels", slice(None)), ("without 64+65", keep)]:
+        between = size(quiet[pairs[0]][:, columns] - quiet[pairs[1]][:, columns])
+        print(f"{name}, quartiles")
+        for label, sizes in [
+            (f"size of {len(events)} events", size(events[:, columns])),
+            (f"size of {len(quiet)} quiet instants", size(quiet[:, columns])),
+            ("distance between two quiet instants", between),
+        ]:
+            print(f"  {label}:", np.percentile(sizes, [25, 50, 75]).round(2))
+    share = np.square(quiet[:, ~keep]).sum() / np.square(quiet).sum()
+    print("share of 64+65 in the squared size of quiet instants:", share.round(2))
 
 
 main()
