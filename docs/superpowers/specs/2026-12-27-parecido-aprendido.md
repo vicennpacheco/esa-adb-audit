@@ -1,6 +1,6 @@
 # ¿Qué tendría que aprender la memoria para callar con seguridad?
 
-27 de diciembre de 2026 · Propuesta para discutir antes de medir. Rige el [diseño aprobado](2026-12-26-esa-adb-audit-design.md). Este documento no modifica protocolos anteriores ni autoriza ejecutar el test.
+27 de diciembre de 2026 · Aprobado por el usuario el mismo día, antes de medir (ver «Decisiones del usuario»). Rige el [diseño aprobado](2026-12-26-esa-adb-audit-design.md). Este documento no modifica protocolos anteriores ni autoriza ejecutar el test.
 
 **Empezaría por localizar la señal y comprobar qué averías se confunden con rutinas.** Si un aviso de una hora queda rodeado de ocho horas irrelevantes, aprender pesos sobre ese resumen puede fijar el error. Y si una avería se parece de verdad a una rutina, reconocer mejor el tipo puede empeorar la seguridad. Hasta resolver ambas dudas dejaría el sistema en modo de recomendación, mostrando el precedente al operador y emitiendo el aviso.
 
@@ -76,7 +76,7 @@ Comparar la distancia de forma y la sencilla tras dividir cada una por su median
 
 ## Qué entrena, qué elige y qué comprueba
 
-**Propuesta de cambio a la sección 7, pendiente de aprobación.** La regla anterior admite una pérdida de una por cada diez averías sumando GlobalSTD y SMED. Llegó a admitir 5/83, incluidas 4/48 de SMED. Conservar los veredictos anteriores. Para esta fase fijar por escrito y en un commit antes de medir los candidatos, su orden, los cortes, los umbrales, las semillas y las condiciones de parada.
+**Cambio a la sección 7, aprobado el 27 de diciembre de 2026 solo para esta fase.** La regla anterior admite una pérdida de una por cada diez averías sumando GlobalSTD y SMED. Llegó a admitir 5/83, incluidas 4/48 de SMED. Conservar los veredictos anteriores. Para esta fase fijar por escrito y en un commit antes de medir los candidatos, su orden, los cortes, los umbrales, las semillas y las condiciones de parada.
 
 1. **Ajustar en prefijos de Mission1 full.** Conservar los cuatro intervalos de `training.py`, con fronteras 2000-07-01, 2001-01-01, 2003-01-01, 2005-01-01 y 2007-01-01, extremo final excluido. En cada uno reconstruir desde el pasado los ejemplos, escalas y pesos. No dividir parejas al azar. Ningún ID puntuado puede estar en el ajuste de esa ventana. Auditar avisos decididos al otro lado de un corte con la comprobación de bordes existente.
 2. **Elegir solo con SMED en esas cuatro ventanas juntas.** Para comparar escalas, dividir la distancia final de cada candidato por su mediana positiva histórica, como arriba, y ensayar solo 0,25 y 0,5 de esa escala. Si no se puede estimar, emitir y registrar la falta de escala. Como máximo cinco variantes nuevas por dos umbrales, además de los controles originales. Callar solo con un normal dentro del umbral y estrictamente más cercano que cualquier avería. Sin evidencia o con empate de contraste, emitir.
@@ -116,4 +116,12 @@ Cada fila de implementación empieza por pruebas sintéticas. Mantener intactos 
 | Integrar selección y transferencia | Exigente | Dos pérdidas de SMED descalifican aunque GlobalSTD vaya bien. Alterar Mission2 no cambia la elección |
 | Revisar registros e informe | Básica | Cada cifra se rastrea a IDs, semilla, versiones y commit. Se distinguen exploración, sintéticos y prueba final |
 
-**Decisiones del usuario antes de implementar.** Aprobar el cambio de selección a SMED, el límite de búsqueda y la posible salida sin candidato. Confirmar que se dispone de archivo histórico y respuestas binarias. Decidir si se autoriza la comparación con TSPulse y sus dependencias y si, una vez cerrado el trabajo vigente, se permite una transferencia exploratoria adicional a Mission2.
+## Decisiones del usuario
+El 27 de diciembre de 2026, antes de medir ningún candidato, el usuario aprobó:
+
+1. Elegir solo con SMED y con la misma regla con la que se juzga: como mucho 1 avería perdida, no el 10 %.
+2. Probar como máximo cinco variantes nuevas. Si ninguna cumple, se publica «sin candidato elegible».
+3. Instalar TSPulse y sus dependencias, entre ellas PyTorch, solo al llegar al paso 3.
+4. Transferir el candidato elegido una sola vez al entrenamiento de Mission2, sin retocarlo después.
+
+El archivo histórico y las respuestas binarias son los supuestos del diseño original y no cambian. **El test sigue sin autorizarse:** hay que preguntar antes de usarlo.
