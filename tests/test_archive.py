@@ -601,3 +601,47 @@ def test_convert_channels_tampered_byte_fails_md5_without_creating_output(tmp_pa
         convert_channels(zip_path, out_dir, expected_md5=expected_md5)
 
     assert not out_dir.exists()
+
+
+def test_convert_channels_limits_the_inner_zip(tmp_path: Path, monkeypatch) -> None:
+    frame = pd.DataFrame({"value": np.zeros(1000)}, index=pd.date_range("2000", periods=1000))
+    outer = _build_zip([("M/channels/channel_1.zip", _make_channel_zip_bytes(frame), 0)])
+    path = tmp_path / "mission.zip"
+    path.write_bytes(outer)
+    monkeypatch.setattr("esa_audit.archive.MAX_PICKLE_SIZE", 1000)
+    monkeypatch.setattr(pd, "read_pickle", lambda *_, **__: pytest.fail("it was opened"))
+    with pytest.raises(ArchiveError, match="maximum allowed size"):
+        convert_channels(path, tmp_path / "out", expected_md5=_md5_bytes(outer))
+    assert not list((tmp_path / "out").iterdir())
+
+
+def test_inner_zip_cannot_expand_beyond_its_declared_size(tmp_path: Path) -> None:
+    """A bomb that declares 100 bytes, with the right checksum for those 100."""
+    content = pickle.dumps(pd.DataFrame({"value": np.zeros(1000)})) + bytes(50 * 1024 * 1024)
+    inner = _build_zip(
+        [("channel_1", content, 8)],
+        size_overrides={"channel_1": 100},
+        crc_overrides={"channel_1": zlib.crc32(content[:100])},
+    )
+    del content
+    outer = _build_zip([("M/channels/channel_1.zip", inner, 0)])
+    path = tmp_path / "mission.zip"
+    path.write_bytes(outer)
+    tracemalloc.start()
+    try:
+        with pytest.raises(ArchiveError, match="Failed to read channel pickle"):
+            convert_channels(path, tmp_path / "out", expected_md5=_md5_bytes(outer))
+        assert tracemalloc.get_traced_memory()[1] < 10 * 1024 * 1024
+    finally:
+        tracemalloc.stop()
+
+
+def test_convert_channels_rejects_inner_compression_without_a_bound(tmp_path: Path) -> None:
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w", zipfile.ZIP_LZMA) as archive:
+        archive.writestr("channel_1", b"not opened")
+    outer = _build_zip([("M/channels/channel_1.zip", inner.getvalue(), 0)])
+    path = tmp_path / "mission.zip"
+    path.write_bytes(outer)
+    with pytest.raises(ArchiveError, match="Unsupported compression"):
+        convert_channels(path, tmp_path / "out", expected_md5=_md5_bytes(outer))
