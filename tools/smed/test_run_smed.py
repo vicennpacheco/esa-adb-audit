@@ -418,6 +418,20 @@ def test_warmup_excludes_labeled_windows(tmp_path: Path) -> None:
     assert not active_labeled.empty
 
 
+def test_warmup_only_uses_events_finished_before_scoring(tmp_path: Path) -> None:
+    """An event still open when scoring starts has not been confirmed by anyone yet."""
+    path = tmp_path / "labels.csv"
+    rows = [
+        ("done", "channel_1", "2006-01-01T00:00:00Z", "2006-01-02T00:00:00Z"),
+        # This interval ended, but its event goes on in another channel.
+        ("open", "channel_1", "2006-01-03T00:00:00Z", "2006-01-04T00:00:00Z"),
+        ("open", "channel_2", "2006-01-03T00:00:00Z", "2006-01-06T00:00:00Z"),
+    ]
+    _write_labels_csv(path, rows)
+    assert run_smed.load_prior_labels(path, pd.Timestamp("2006-01-05"))["ID"].tolist() == ["done"]
+    assert len(run_smed.load_prior_labels(path, pd.Timestamp("2006-01-07"))) == 3
+
+
 def test_multichannel_union_merges_and_handles_empty(tmp_path: Path) -> None:
     """Multiple channels are unioned into sorted disjoint closed intervals."""
     warmup_start = pd.Timestamp("2006-06-01 00:00:00")

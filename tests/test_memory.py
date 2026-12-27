@@ -124,3 +124,17 @@ def test_contrast_and_learning_also_use_the_channels_that_stand_out():
     policy = NearestMemory({1: alert, 2: alert}, threshold=0, contrast=True, usual=USUAL)
     policy.learn(1, "normal", NOW)
     assert policy.decide(2, NOW) == Decision(False, "notification:1")
+
+
+def test_an_exact_tie_with_a_fault_is_emitted():
+    # Found by the independent review. Both squared differences add up to 0.375, so the
+    # normal case is not strictly closer. Rounding one root per channel broke the tie.
+    normal = Example("n", np.array([4, 4, 3.75, 4, 3.75, 3.5]), "normal")
+    fault = Example("a", np.array([4, 4, 4, 3.5, 3.75, 3.75]), "anomaly")
+    assert decide(channels(4, 4), normal, fault, threshold=1, usual=USUAL) == Decision(True)
+
+
+@pytest.mark.parametrize("usual", [[1], [1, 1, 1], [1, np.nan], [1, np.inf], [1, -1], [[1, 1]]])
+def test_usual_needs_one_valid_size_per_channel(usual):
+    with pytest.raises(ValueError, match="usual"):
+        NearestMemory({1: channels(4, 0)}, threshold=1, contrast=True, usual=np.array(usual))
