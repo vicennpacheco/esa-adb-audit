@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
 
 import numpy as np
@@ -7,6 +8,7 @@ import pytest
 
 from esa_audit.experiment import Config
 from esa_audit.memory import Example, NearestMemory
+from esa_audit.tool.__main__ import main
 from esa_audit.tool.session import NotArrived, Session, distance
 from esa_audit.tool.sources import Source
 
@@ -53,6 +55,56 @@ def db(tmp_path):
 
 def held_back(session):
     return [alert["held_back"] for alert in session.state()["alerts"]]
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        "UPDATE answers SET label = 'anomaly' WHERE label = 'normal'",
+        "UPDATE decisions SET emitted = 1 WHERE notification_id = 1",
+        "DELETE FROM answers WHERE label = 'normal'",
+        "DELETE FROM decisions WHERE notification_id = 1",
+        "UPDATE answers SET answer_id = -answer_id",
+    ],
+)
+def test_broken_history_stops_replay_and_fails_verification(db, capsys, edit):
+    session = Session(source(0, 0), db)
+    session.advance()
+    session.answer(0, "normal")
+    session.advance()
+    session.answer(1, "anomaly")
+    session.close()
+    with closing(sqlite3.connect(db)) as connection, connection:
+        connection.execute(edit)
+    with pytest.raises(ValueError, match="Broken chain in run 1"):
+        Session(source(0, 0), db)
+    assert main(["--verify", "--db", str(db)]) == 1
+    assert "Broken chain in run 1" in capsys.readouterr().err
+
+
+def test_each_run_has_its_own_last_hash(db, capsys):
+    session = Session(source(0), db)
+    session.advance()
+    args = ["--verify", "--db", str(db)]
+    assert main(args) == 0
+    first = capsys.readouterr().out.strip()
+    session.restart()
+    session.advance()
+    session.close()
+    assert main(args) == 0
+    previous, current = capsys.readouterr().out.splitlines()
+    assert previous == first
+    assert len(bytes.fromhex(first.split()[-1])) == 32
+    assert first.split()[-1] != current.split()[-1]
+
+
+def test_legacy_history_is_never_certified(db):
+    with closing(sqlite3.connect(db)) as connection:
+        connection.execute("CREATE TABLE answers (answer_id INTEGER PRIMARY KEY)")
+    before = db.read_bytes()
+    with pytest.raises(ValueError, match="new --db"):
+        Session(source(0), db)
+    assert db.read_bytes() == before
 
 
 def test_an_answer_changes_later_decisions_only(db):
