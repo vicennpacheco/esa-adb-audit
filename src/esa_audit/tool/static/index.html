@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operator memory · ESA-ADB Audit</title>
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <h1>Operator memory</h1>
+      <p id="source"></p>
+    </div>
+    <p class="clock"><span>Mission time, UTC</span> <time id="clock"></time></p>
+    <div class="controls">
+      <button id="advance" class="primary" type="button">Next alert <kbd>→</kbd></button>
+      <button id="help-open" type="button" aria-haspopup="dialog">Help <kbd>?</kbd></button>
+    </div>
+  </header>
+
+  <p id="error" role="alert" hidden></p>
+
+  <section class="history" aria-label="Alerts over time">
+    <div id="timeline" aria-hidden="true"></div>
+    <p id="notice" role="status"></p>
+  </section>
+
+  <main>
+    <nav aria-label="Alerts">
+      <div id="filters" role="group" aria-label="Show"></div>
+      <ol id="alerts" reversed></ol>
+    </nav>
+    <article id="detail" aria-label="Selected alert"></article>
+  </main>
+
+  <footer>
+    <p id="memory"></p>
+    <p id="attribution"></p>
+  </footer>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <h2 id="help-title">How this works</h2>
+    <p>
+      The detector raises alerts. Mark each one as <b>normal</b> or as a <b>fault</b>. Later alerts
+      that look like one you marked normal are held back. An alert is always shown if it is closer
+      to a fault, or if telemetry is missing.
+    </p>
+    <p>Nothing is deleted. Open <b>Held back</b> to check what was silenced, and correct it.</p>
+    <dl class="keys">
+      <dt><kbd>→</kbd></dt><dd>Move time to the next alert</dd>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Select a newer or older alert</dd>
+      <dt><kbd>N</kbd></dt><dd>Mark as normal</dd>
+      <dt><kbd>F</kbd></dt><dd>Mark as a fault</dd>
+      <dt><kbd>U</kbd></dt><dd>Withdraw the answer</dd>
+      <dt><kbd>?</kbd></dt><dd>Open this help</dd>
+    </dl>
+    <p><label><input type="checkbox" id="keys-on"> Use these single-key shortcuts</label></p>
+    <p>
+      <label>Appearance
+        <select id="theme">
+          <option value="light dark">Same as the system</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+    </p>
+    <div class="dialog-end">
+      <button id="restart" type="button">Start over</button>
+      <button id="help-close" class="primary" type="button" autofocus>Close</button>
+    </div>
+    <p class="quiet">Starting over begins with an empty memory. Your earlier answers stay in the database.</p>
+  </dialog>
+
+  <noscript>This page needs JavaScript. It runs only on this computer.</noscript>
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

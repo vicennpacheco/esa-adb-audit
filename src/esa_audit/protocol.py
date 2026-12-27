@@ -1,0 +1,199 @@
+"""Guardrails that prevent accidental or unrecorded runs on the test split."""
+
+import hashlib
+import json
+import math
+import re
+import subprocess
+from dataclasses import dataclass, fields
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pandas as pd
+
+from esa_audit.manifest import TEST_START
+
+PROTECTED_PATHS = ("src", "tools", "pyproject.toml", "uv.lock")
+
+
+@dataclass(frozen=True)
+class FrozenProtocol:
+    """Single frozen configuration shared across all planned test runs."""
+
+    runs: tuple[tuple[str, str, str], ...]
+    gap: pd.Timedelta
+    wait: pd.Timedelta
+    max_duration: pd.Timedelta
+    window: pd.Timedelta
+    reference: pd.Timedelta
+    threshold: float
+    contrast: bool
+    descriptor: str
+    seed: int
+    random_repeats: int
+
+
+@dataclass(frozen=True)
+class RunAuthorization:
+    """Provenance and claim record returned for an authorized test run."""
+
+    protocol: FrozenProtocol
+    commit: str
+    protocol_hash: str
+    claim_path: Path
+
+
+def _validate_run(mission: str, subset: str, detector: str) -> tuple[str, str, str]:
+    if mission not in TEST_START or subset not in ("light", "full"):
+        raise ValueError(f"Unknown mission/subset: {mission!r}, {subset!r}")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", detector):
+        raise ValueError(f"Invalid detector name: {detector!r}")
+    return (mission, subset, detector)
+
+
+def _git(args: list[str], cwd: Path) -> str:
+    res = subprocess.run(
+        ["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=False
+    )
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or f"git {' '.join(args)} failed")
+    return res.stdout.rstrip("\r\n")
+
+
+def load_frozen(path: Path | str) -> FrozenProtocol:
+    """Read and validate a frozen protocol JSON file, rejecting missing or extra keys."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    required = {f.name for f in fields(FrozenProtocol)}
+    if raw.keys() != required:
+        raise ValueError(f"Expected keys {sorted(required)}, got {sorted(raw.keys())}")
+
+    run_keys = {"mission", "subset", "detector"}
+    if not raw["runs"] or any(set(r) != run_keys for r in raw["runs"]):
+        raise ValueError(f"runs must be non-empty entries with keys {sorted(run_keys)}")
+    runs = tuple(_validate_run(r["mission"], r["subset"], r["detector"]) for r in raw["runs"])
+    if len(set(runs)) != len(runs):
+        raise ValueError("runs contains duplicate entries")
+
+    dur: dict[str, pd.Timedelta] = {}
+    for key in ("gap", "wait", "max_duration", "window", "reference"):
+        val = raw[key]
+        # Reject ints and bare numbers like "100", which pandas silently parses as nanoseconds.
+        if not isinstance(val, str) or not any(c.isalpha() or c == ":" for c in val):
+            raise ValueError(f"{key} must be a duration string with a unit like '1h', got {val!r}")
+        dur[key] = pd.Timedelta(val)
+    zero = pd.Timedelta(0)
+    gap, wait, max_dur, window, ref = dur.values()
+    if not (gap >= zero and wait >= zero and max_dur > wait and window > zero and ref > zero):
+        raise ValueError("Durations must satisfy gap>=0, wait>=0, max_duration>wait, window/ref>0")
+
+    threshold = raw["threshold"]
+    if isinstance(threshold, bool) or not (math.isfinite(threshold) and threshold >= 0):
+        raise ValueError(f"threshold must be finite and >= 0, got {threshold!r}")
+    if not isinstance(raw["contrast"], bool):
+        raise TypeError(f"contrast must be a boolean, got {raw['contrast']!r}")
+    if raw["descriptor"] not in ("simple", "tspulse", "combined"):
+        raise ValueError(f"Unknown descriptor: {raw['descriptor']!r}")
+    seed, repeats = raw["seed"], raw["random_repeats"]
+    if any(isinstance(v, bool) or not isinstance(v, int) for v in (seed, repeats)) or repeats < 1:
+        raise ValueError(f"seed must be int and random_repeats >= 1, got {seed!r}, {repeats!r}")
+
+    return FrozenProtocol(**{**raw, "runs": runs, **dur, "threshold": float(threshold)})
+
+
+def require_frozen(path: Path | str) -> str:
+    """Verify the protocol file and protected paths are committed and clean, returning HEAD."""
+    file_path = Path(path).resolve()
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Frozen protocol not found: {path}")
+    root = Path(_git(["rev-parse", "--show-toplevel"], file_path.parent)).resolve()
+    rel = file_path.relative_to(root).as_posix()
+    commit = _git(["rev-parse", "--verify", "HEAD"], root)
+    if _git(["cat-file", "-t", f"HEAD:{rel}"], root) != "blob":
+        raise RuntimeError(f"Protocol file is not committed in HEAD: {rel}")
+    if dirty := _git(["status", "--porcelain=v1", "-uall", "--", rel, *PROTECTED_PATHS], root):
+        raise RuntimeError(f"Uncommitted changes in protocol or protected files:\n{dirty}")
+    return commit
+
+
+def claim_run(
+    results_dir: Path | str,
+    mission: str,
+    subset: str,
+    detector: str,
+    protocol_hash: str,
+    commit: str,
+    *,
+    retry_reason: str | None = None,
+) -> Path:
+    """Atomically record a one-shot run, or log a numbered retry with a written reason."""
+    _validate_run(mission, subset, detector)
+    reason = None if retry_reason is None else retry_reason.strip()
+    if reason == "":
+        raise ValueError("retry_reason must be a non-empty written explanation")
+    name = f"{mission}-{subset}-{detector}"
+    first = Path(results_dir) / f"{name}.json"
+    if reason is not None and not first.exists():
+        raise FileNotFoundError(f"Cannot retry {name!r}: {first} does not exist")
+    first.parent.mkdir(parents=True, exist_ok=True)
+    attempt = 1 if reason is None else 2
+    while True:
+        path = first if attempt == 1 else first.with_name(f"{name}.attempt-{attempt}.json")
+        record = {
+            "run_name": name,
+            "attempt": attempt,
+            "protocol_hash": protocol_hash,
+            "commit": commit,
+            "started_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "retry_reason": reason,
+        }
+        try:
+            with path.open("x", encoding="utf-8") as fh:
+                fh.write(json.dumps(record, indent=2) + "\n")
+            return path
+        except FileExistsError:
+            if reason is None:
+                raise
+            attempt += 1
+
+
+def check_period(
+    start: pd.Timestamp, end: pd.Timestamp, mission: str, frozen: FrozenProtocol | None = None
+) -> bool:
+    """Return whether inclusive [start, end] touches the test split; require frozen if so."""
+    if mission not in TEST_START:
+        raise ValueError(f"Unknown mission: {mission!r}")
+    if pd.isna(start) or pd.isna(end) or start.tzinfo is not None or end.tzinfo is not None:
+        raise ValueError("start and end must be timezone-naive non-NaT UTC timestamps")
+    if start > end:
+        raise ValueError(f"Expected start <= end, got {start} > {end}")
+    if end < TEST_START[mission]:
+        return False
+    if not isinstance(frozen, FrozenProtocol) or not any(m == mission for m, _, _ in frozen.runs):
+        raise ValueError(f"Period [{start}, {end}] touches {mission} test; valid frozen required")
+    return True
+
+
+def authorize_run(
+    *,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    mission: str,
+    subset: str,
+    detector: str,
+    frozen_path: Path | str | None = None,
+    results_dir: Path | str | None = None,
+    retry_reason: str | None = None,
+) -> RunAuthorization | None:
+    """Single entry point enforcing period cutoff, planned runs, Git freeze, and one-shot claims."""
+    run = _validate_run(mission, subset, detector)
+    protocol = load_frozen(frozen_path) if frozen_path is not None else None
+    if not check_period(start, end, mission, protocol):
+        return None
+    if frozen_path is None or protocol is None or run not in protocol.runs:
+        raise ValueError(f"Run {mission}-{subset}-{detector} is not listed in frozen protocol")
+    if results_dir is None:
+        raise ValueError("results_dir is required on the test period")
+    commit = require_frozen(frozen_path)
+    digest = hashlib.sha256(Path(frozen_path).read_text(encoding="utf-8").encode()).hexdigest()
+    claim = claim_run(results_dir, *run, digest, commit, retry_reason=retry_reason)
+    return RunAuthorization(protocol, commit, digest, claim)
