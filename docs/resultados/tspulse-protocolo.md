@@ -4,6 +4,16 @@ Escrito el 27 de diciembre de 2026, antes del código y antes de medir. Son las 
 
 **Será una medición exploratoria de ENTRENAMIENTO, solo en Mission1 y con SMED.** La lista se decidió después de ver el [diagnóstico](diagnostico-parecido.md) de estos datos. **No se extrae ni se mide nada hasta que Astra revise el código y el director lo ordene.**
 
+**Alarmas y control.** Para esta medición se regenerarán las cuatro ventanas de SMED de Mission1 con las correcciones de los fallos 6 y 10 de la revisión independiente del PR 70. Se recalculará A desde cero con esas mismas alarmas. A, 3a y 3b compartirán exactamente las mismas notificaciones, aperturas, instantes de decisión, anotaciones, canales ordenados y ejemplos históricos de partida. Se comprobará la procedencia de todos los archivos antes de medir. No se reutilizarán los descriptores del diagnóstico anterior. Sus resultados y los de P se conservan como mediciones anteriores.
+
+Los recuentos 7/24, 13/48 y 13/25 proceden de las alarmas anteriores y quedan como antecedentes y predicciones. La recuperación se compara con el A recalculado. Si cambian los denominadores, se exige evitar al menos la mitad de las repeticiones avisadas sin memoria, redondeando hacia arriba, y perder como máximo una avería en total, incluidas las de borde. No cambian los demás requisitos, umbrales ni condiciones de parada. Se publicarán las diferencias de recuentos y sus ID.
+
+La entrada se construye sobre la misma rejilla causal de 30 segundos de A, incluido su relleno previo con el último valor conocido. Las celdas sin valores finitos de esa rejilla se enmascaran sin relleno adicional. Las escalas de 3a se calculan sobre el primer recorte conjuntamente válido de cada ID confirmado antes del inicio de la ventana.
+
+El modelo se ejecuta desde la revisión fijada en caché, sin conexión. Una salida no finita con entrada válida, o una discrepancia entre las dos extracciones, impide medir.
+
+*Estos cuatro párrafos y la redacción del filtro 2 se añadieron tras la revisión de Astra, antes de extraer o medir nada.*
+
 ## Qué se compara
 
 | Fila | Variante | Qué describe |
@@ -22,7 +32,7 @@ Hay una sola, igual para los avisos y para los ejemplos del archivo:
 1. El recorte de A: 9 h, (s − 3 h, s + 6 h], donde s es la apertura.
 2. Se divide en 512 celdas iguales, de 63,28125 s, abiertas por la izquierda y cerradas por la derecha.
 3. En cada canal, cada celda vale la media de sus muestras válidas de la rejilla de 30 s.
-4. Una celda vacía va marcada con la máscara `user`. No se interpola ni se copia la anterior.
+4. Una celda vacía va marcada con la máscara `user`. No se añade ningún relleno al que ya trae la rejilla.
 5. Si un canal entero está vacío, no hay descriptor: el aviso se emite y el ejemplo se descarta.
 
 La media de una celda puede rebajar un pico corto. A lo conserva en 3a.
@@ -42,7 +52,14 @@ Son los mismos que con los tres pesos ([protocolo](pesos-protocolo.md)), siempre
 
 **Filtro 1, recuperación.** Pasa si R supera al azar en fracciones exactas; si R sube sin que suba C, o R queda igual y C baja; y si al quitar cada ventana sigue mejorando una de las dos sin empeorar la otra.
 
-**Filtro 2, silencios.** Todos los avisos, con histórico, aprendizaje y contraste, y umbrales de 0,25 y 0,5 de la mediana de la distancia final. A la vez: al menos 10 averías y 10 raros avisados sin memoria, al menos 13/25 repeticiones evitadas, como mucho 1/48 averías perdidas y menos de 100/2.000 sorteos iguales o mejores. Veto aparte si las pérdidas ordinarias y las de borde suman más de una. Entre umbrales aptos: menos pérdidas en total, más repeticiones evitadas, menos silencios y menor umbral.
+**Filtro 2, silencios.** Todos los avisos, con histórico, aprendizaje y contraste, y umbrales de 0,25 y 0,5 de la mediana de la distancia final. Se exige a la vez:
+
+- Al menos 10 averías y 10 raros conocidos avisados sin memoria.
+- Evitar al menos la mitad de las repeticiones avisadas sin memoria, redondeando hacia arriba. Con 25 serían 13; con 24, 12.
+- Perder como máximo una avería en total, sumando las ordinarias y las de borde.
+- Menos de 100/2.000 sorteos iguales o mejores.
+
+Entre umbrales aptos: menos pérdidas en total, más repeticiones evitadas, menos silencios y menor umbral.
 
 ## Orden y parada
 
@@ -59,6 +76,7 @@ Son los mismos que con los tres pesos ([protocolo](pesos-protocolo.md)), siempre
 ## Qué se publica
 Para 3a y 3b, pase lo que pase:
 
+- Qué recuentos de A cambian con las alarmas corregidas, y sus ID.
 - R y C con numerador y denominador, azar, 1.000 permutaciones y abstenciones.
 - Resultados por ventana y por clase, con la 22 aparte.
 - Los ID que cambian frente a A, y los de 3b frente a 3a.
@@ -70,7 +88,7 @@ Para 3a y 3b, pase lo que pase:
 ## Qué predecimos
 Son las predicciones de la enmienda:
 
-- **3a:** R supera 7/24 y C no supera 13/48.
+- **3a:** R supera 7/24 y C no supera 13/48, con los recuentos de las alarmas anteriores.
 - **3b:** C es mayor que la de 3a, porque pierde la amplitud.
 - **Ninguna de las dos cumplirá los dos filtros.**
 
