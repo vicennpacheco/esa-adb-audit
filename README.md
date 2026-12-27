@@ -8,7 +8,7 @@ ESA-ADB Audit aims to add an **operator memory** on top of an anomaly detector. 
 
 In development. **There are no results yet**, and neither the memory nor the operator tool is on `main`.
 
-Working on `main`: the event manifest, alarm episodes and notifications, and event-level metrics.
+Working on `main`: safe reading of the official archives, the event manifest, alarm episodes and notifications, the simulated operator, and event-level metrics.
 
 ## Setup
 
