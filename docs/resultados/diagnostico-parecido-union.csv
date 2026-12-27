@@ -1,0 +1,15 @@
+mission,window,rares,silenced,lost,lost_ids
+mission1,2000-07-01_2001-01-01,all,12,0,
+mission1,2000-07-01_2001-01-01,each one safe,12,0,
+mission1,2001-01-01_2003-01-01,all,3,0,
+mission1,2001-01-01_2003-01-01,each one safe,3,0,
+mission1,2003-01-01_2005-01-01,all,5,0,
+mission1,2003-01-01_2005-01-01,each one safe,5,0,
+mission1,2005-01-01_2007-01-01,all,5,0,
+mission1,2005-01-01_2007-01-01,each one safe,5,0,
+mission2,2000-04-01_2000-10-01,all,77,4,id_618 id_623 id_626 id_639
+mission2,2000-04-01_2000-10-01,each one safe,72,0,
+mission2,2000-10-01_2001-04-01,all,53,0,
+mission2,2000-10-01_2001-04-01,each one safe,53,0,
+mission2,2001-04-01_2001-10-01,all,53,0,
+mission2,2001-04-01_2001-10-01,each one safe,53,0,
