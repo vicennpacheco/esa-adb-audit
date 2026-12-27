@@ -6,7 +6,6 @@ Do not run any of them on real data until the director orders it.
 """
 
 import argparse
-import hashlib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,6 +16,7 @@ from pesos import as_a, ask, by_group, load_cases, save, summary, try_silences
 
 from esa_audit.bench import open_grid
 from esa_audit.memory import Example
+from esa_audit.provenance import sha256_file
 from esa_audit.shape import balance, cells
 from esa_audit.training import Case as TrainingCase
 from esa_audit.training import git
@@ -24,11 +24,6 @@ from esa_audit.weights import PARTS, REPEATS, distance_scale, history, passes_fi
 
 REVISION = "b12164578f7b893ada0028c00d292ba10383d25a"
 Shapes = tuple[dict[int, np.ndarray], list[Example]]
-
-
-def digest(path: Path) -> str:
-    """Return the SHA-256 of a file."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def save_cells(case: Case, grid: pd.DataFrame, root: Path) -> None:
@@ -50,7 +45,9 @@ def saved_vectors(root: Path, case: Case) -> Shapes:
     folder = root / case.name
     with np.load(folder / "tspulse.npz") as file:
         saved = dict(file)
-    same = saved["cells_sha256"] == digest(folder / "cells.npz") and saved["revision"] == REVISION
+    same = (
+        saved["cells_sha256"] == sha256_file(folder / "cells.npz") and saved["revision"] == REVISION
+    )
     if not (same and saved["checked"]):
         raise ValueError(f"Extract and check {case.name} again: its vectors are not valid")
     # The model works in float32 and the memory in float64.
@@ -158,7 +155,7 @@ def main() -> None:
             save_cells(case, grid, args.vectors)
         return
     shapes = {case.name: saved_vectors(args.vectors, case) for case in cases}
-    inputs = {case.name: digest(args.vectors / case.name / "tspulse.npz") for case in cases}
+    inputs = {case.name: sha256_file(args.vectors / case.name / "tspulse.npz") for case in cases}
     args.out.mkdir(parents=True)  # It fails if a measurement is already there.
     save(run(cases, lambda case: shapes[case.name]), args.out, revision=REVISION, vectors=inputs)
 

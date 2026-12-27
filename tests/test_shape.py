@@ -277,7 +277,7 @@ def test_vectors_must_come_from_these_cells(tmp_path):
     folder.mkdir()
     alerts, archive = len(case.window.notes), len(case.moments)
     np.savez(folder / "cells.npz", alerts=np.zeros((alerts, 512, 1)))
-    digest = script.digest(folder / "cells.npz")
+    digest = script.sha256_file(folder / "cells.npz")
     vectors = np.ones((archive, 240), dtype="float32")
     vectors[0] = np.nan
     saved = {"alerts": np.ones((alerts, 240)), "examples": vectors, "revision": script.REVISION}
