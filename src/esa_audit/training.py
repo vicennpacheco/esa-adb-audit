@@ -456,6 +456,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
     began = time.perf_counter()
+    # Read now: the files may change while this runs.
+    code = {
+        "commit": git("rev-parse", "HEAD"),
+        "uncommitted_changes": bool(git("status", "--porcelain")),
+    }
     windows = temporal_windows(list(args.boundaries), test_start=TEST_START["mission1"])
     limit = windows[-1][1]
 
@@ -538,9 +543,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         save("robustness", pair, wrong_answers(cases, configs[name]))
         print(f"{pair}: wrong answers done", flush=True)
 
-    metadata = {
-        "commit": git("rev-parse", "HEAD"),
-        "uncommitted_changes": bool(git("status", "--porcelain")),
+    metadata = code | {
         "versions": {"python": platform.python_version()}
         | {name: version(name) for name in ("numpy", "pandas", "pyarrow")},
         "parameters": {

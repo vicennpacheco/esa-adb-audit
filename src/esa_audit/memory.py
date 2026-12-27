@@ -74,7 +74,8 @@ class NearestMemory:
         if not self._examples:
             return Decision(True)
         differences = np.stack([e.vector for e in self._examples.values()]) - vector
-        distances = np.linalg.norm(differences, axis=1) / np.sqrt(vector.size)
+        # `vecdot` gives bit for bit the norm that the operator tool shows; `axis=1` does not.
+        distances = np.sqrt(np.vecdot(differences, differences)) / np.sqrt(vector.size)
         is_normal = np.array([e.label == "normal" for e in self._examples.values()])
         to_normals = np.where(is_normal, distances, np.inf)
         nearest = int(to_normals.argmin())  # The first one added wins a tie.
