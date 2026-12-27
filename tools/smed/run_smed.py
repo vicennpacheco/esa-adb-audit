@@ -114,7 +114,11 @@ def run_smed_channels(
     labels_path: Path,
     out_path: Path,
 ) -> pd.DataFrame:
-    """Score every channel and save the spans in which any of them raised an alarm."""
+    """Score every channel and save the spans in which any of them raised an alarm.
+
+    Samples in [score_start, score_end) are scored. The end is excluded because the test
+    period begins exactly at its cutoff.
+    """
     validate_test_guard(mission, score_end)
     if not warmup_start < score_start < score_end:
         raise ValueError("Expected warmup_start < score_start < score_end")
@@ -127,7 +131,7 @@ def run_smed_channels(
         if not time.is_monotonic_increasing:
             raise ValueError(f"Timestamps of {name} are not sorted")
         warmup = channel[(time >= warmup_start) & (time < score_start)]
-        scored = channel[(time >= score_start) & (time <= score_end)]
+        scored = channel[(time >= score_start) & (time < score_end)]
         threshold = learn_threshold(warmup, labels[labels["Channel"] == name])
         alarms, first, _ = run_windows(scored["value"], threshold)
         spans.append(windows_to_spans(scored["timestamp"], first, alarms, max_gap=max_gap))

@@ -71,22 +71,20 @@ class NearestMemory:
         if not np.isfinite(vector).all():
             return Decision(True)
 
-        normal_distance = anomaly_distance = np.inf
-        reason = None
-        for example in self._examples.values():
-            distance = np.linalg.norm(vector - example.vector) / np.sqrt(vector.size)
-            if example.label == "normal":
-                if distance < normal_distance:
-                    normal_distance = distance
-                    reason = example.key
-            else:
-                anomaly_distance = min(anomaly_distance, distance)
-
-        if reason is None or normal_distance > self._threshold:
+        if not self._examples:
             return Decision(True)
-        if self._contrast and normal_distance >= anomaly_distance:
+        differences = np.stack([e.vector for e in self._examples.values()]) - vector
+        # `vecdot` gives bit for bit the norm that the operator tool shows; `axis=1` does not.
+        distances = np.sqrt(np.vecdot(differences, differences)) / np.sqrt(vector.size)
+        is_normal = np.array([e.label == "normal" for e in self._examples.values()])
+        to_normals = np.where(is_normal, distances, np.inf)
+        nearest = int(to_normals.argmin())  # The first one added wins a tie.
+        if not is_normal.any() or to_normals[nearest] > self._threshold:
             return Decision(True)
-        return Decision(False, reason)
+        to_anomalies = np.where(is_normal, np.inf, distances)
+        if self._contrast and to_normals[nearest] >= to_anomalies.min():
+            return Decision(True)
+        return Decision(False, list(self._examples)[nearest])
 
     def learn(self, notification_id: int, label: FeedbackLabel, time: pd.Timestamp) -> None:
         """Store a finite descriptor when its feedback arrives during replay."""

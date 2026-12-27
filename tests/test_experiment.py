@@ -1,11 +1,15 @@
 from dataclasses import replace
+from functools import partial
 
+import numpy as np
 import pandas as pd
 import pytest
 
+from esa_audit.descriptors import simple_descriptor
 from esa_audit.evaluation import Rate
-from esa_audit.experiment import Config, event_examples, run_window
+from esa_audit.experiment import Config, event_examples, prepare_window, run_window
 from esa_audit.manifest import Manifest
+from esa_audit.replay import AlwaysEmit
 
 HOUR = pd.Timedelta("1h")
 TIMES = pd.date_range("2000-01-01", periods=16, freq=HOUR)
@@ -37,15 +41,13 @@ def signal():
     return grid
 
 
+def describe(grid):
+    return partial(simple_descriptor, grid, window=HOUR, reference=HOUR, scale=SCALE)
+
+
 def history(data, grid, before=6):
     return event_examples(
-        data,
-        grid,
-        before=TIMES[before],
-        offsets=[0 * HOUR, HOUR],
-        window=HOUR,
-        reference=HOUR,
-        scale=SCALE,
+        data, describe(grid), before=TIMES[before], offsets=[0 * HOUR, HOUR], window=HOUR
     )
 
 
@@ -55,13 +57,12 @@ def run(data, grid, starts, *, config=CONFIG, examples=(), start=4, end=12):
     )
     return run_window(
         active,
-        grid,
         data,
         config,
         start=TIMES[start],
         end=TIMES[end],
         examples=examples,
-        scale=SCALE,
+        descriptor=describe(grid),
         test_start=TIMES[12],
     )
 
@@ -92,12 +93,10 @@ def test_history_samples_a_finished_short_event_but_not_quiet_time_after_it():
     data.intervals["end"] = data.intervals["start"] + pd.Timedelta("5min")
     examples = event_examples(
         data,
-        signal(),
+        describe(signal()),
         before=TIMES[12],
         offsets=[0 * HOUR, HOUR, 2 * HOUR, 20 * HOUR],
         window=HOUR,
-        reference=HOUR,
-        scale=SCALE,
     )
     assert [e.key for e in examples] == ["short@0h", "short@1h", "split@0h", "split@1h"]
 
@@ -176,3 +175,38 @@ def test_overlapping_invalid_time_is_excluded_once_from_both_durations():
     assert result.baseline.alarm_hours == 1
     assert result.baseline.alarm_fraction == 1 / 7
     assert result.baseline.unannotated_notifications == 1
+
+
+def test_any_function_from_instant_to_vector_works_as_descriptor():
+    data = manifest(("first", "rare", 4, 5), ("repeat", "rare", 7, 8))
+    active = pd.DataFrame({"start": TIMES[[4, 7]], "end": TIMES[[4, 7]]})
+    asked = []
+
+    def constant(time):
+        asked.append(time)
+        return np.array([1.0])
+
+    result = run_window(
+        active,
+        data,
+        CONFIG,
+        start=TIMES[4],
+        end=TIMES[12],
+        examples=(),
+        descriptor=constant,
+        test_start=TIMES[12],
+    )
+    assert asked == list(TIMES[[5, 8]])  # only decision times, never later
+    assert result.decisions.emitted.tolist() == [True, False]
+
+
+def test_a_prepared_window_scores_several_policies_from_the_same_notifications():
+    data = manifest(("first", "rare", 4, 5), ("repeat", "rare", 7, 8), ("fault", "anomaly", 10, 11))
+    active = pd.DataFrame({"start": TIMES[[4, 7, 10]], "end": TIMES[[4, 7, 10]]})
+    window = prepare_window(
+        active, data, CONFIG, start=TIMES[4], end=TIMES[12], test_start=TIMES[12]
+    )
+    baseline, decisions = window.score(AlwaysEmit())
+    assert decisions.emitted.all()
+    assert baseline == window.report({0, 1, 2})
+    assert window.report({0, 1}).anomaly_recall == Rate(0, 1)
