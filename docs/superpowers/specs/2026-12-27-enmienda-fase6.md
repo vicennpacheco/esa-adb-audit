@@ -1,8 +1,8 @@
 # Fase 6 · Qué hacer después de la primera hora
 
-27 de diciembre de 2026 · Propuesta pendiente de aprobación. Se conserva el
+27 de diciembre de 2026 · Aprobada por el usuario el mismo día, antes de medir ninguna fila nueva. Se conserva el
 [diseño de fase 6](2026-12-27-parecido-aprendido.md) salvo los cambios siguientes.
-Sin aprobación se cierra la búsqueda con H. El test sigue sin autorizarse.
+El test sigue sin autorizarse.
 
 ## Conservar la ventana de A
 
