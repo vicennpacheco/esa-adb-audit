@@ -2,7 +2,8 @@
 
 For each validation window, everything the detector and the memory know comes from before
 the window starts. The configurations were fixed in writing before the first run: see
-docs/resultados/entrenamiento-protocolo.md.
+docs/resultados/entrenamiento-protocolo.md. The second round (--focus) has its own:
+docs/resultados/descriptor-v2-protocolo.md.
 """
 
 import argparse
@@ -24,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 from esa_audit.controls import PerfectClassMemory, random_silence
-from esa_audit.descriptors import simple_descriptor
+from esa_audit.descriptors import channel_size, simple_descriptor
 from esa_audit.evaluation import Rate, Report, compare
 from esa_audit.experiment import (
     HOUR,
@@ -39,7 +40,7 @@ from esa_audit.figure import render_svg
 from esa_audit.global_std import detect, fit_global_std
 from esa_audit.grid import STEP, annotated_mask, flags_to_active, resample_channel
 from esa_audit.manifest import TEST_START, Manifest, build_manifest
-from esa_audit.memory import Example, NearestMemory
+from esa_audit.memory import Example, NearestMemory, stands_out
 from esa_audit.replay import AlwaysEmit, Cooldown, Policy
 from esa_audit.robustness import run_robustness
 from esa_audit.selection import choose, temporal_windows
@@ -61,6 +62,11 @@ THRESHOLDS = [0.125, 0.25, 0.5, 1.0]
 LAGS = [0 * HOUR, 2 * HOUR, DAY, 3 * DAY, 7 * DAY]
 MAIN_POLICY = "history+learning+contrast"
 COOLDOWNS = [DAY, 3 * DAY, 7 * DAY]
+
+# Second round: what counts as normal for a channel (see its protocol).
+QUIET_INSTANTS = 300
+MIN_QUIET_INSTANTS = 100  # Fewer cannot tell where the top 1 % begins.
+USUAL_QUANTILE = 0.99
 
 # Wrong operator answers.
 ERROR_RATES = [0.05, 0.1]
@@ -90,6 +96,9 @@ class Case:
     window: Window
     vectors: Mapping[int, np.ndarray]
     examples: Sequence[Example]
+    # Only when comparing the channels that stand out:
+    usual: np.ndarray | None = None  # The size that each channel rarely exceeds.
+    quiet_instants: int | None = None  # How many instants it was learned from.
 
 
 DescriptorFor = Callable[[Period, Config], Descriptor]
@@ -149,10 +158,17 @@ def open_telemetry(
     return pd.DataFrame(np.load(path, mmap_mode="r"), index=index, columns=channels, copy=False)
 
 
+def confirmed_before(intervals: pd.DataFrame, start: pd.Timestamp) -> pd.DataFrame:
+    """Keep the annotations of events already over: the operator confirms them at the end."""
+    ends = intervals.groupby("event_id")["end"].transform("max")
+    return intervals[ends < start]
+
+
 def run_global_std(
     grid: pd.DataFrame, intervals: pd.DataFrame, *, start: pd.Timestamp, end: pd.Timestamp
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Return the alarms in [start, end) and the channel deviations learned before start."""
+    intervals = confirmed_before(intervals, start)
     scale = {}
     alarms = 0
     for name in grid.columns:  # One channel at a time, to keep memory low.
@@ -165,10 +181,45 @@ def run_global_std(
     return flags_to_active(alarms), pd.Series(scale)
 
 
+def usual_sizes(
+    descriptor: Descriptor,
+    intervals: pd.DataFrame,
+    *,
+    first: pd.Timestamp,
+    start: pd.Timestamp,
+    window: pd.Timedelta,
+) -> tuple[np.ndarray, int]:
+    """Return the size that each channel rarely exceeds in quiet instants, and their number.
+
+    Quiet instants are evenly spaced in [first, start). Their window (time - window, time],
+    the one the descriptor uses, sees no annotation known by start. The reference period
+    before the window may contain annotations, as it does for any alert.
+    """
+    intervals = confirmed_before(intervals, start)
+    times = pd.date_range(first, start, periods=QUIET_INSTANTS + 1, inclusive="left")
+    vectors = [
+        descriptor(time)
+        for time in times
+        if not ((intervals.start <= time) & (intervals.end > time - window)).any()
+    ]
+    vectors = [vector for vector in vectors if np.isfinite(vector).all()]
+    if len(vectors) < MIN_QUIET_INSTANTS:
+        raise ValueError(f"Only {len(vectors)} quiet instants before {start}")
+    return np.quantile(channel_size(np.stack(vectors)), USUAL_QUANTILE, axis=0), len(vectors)
+
+
 def prepare(
-    manifest: Manifest, periods: Sequence[Period], config: Config, descriptor_for: DescriptorFor
+    manifest: Manifest,
+    periods: Sequence[Period],
+    config: Config,
+    descriptor_for: DescriptorFor,
+    *,
+    history_start: pd.Timestamp | None = None,
 ) -> list[Case]:
-    """Compute everything that does not depend on the threshold or the contrast."""
+    """Compute everything that does not depend on the threshold or the contrast.
+
+    Give `history_start`, when telemetry begins, to compare only the channels that stand out.
+    """
     cases = []
     for period in periods:
         descriptor = descriptor_for(period, config)
@@ -179,6 +230,15 @@ def prepare(
             offsets=[config.wait + lag for lag in LAGS],
             window=config.window,
         )
+        usual, quiet = None, None
+        if history_start is not None:
+            usual, quiet = usual_sizes(
+                descriptor,
+                manifest.intervals,
+                first=history_start + config.window + config.reference,
+                start=period.start,
+                window=config.window,
+            )
         for detector, active in period.active.items():
             window = prepare_window(
                 active,
@@ -192,7 +252,7 @@ def prepare(
                 row.notification_id: descriptor(row.decision_time)
                 for row in window.notes.itertuples()
             }
-            cases.append(Case(detector, period.name, window, vectors, examples))
+            cases.append(Case(detector, period.name, window, vectors, examples, usual, quiet))
     return cases
 
 
@@ -232,7 +292,36 @@ def memory(case: Case, config: Config, *, history: bool = True, learning: bool =
         contrast=config.contrast,
         learning=learning,
         examples=case.examples if history else (),
+        usual=case.usual,
     )
+
+
+def moved_channels(case: Case) -> pd.Series:
+    """Count the channels that stand out in each notification."""
+    return pd.Series({i: int(stands_out(v, case.usual).sum()) for i, v in case.vectors.items()})
+
+
+def decision_table(case: Case, decided: pd.DataFrame) -> pd.DataFrame:
+    """Join each notification with its decision and, if used, how many channels stood out."""
+    table = case.window.notes.merge(decided)
+    if case.usual is not None:
+        table["moved_channels"] = table["notification_id"].map(moved_channels(case))
+    return table
+
+
+def focus_summary(case: Case, config: Config) -> dict[str, object]:
+    """Describe what counted as normal and how often alerts without annotations exceed it."""
+    moved = moved_channels(case)
+    unannotated = moved[~moved.index.isin(case.window.matches["notification_id"])]
+    return {
+        "pair": pair_name(config),
+        "reference_hours": config.reference // HOUR,
+        "window": case.period,
+        "detector": case.detector,
+        "quiet_instants": case.quiet_instants,
+        "unannotated_notifications": len(unannotated),
+        "mean_moved_channels": round(float(unannotated.mean()), 3) if len(unannotated) else None,
+    }
 
 
 def perfect_class(window: Window) -> PerfectClassMemory:
@@ -324,6 +413,12 @@ def edge_silenced(cases: Sequence[Case], decisions: Sequence[pd.DataFrame]) -> s
     return missing
 
 
+def choose_main(results: pd.DataFrame, max_lost_fraction: float) -> str:
+    """Choose the main memory, which always has contrast. The simple ones are only shown."""
+    contrast = results["config_id"].str.endswith("-contrast")
+    return choose(results[contrast], max_lost_fraction=max_lost_fraction)
+
+
 def leave_one_window_out(results: pd.DataFrame, max_lost_fraction: float) -> pd.DataFrame:
     """Score each window with the configuration chosen on the others.
 
@@ -332,7 +427,7 @@ def leave_one_window_out(results: pd.DataFrame, max_lost_fraction: float) -> pd.
     rows = []
     for window in results["window"].unique():
         others = results[results["window"] != window]
-        chosen = choose(others, max_lost_fraction=max_lost_fraction)
+        chosen = choose_main(others, max_lost_fraction)
         rows.append(results[(results["window"] == window) & (results["config_id"] == chosen)])
     return pd.concat(rows, ignore_index=True)
 
@@ -366,7 +461,7 @@ def evaluate_chosen(
             counts, decided = zip(*(measure(case, build(case)) for case in own), strict=True)
             rows += [{"policy": policy} | row for row in counts]
             decisions += [
-                case.window.notes.merge(table).assign(
+                decision_table(case, table).assign(
                     policy=policy, detector=detector, window=case.period
                 )
                 for case, table in zip(own, decided, strict=True)
@@ -411,6 +506,7 @@ def wrong_answers(cases: Sequence[Case], config: Config) -> pd.DataFrame:
             test_start=TEST_START["mission1"],
             probabilities=ERROR_RATES,
             seeds=ERROR_SEEDS,
+            usual=case.usual,
         )
         trials.append(trial.assign(detector=case.detector, window=case.period))
     trials = pd.concat(trials, ignore_index=True)
@@ -454,6 +550,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--history-start", type=pd.Timestamp, default=pd.Timestamp("2000-01-01"))
     parser.add_argument("--repeats", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--focus", action="store_true", help="compare only the channels that stand out"
+    )
     args = parser.parse_args(argv)
     began = time.perf_counter()
     # Read now: the files may change while this runs.
@@ -504,7 +603,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         shared = replace(config, threshold=0, contrast=False)
         if shared not in prepared:
             prepared[shared] = prepare(
-                manifest, periods, shared, lambda p, c: describe(p, c.window, c.reference)
+                manifest,
+                periods,
+                shared,
+                lambda p, c: describe(p, c.window, c.reference),
+                history_start=args.history_start if args.focus else None,
             )
         for case in prepared[shared]:
             counts, _ = measure(case, memory(case, config))
@@ -522,7 +625,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         pd.concat(tables[name]).to_csv(args.out / f"{name}.csv", index=False)
 
     for pair, own in results.groupby("pair"):
-        chosen[pair] = choose(own, max_lost_fraction=MAX_LOST_FRACTION)
+        chosen[pair] = choose_main(own, MAX_LOST_FRACTION)
         if len(windows) > 1:
             save("leave_one_window_out", pair, leave_one_window_out(own, MAX_LOST_FRACTION))
         config = configs[chosen[pair]]
@@ -554,6 +657,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             "max_lost_fraction": MAX_LOST_FRACTION,
             "lags": [str(lag) for lag in LAGS],
             "repeats": args.repeats,
+            "focus": args.focus,
+            "quiet_instants": QUIET_INSTANTS,
+            "usual_quantile": USUAL_QUANTILE,
             "operator_error_rates": ERROR_RATES,
             "operator_error_seeds": len(ERROR_SEEDS),
         },
@@ -566,6 +672,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             for name, config in configs.items()
         },
         "chosen": chosen,
+        "focus_cases": [
+            focus_summary(case, config)
+            for config, cases in prepared.items()
+            for case in cases
+            if args.focus
+        ],
         "seconds": round(time.perf_counter() - began, 1),
         "peak_memory_mb": round(peak_memory_mb()),
     }

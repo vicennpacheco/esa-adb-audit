@@ -4,6 +4,12 @@ import numpy as np
 import pandas as pd
 
 
+def channel_size(vectors: np.ndarray) -> np.ndarray:
+    """Return how much each channel moves: the root mean square of its three numbers."""
+    by_channel = vectors.reshape(*vectors.shape[:-1], -1, 3)
+    return np.sqrt(np.square(by_channel).mean(axis=-1))
+
+
 def simple_descriptor(
     grid: pd.DataFrame,
     time: pd.Timestamp,
