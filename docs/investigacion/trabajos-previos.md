@@ -24,7 +24,7 @@
 
 ## 2. Trabajos clave en telemetría espacial
 
-- **Brancato et al. (2027)**, *Evaluating scalable similarity search and gaussian process regression for satellite telemetry anomaly detection on the ESA-ADB benchmark*, Aerospace Science and Technology 180, 113957 ([DOI](https://doi.org/10.1016/j.ast.2026.113957); [GitHub](https://github.com/Alessandro-Lucchetti/esa-adb-benchmarking)). *Solo resumen (vía OpenAlex) y README completo del repositorio.*
+- **Brancato et al. (2027)**, *Evaluating scalable similarity search and gaussian process regression for satellite telemetry anomaly detection on the ESA-ADB benchmark*, Aerospace Science and Technology 180, 113957 ([DOI](https://doi.org/10.1016/j.ast.2026.113957); [GitHub](https://github.com/Alessandro-Lucchetti/esa-adb-benchmarking)). *Leído completo*, ver [articulos-pendientes.md](articulos-pendientes.md).
   - **Fuente:** Introduce una taxonomía de 8 arquetipos y evalúa dos detectores *sin etiquetas* en ESA-ADB Mission 1: SMED (distancia euclídea mínima deslizante sin z-normalizar, F0.5 = 0,902 en 58 canales) y Q-GPR (F0.5 = 0,888 en subconjunto ligero).
   - **Inferencia:** Su búsqueda por similitud sin z-normalizar muestra por qué la magnitud es informativa, pero es un detector puro, no un filtro con feedback.
   - **Datos / Métricas / Cercanía:** ESA-ADB Mission 1. Sin repeticiones ni averías perdidas por supresión. **Distinto.**
