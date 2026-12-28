@@ -109,6 +109,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--previous", type=Path, required=True, help="run.json of TSPulse")
     parser.add_argument("--out", type=Path, required=True, help="new folder for the tables")
     args = parser.parse_args(argv)
+    if args.out.exists():
+        parser.error(f"There is already a measurement in {args.out}")
     if git("status", "--porcelain"):
         parser.error("Commit every change first: the result must belong to one commit")
     cases, origins, _ = load_inputs(args.data, args.folder, build=False)
@@ -120,14 +122,17 @@ def main(argv: Sequence[str] | None = None) -> None:
         files[case.name] = {name: sha256_file(case.folder / f"{name}.npz") for name in names}
     if files != json.loads(args.previous.read_text(encoding="utf8"))["files"]:
         raise ValueError("These are not the vectors that the TSPulse measurement used")
-    args.out.mkdir(parents=True)  # It fails if a measurement is already there.
     tables = run(cases, lambda case: shapes[case.name])
+    # The folder gets its name at the end: one that has it is always complete.
+    partial = args.out.with_name(args.out.name + ".partial")
+    partial.mkdir(parents=True)
     # `save` prints every table except the long ones.
     long = {name: tables.pop(name) for name in ("paneles", "casos")}
     for name, table in long.items():
-        table.to_csv(args.out / f"{name}.csv", index=False, lineterminator="\n")
+        table.to_csv(partial / f"{name}.csv", index=False, lineterminator="\n")
     rules = {"shown": SHOWN, "shuffles": REPEATS}
-    save(tables, args.out, revision=REVISION, files=files, fractions=[FRACTION], precedents=rules)
+    save(tables, partial, revision=REVISION, files=files, fractions=[FRACTION], precedents=rules)
+    partial.rename(args.out)
 
 
 if __name__ == "__main__":

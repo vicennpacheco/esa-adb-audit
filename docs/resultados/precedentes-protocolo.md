@@ -51,8 +51,8 @@ Los 24 y los 48 son los de siempre. Quedan fuera los raros de clase nueva, los q
 
 ## Con qué se compara
 1. **Azar exacto.** Se mantienen las distancias y se reparten al azar las respuestas entre los casos que existían en ese momento. Con M casos, M_c normales de la clase, M_n normales y m puestos ordinarios ocupados, el acierto esperado es 1 − C(M − M_c, m)/C(M, m) y los solo normales esperados, C(M_n, m)/C(M, m). Con contraste, en lugar de m se usan todos los casos dentro de τ, porque todos tienen que ser normales.
-2. **2.000 repartos por ventana, semilla 0.** Las distancias y los paneles vacíos no cambian. Hay dos sorteos separados: las clases se barajan entre los casos que alguna vez fueron normales, y «normal» o «avería», entre todos. En el segundo la clase no interviene. Cada caso entra una vez, con lo último que se supo de él en la ventana, y un mismo reparto vale para todos los avisos. Por eso puede haber casos que aún no existían en algún aviso, y la media de los repartos no tiene por qué coincidir con el azar exacto.
-3. **Los 3 normales más recientes,** sin mirar la señal. Si dos llegaron a la vez, decide su identificador. Es descriptivo.
+2. **2.000 repartos por ventana, semilla 0.** Las distancias y los paneles vacíos no cambian. Hay dos sorteos separados: las clases se barajan entre los casos que alguna vez fueron normales, y «normal» o «avería», entre todos. En el segundo la clase no interviene. Cada caso entra una vez, con lo que se sabía de él en el último aviso en que se pudo comparar. Una respuesta posterior no cuenta, porque ningún panel la tuvo. Un mismo reparto vale para todos los avisos. Por eso puede haber casos que aún no existían en algún aviso, y la media de los repartos no tiene por qué coincidir con el azar exacto.
+3. **Los 3 normales más recientes,** sin mirar la señal. Si dos llegaron a la vez, decide su identificador. Solo se calcula en los avisos con descriptor, que aquí son los 134. Es descriptivo.
 4. **Sin límite de distancia** (τ infinito). También es descriptivo, salvo en el criterio d.
 
 ## Cuándo cumple
@@ -65,7 +65,7 @@ Solo se juzga con al menos 10 averías y 10 raros. Con A tienen que cumplirse **
 | **c. No es casualidad** | Menos de 100/2.000 repartos iguales o mejores en acierto, y lo mismo en solo normales. |
 | **d. Sabe callarse** | Enseña algo en al menos la mitad de los raros. No enseña más, en proporción, en los avisos sin anotación que en los raros. Y si sin límite de distancia hay solo normales, poner el límite los baja al menos tantos puntos como baja el acierto. |
 
-**Un límite de c que conocemos de antemano.** Si por azar ya se esperan menos de unos 3 paneles con solo normales, ni siquiera cero fallos bastaría para pasar esa parte. Si ocurre se dirá, pero el plan B seguirá sin cumplir.
+**Un límite de c que conocemos de antemano.** Si por azar ya se esperan pocos paneles con solo normales, unos 3 o menos, es posible que ni siquiera cero fallos baste para pasar esa parte. Si ocurre se dirá, pero el plan B seguirá sin cumplir.
 
 ## Qué pasa después
 
@@ -98,4 +98,6 @@ El texto original está en el commit `8a17a07`. Después se cambió esto, sin ha
 | Se retira que 3b no puede cumplir | La cota cuenta avisos y el criterio cuenta raros: los 24 raros están en 20 avisos | 3b sigue sin poder sustituir a A |
 | Empates, clase retirada y tipo de intervalo, por escrito | Se podían leer de dos maneras | No |
 
-La revisión también encontró tres errores en el código, ya corregidos y con pruebas. **El ensayo** usó las cuatro ventanas y las respuestas reales con vectores inventados al azar. Sirvió para comprobar que el programa termina y que coincide con el recuento independiente. No usó ningún descriptor real.
+Una segunda revisión pidió aclarar con qué respuesta entra cada caso en los sorteos. Se deja la que ya usaba el código.
+
+Las revisiones también encontraron tres errores en el programa y uno en el recuento, ya corregidos. **El ensayo** usó las cuatro ventanas y las respuestas reales con vectores inventados al azar. Sirvió para comprobar que el programa termina y que coincide con el recuento independiente. No usó ningún descriptor real.

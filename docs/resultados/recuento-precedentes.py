@@ -7,6 +7,7 @@ of A were already recomputed from the telemetry by recuento-tspulse.py.
 import argparse
 import importlib.util
 import json
+import random
 from itertools import combinations
 from math import comb
 from pathlib import Path
@@ -118,7 +119,7 @@ def count_window(window, folder, known, vectors_file):
                 since = max(t[2] for t in told)
                 places.append((min(t[0] for t in told), kind, own, since, f"e{episode}"))
         # An anomaly goes first in a tie.
-        places.sort(key=lambda p: p[0] - (1e-9 if p[1] == "fault" else 0))
+        places.sort(key=lambda p: (p[0] - (1e-9 if p[1] == "fault" else 0), p[1] == "normal"))
         rares = {classes[i] for i in ids[alert.id] if events["cat"][i] == "Rare Event"}
         scored = [
             i
@@ -128,6 +129,41 @@ def count_window(window, folder, known, vectors_file):
         asked.update(scored)
         rows.append((window, alert.id, places, scored, len(rares), sorted(ids[alert.id])))
     return half, rows
+
+
+def is_right(place, event):
+    """Tell whether a case is normal and of the class of the event."""
+    return place[1] == "normal" and place[2] == classes[event]
+
+
+def draws(rows, limits, repeats=2000):
+    """Deal the answers again, with another generator, and count hits and failures each time."""
+    rng = random.Random(1)
+    hits, calm = [0] * repeats, [0] * repeats
+    for window in base.WINDOWS:
+        kinds, normals, asked = {}, {}, []
+        for own, _, places, scored, rare_classes, _ in rows:
+            if own != window:
+                continue
+            for _, kind, own_class, _, name in places:
+                kinds[name] = kind
+                if kind == "normal":
+                    normals[name] = own_class
+            shown = [p for p in places if p[0] <= limits[window]][:3]
+            fault = [i for i in scored if events["cat"][i] == "Anomaly"]
+            rare = [i for i in scored if i not in fault and rare_classes == 1]
+            asked.append(([p[4] for p in shown], [p[4] for p in shown if p[1] == "normal"]))
+            asked[-1] += (len(fault), [classes[i] for i in rare])
+        for n in range(repeats):
+            dealt = dict(zip(kinds, rng.sample(list(kinds.values()), len(kinds)), strict=True))
+            named = dict(
+                zip(normals, rng.sample(list(normals.values()), len(normals)), strict=True)
+            )
+            for shown, shown_normals, faults, rares in asked:
+                if shown and faults and all(dealt[name] == "normal" for name in shown):
+                    calm[n] += faults
+                hits[n] += sum(any(named[name] == c for name in shown_normals) for c in rares)
+    return hits, calm
 
 
 def describe(rows, limits):
@@ -158,10 +194,9 @@ def describe(rows, limits):
             elif rare_classes == 1:
                 total["rares"] += 1
                 total["covered"] += bool(shown)
-                right = [p[1] == "normal" and p[2] == classes[event] for p in places]
-                hits += [event] * any(right[: len(shown)])
+                hits += [event] * any(is_right(p, event) for p in shown)
                 if shown:
-                    wrong = len(places) - sum(right)
+                    wrong = sum(not is_right(p, event) for p in places)
                     chance_hit += 1 - comb(wrong, len(shown)) / comb(len(places), len(shown))
     return total | {
         "hits": sorted(hits),
@@ -186,7 +221,11 @@ def main():
             rows += own
         print(variant, "half", half)
         for name, limits in (("half", half), ("none", dict.fromkeys(half, np.inf))):
-            print(variant, name, json.dumps(describe(rows, limits)), flush=True)
+            found = describe(rows, limits)
+            hits, calm = draws(rows, limits)
+            found["hit_as_good"] = sum(n >= len(found["hits"]) for n in hits)
+            found["only_normal_as_good"] = sum(n <= len(found["only_normal"]) for n in calm)
+            print(variant, name, json.dumps(found), flush=True)
 
 
 if __name__ == "__main__":
