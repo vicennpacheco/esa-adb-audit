@@ -148,7 +148,7 @@ PY
 
 Measured: **1.1 s** (matches the README tables exactly).
 
-### 2. Verify event manifests from the 6 official label CSVs (not executed here)
+### 2. Verify event manifests from the 6 official label CSVs
 
 If you have only the six metadata/label CSVs (`M1_labels.csv`, `M1_anomaly_types.csv`, `M1_channels.csv`, and `M2_*`) in `data/labels/`:
 
@@ -163,7 +163,7 @@ $env:ESA_LABELS_DIR = "data/labels"
 uv run pytest -rs tests/test_manifest.py
 ```
 
-Status: **not executed** during this clean-room check (no timing measured).
+Measured later on a machine that already had the six CSVs: **1.1 s** (`17 passed`).
 
 ---
 
@@ -228,6 +228,8 @@ uv run --locked --project tools/smed python tools/smed/run_smed.py `
   --score-end END `
   --out data/MISSION/smed/START_END.parquet
 ```
+
+> **Expect 134 alerts, not 135,** on Mission1 with SMED, a 1 h gap and a 6 h wait. The published training tables were measured before a [small fix to one alarm](resultados/sensibilidad.md). The avoided repeats and lost faults are the same.
 
 ### 4. Core training rounds (Mission1 A, Mission1 F, Mission2 transferred & chosen)
 
