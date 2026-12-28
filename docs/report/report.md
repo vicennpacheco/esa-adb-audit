@@ -1,6 +1,6 @@
 # ESA-ADB Audit: a technical report
 
-**All operator-memory results are from training data only. No operator-memory result exists for the held-out test.**
+**Draft. All operator-memory results are from training data only. No operator-memory result exists for the held-out test.**
 
 ## The problem
 
@@ -84,6 +84,31 @@ The result documents do not always use the same population. Mission1 has 30 know
 After the suppression approaches failed, the project evaluated a safer fallback: always show the alert and put similar past cases beside it. With a similarity limit, the simple descriptor supplied a useful same-class normal case for 3/24 rare events; the agreed threshold was at least 12/24. Faults shown only normal cases were 2/48, within the safety limit of 7/48, but utility and the other criteria failed. The tool is therefore an alert viewer and response log, not a recommender ([report](../resultados/precedentes.md), [summary CSV](../resultados/precedentes-resumen.csv)).
 
 With the similarity limit, TSPulse supplied a useful case for 0/24 rare events. Without the limit, it reached 16/24, but showed only normal cases beside 3/48 faults, no better than the random expectation of 3.19/48. The three most recent normal cases, which do not use the signal, also reached 16/24 rare events. This post hoc comparison is descriptive and cannot establish that TSPulse found the useful similarity ([report](../resultados/precedentes.md), [summary CSV](../resultados/precedentes-resumen.csv)).
+
+## What the operator would notice
+
+These checks were added after the main results were known. They describe the same training runs and do not change any verdict. All use the 1 h gap and 6 h wait.
+
+**How many alerts there are.** Without memory, SMED sent 135 alerts in 56,960 valid hours of Mission1, about one every 17.6 days. In Mission2 it sent 296 alerts in 13,152 valid hours, about one every 1.9 days. Mission1 with SMED therefore has little alert fatigue to remove, but it has more alerted faults (48 against 13). We read Mission1 mainly as a test of risk and Mission2 mainly as a test of usefulness ([Mission1 CSV](../resultados/entrenamiento-resumen.csv), [Mission2 CSV](../resultados/mission2-resumen.csv)).
+
+**How late a fault is seen.** Counting lost faults misses a second cost: the memory can silence the first alert of a fault and show a later one. The delay is measured from the first decision the detector alone would have produced.
+
+| Mission and detector | Memory | On time | Late | Lost | Longest delay |
+|---|---|---:|---:|---:|---:|
+| Mission1, SMED | A | 46/48 | 0/48 | 2/48 | none |
+| Mission1, SMED | F | 43/48 | 1/48 | 4/48 | 5 h 32 min |
+| Mission1, GlobalSTD | A | 31/35 | 1/35 | 3/35 | 24 h |
+| Mission1, GlobalSTD | F | 34/35 | 0/35 | 1/35 | none |
+| Mission2, SMED | A | 13/13 | 0/13 | 0/13 | none |
+| Mission2, SMED | F | 9/13 | 0/13 | 4/13 | none |
+| Mission2, GlobalSTD | A | 8/9 | 1/9 | 0/9 | 1 h 54 min |
+| Mission2, GlobalSTD | F | 7/9 | 1/9 | 1/9 | 1 h 54 min |
+
+Delays were rare, but one lasted a full day. With 9 or 13 faults, a zero is weak evidence ([report](../resultados/retraso.md), [summary CSV](../resultados/retraso-resumen.csv)).
+
+**Which repetitions disappear.** In Mission1 with SMED, 4 of the 5 repetitions avoided by A and 9 of the 11 avoided by F belong to one class, class 14. The benefit does not come from recognizing many kinds of event ([class CSV](../resultados/retraso-clases.csv)).
+
+**What a decision costs.** On synthetic data of realistic size and a busy laptop, describing one alert took about 10 ms. Deciding took about 0.1 ms with 100 stored cases and 13 to 14 ms with 10,000 (medians of 200 repetitions). This says nothing about flight hardware ([report](../resultados/coste-memoria.md)).
 
 ## Errors found, checks, and what can be concluded
 
