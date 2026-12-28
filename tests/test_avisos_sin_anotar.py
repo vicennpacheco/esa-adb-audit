@@ -128,7 +128,7 @@ def test_second_reference_mismatch_blocks_both_missions(tmp_path, monkeypatch):
             [
                 {
                     "window": "fake",
-                    "config_id": audit.KEY,
+                    "config_id": audit.CONFIG_NAME,
                     "detector": "global_std",
                     "run": "m2-a-elegida",
                     "notifications": 4 if "mission2" in str(args[0]) else 3,

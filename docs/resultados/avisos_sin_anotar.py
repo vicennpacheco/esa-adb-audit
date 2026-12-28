@@ -29,8 +29,8 @@ from esa_audit.manifest import Manifest
 from esa_audit.provenance import read_csv_hashed, sha256_file
 from esa_audit.replay import Cooldown, replay
 
-KEY = "gap1h-wait6h-ref168h-t0.5-contrast"
-CONFIG = tr.configurations()[KEY]
+CONFIG_NAME = "gap1h-wait6h-ref168h-t0.5-contrast"
+CONFIG = tr.configurations()[CONFIG_NAME]
 LEVELS = np.arange(5, 20.25, 0.25)
 DRAWS = 2000
 
@@ -128,7 +128,7 @@ def verify(name, rows):
     )
     if name == "mission2":
         ref = ref[ref.run == "m2-a-elegida"]
-    ref = ref[(ref.config_id == KEY) & (ref.detector == "global_std")]
+    ref = ref[(ref.config_id == CONFIG_NAME) & (ref.detector == "global_std")]
     if not rows or len(rows) != len(ref):
         raise ValueError("Missing published windows")
     actual = pd.DataFrame(rows)
@@ -361,7 +361,7 @@ def main(argv=None):
         "dirty": bool(tr.git("status", "--porcelain")),
         "seed": 0,
         "draws": DRAWS,
-        "config": KEY,
+        "config": CONFIG_NAME,
         "inputs": hashes,
         "python": platform.python_version(),
         "numpy": np.__version__,
