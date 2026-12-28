@@ -49,7 +49,7 @@ Los 3 aciertos son de la clase 14. Las 2 averías que recibieron solo normales s
 
 - Se dijo antes de medir que esta fila era exploratoria. La idea de incluirla salió de ver estos mismos datos.
 - Sin límite siempre enseña algo, también cuando nada se parece.
-- **Los 3 normales más recientes también aciertan 16/24, sin mirar la señal.** Los raros se repiten a rachas. Ese control no sirve para decidir: en 45 de las 48 averías enseñaría solo normales.
+- **Los 3 normales más recientes también aciertan 16/24, sin mirar la señal.** De los 24 raros, 21 son de dos clases, la 14 y la 22, y 15 de 23 llegan justo después de otro de su clase. Ese control no sirve para decidir: en 45 de las 48 averías enseñaría solo normales.
 - En las averías, sus 3/48 paneles de solo normales no mejoran el azar, 3,19/48. Que queden en 0/48 con el contraste es por construcción: sin límite siempre se puede añadir una avería.
 
 Los dos aciertan raros distintos: 9 en común y 23/24 entre ambos. Es una observación hecha después de medir. Habría que comprobarla con otros datos y un protocolo nuevo.
