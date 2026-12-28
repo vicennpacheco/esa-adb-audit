@@ -118,3 +118,11 @@ El texto original está en el commit `15a7ad4`. Después lo revisó Astra. Segui
 | Reconocer y no engañar se concluyen por separado | Fallar «a» puede ser una mejora pequeña, no ausencia de mejora | No |
 | Los controles, aparte de los descriptores | Si faltara un descriptor, el control habría cambiado | No |
 | Empates, fechas y avisos compartidos, por escrito | Se podían leer de dos maneras | No |
+
+### Aclaraciones al escribir el código
+Escritas después de programar y antes de medir. Tampoco cambian ningún listón.
+
+- **«También de los más recientes»** se cuenta con los dos controles: cuántos de los casos que enseña TSPulse están entre los 3 normales más recientes y cuántos entre los 3 más recientes de cualquier tipo.
+- **La tolerancia de 1e-9 solo sirve para poner antes la avería.** Entre dos casos del mismo tipo va antes el más cercano, aunque sea por menos de 1e-9; si la distancia es idéntica, el que entró antes en la memoria. Se publica en cuántos avisos el tercer caso y el cuarto quedan a 1e-9 o menos, porque ahí el empate decide.
+- **La rejilla empieza el 2000-01-01,** el día en que empieza la telemetría de Mission2, así que no deja nada fuera. Como en Mission1, si falta una muestra se mantiene el último valor conocido del canal.
+- **El [recuento del director](recuento-tspulse-mission2.py)** no usa el código del proyecto. Con señales inventadas da los mismos casos, en el mismo orden, que el [programa principal](tspulse_mission2.py) en los 173 eventos (160 raros y 13 averías). Se comprobó con todos los descriptores, quitando 5 avisos y 5 casos por ventana, y con señales de solo cuatro valores para provocar empates.
