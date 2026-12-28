@@ -56,11 +56,11 @@ def main() -> None:
     for name, own in groups:
         chance = float(sum(own.chance_hit, Fraction(0)))
         print(
-            f"{name}: recent {own.recent_hit.sum()}/{len(own)}, any kind {int(own.any_hit.sum())}, chance {chance:.2f}"
+            f"{name}: recent {own.recent_hit.sum()}/{len(own)}, any kind {own.any_hit.astype(bool).sum()}, chance {chance:.2f}"
         )
     chance = float(sum(faults.chance_only_normal, Fraction(0)))
     print(f"Only normal cases by chance: {chance:.2f}/{len(faults)}")
-    print(f"Only normal cases, last three of any kind: {int(faults.any_only_normal.sum())}")
+    print(f"Only normal cases, last three of any kind: {faults.any_only_normal.astype(bool).sum()}")
     print(faults.groupby("window").size().to_string())
 
 
