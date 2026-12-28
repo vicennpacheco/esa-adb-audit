@@ -118,7 +118,7 @@ Delays were rare, but one lasted a full day. This is on top of the normal time t
 
 **Slow answers do not explain Mission2.** The ideal memory in the figure knows a class as soon as its first event ends. A stricter one, which must also wait for the operator's answer, would still avoid 173/183 repeats and lose 0/13 faults. The labels arrive in time. Our description of the signal and matching rule do not use them well enough. This was not computed for Mission1.
 
-**A decision is cheap on a laptop.** On synthetic data of realistic size, describing an alert took 10 to 11 ms. Deciding took about 0.1 ms with 100 stored cases and 13 to 14 ms with 10,000. This says nothing about flight hardware ([report](../resultados/coste-memoria.md)).
+**A decision is cheap on a laptop.** On synthetic data of realistic size, describing an alert took 10 to 11 ms. Deciding took about 0.1 ms with 100 stored cases and 13 to 14 ms with 10,000. Describing an alert with TSPulse took 41 to 45 ms, and each stored case is 40 times larger (55,680 against 1,392 bytes with 58 channels). This says nothing about flight hardware ([report](../resultados/coste-memoria.md)).
 
 ## Limits
 
