@@ -129,11 +129,7 @@ kbd {
   background: var(--raised);
   color: var(--ink);
 }
-.pill-mode {
-  background: var(--accent-wash);
-  border-color: var(--accent);
-  color: var(--accent);
-}
+.pill-experimental,
 .pill-hold {
   background: var(--review-wash);
   border-color: var(--review);
