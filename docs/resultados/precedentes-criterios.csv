@@ -1,0 +1,12 @@
+criterion,what,passes,variant
+evaluable,at least 10 rares and 10 anomalies,True,A
+a,hits in half of the rares,False,A
+a,15 points above chance,False,A
+a,above chance without the main class,False,A
+b,only normals in 15 % at most,True,A
+b,only normals below chance,True,A
+c,hits are not luck,False,A
+c,only normals are not luck,False,A
+d,shows something in half of the rares,False,A
+d,shows no more in unannotated alerts,False,A
+d,the limit removes failures at least as much as hits,False,A

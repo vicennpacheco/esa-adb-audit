@@ -1,5 +1,7 @@
 # Protocolo: avisar siempre y enseñar casos parecidos
 
+[Resultado de la medición](precedentes.md) · El texto que sigue se escribió antes de medir.
+
 Escrito el 28 de diciembre de 2026, antes del código y antes de medir. Corregido el mismo día, también antes de medir, tras la revisión de Astra y un ensayo con vectores inventados. Los cambios están [al final](#cambios-antes-de-medir). Concreta el [plan B](../investigacion/recomendar.md), que se activa porque ninguna memoria calla avisos con seguridad ([TSPulse](tspulse.md), [tres pesos](pesos.md), [segunda ronda](descriptor-v2.md)).
 
 **La idea.** La herramienta avisa siempre. Al lado del aviso enseña hasta 3 casos pasados parecidos, cada uno con lo que respondió el operador, «normal» o «avería». Si los 3 son normales y hay una avería parecida, la añade como contraste. Si nada se parece bastante, no enseña nada.
