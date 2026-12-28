@@ -4,6 +4,16 @@
 
 **Exploratorio, solo entrenamiento.** Comparamos la primera decisión visible con la primera del detector solo. Ambos esperan ya 6 h (hueco de 1 h). Cada avería cuenta en la ventana donde empieza y solo valen decisiones de esa ventana. Ninguna avería cruza un borde en estos datos. Los totales son las averías que avisó cada detector. Con solo 9 o 13 en Mission2, un cero dice poco.
 
+## ¿Cuánto pasa desde el inicio de la avería hasta la primera decisión sin memoria?
+| Misión y detector | Mediana / máximo (h) | Menos de 6 h | Más de 24 h | Tras el fin |
+|---|---:|---:|---:|---:|
+| 1 · SMED | 6,5 / 25,4 | 1/48 | 1/48 | 30/48 |
+| 1 · GlobalSTD | 6,0 / 23,5 | 17/35 | 0/35 | 17/35 |
+| 2 · SMED | 6,0 / 7,0 | 5/13 | 0/13 | 10/13 |
+| 2 · GlobalSTD | 6,0 / 14,9 | 4/9 | 0/9 | 6/9 |
+
+Cada decisión incluye 6 h de espera desde que se abre el aviso. El resto mide cuánto tardó en abrirse, sin demostrar qué lo causó. Si pasan menos de 6 h, ya estaba abierto. SMED fecha la alarma al final de 100 muestras (24 h 45 min entre extremos a 15 min). Tras 750 de referencia, puntúa la 850 y deja 849 sin puntuar. El código exige que exista la 851, aunque no usa su valor. Desde cada borde hasta esa primera puntuación por canal, la mediana y el máximo fueron 21,2 y 212,5 h en Mission1 y 3,5 y 3,5 h en Mission2. Quedaron enteras en ese tramo en todos sus canales 0/53 y 0/23 averías. [Cifras](latencia.csv) · `uv run python docs/resultados/latencia.py --data $data`.
+
 ## Averías que el operador sigue viendo a tiempo, ve tarde o deja de ver
 
 A y F usan histórico, aprendizaje y contraste. En Mission2 son las transferidas. «1 día» es el enfriamiento tras emitir. Mediana y máximo solo entre las retrasadas, en horas y minutos redondeados. El guion indica que no hubo retrasos.
