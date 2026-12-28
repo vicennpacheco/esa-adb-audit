@@ -334,7 +334,7 @@ function renderWelcome() {
   const synthetic = state.source.synthetic;
   const rec = state.recommend;
   const sentences = rec
-    ? [t("welcome_rec_s1"), t("welcome_rec_s2"), t("welcome_rec_s3")]
+    ? [t("welcome_rec_s1"), t("welcome_rec_s2"), t("welcome_rec_s3"), t("welcome_rec_s4")]
     : [t("welcome_s1"), t("welcome_s2"), t("welcome_s3")];
 
   const actions = synthetic
@@ -380,7 +380,7 @@ function renderWelcome() {
       "div",
       { class: "brand-row" },
       el("span", { class: "pill" }, t(synthetic ? "welcome_badge_demo" : "welcome_badge_real")),
-      rec && el("span", { class: "pill pill-mode" }, t("mode_recommend")),
+      rec && el("span", { class: "pill pill-experimental" }, t("mode_recommend")),
     ),
     el("h2", null, t(rec ? "welcome_title_recommend" : "welcome_title")),
     el(

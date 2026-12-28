@@ -36,7 +36,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--recommend",
         action="store_true",
-        help="never hold back alerts; show each one next to the closest past case",
+        help="experimental: never hold back alerts; show each one next to the closest past case",
     )
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
     return parser.parse_args(argv)
@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         warn_unchecked(args.db, session.unchecked)
 
         url = f"http://{HOST}:{args.port}"
-        mode = " (recommend only)" if args.recommend else ""
+        mode = " (recommend only, experimental)" if args.recommend else ""
         print(f"{source.name}{mode} ready at {url}", flush=True)
         print(f"Answers are saved in {args.db}. Press Ctrl+C to stop.", flush=True)
         if not args.no_browser:
