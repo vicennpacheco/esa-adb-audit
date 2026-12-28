@@ -80,6 +80,6 @@ La que falta, id_12, tiene en esos canales la misma anotación que id_90. La rej
 ```
 uv run python -m esa_audit.recovery --data data/mission1 --out data/recuperacion
 ```
-Commit `0a95b1b`, 6 minutos, un canal cada vez. No hay azar. El detalle está en [recuperacion-canales.csv](recuperacion-canales.csv) y [recuperacion-eventos.csv](recuperacion-eventos.csv).
+Commit `0a95b1b`, 6 minutos, un canal cada vez. Repetido en `e0818d1`, después de corregir los fallos de la [revisión independiente](../revisiones/medicion-neon.md): las dos tablas salen idénticas. No hay azar. El detalle está en [recuperacion-canales.csv](recuperacion-canales.csv) y [recuperacion-eventos.csv](recuperacion-eventos.csv).
 
 La evaluación de la memoria sigue **sin** recuperación.
