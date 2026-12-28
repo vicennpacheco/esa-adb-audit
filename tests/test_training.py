@@ -600,3 +600,16 @@ def test_linked_data_root_works_but_linked_subfolders_are_rejected(tmp_path):
     _link_dir(work_m1_smed / "smed", real_data / "mission1" / "smed")
     with pytest.raises(SystemExit):
         run(work_m1_smed, tmp_path / "out_bad_smed", "--configs", TRANSFERRED[0])
+
+
+def test_first_alert_export(tmp_path):
+    data = write_dataset(tmp_path / "mission1")
+    tables = run(data, tmp_path / "out", "--configs", TRANSFERRED[0], "--first-alerts")
+    assert set(tables["decisions.csv"].policy) == {"history+learning+contrast", "cooldown_1d"}
+    assert "robustness.csv" not in tables
+    matches = tables["matches.csv"]
+    assert set(matches.category) == {"anomaly", "rare"}
+    for row in tables["configurations.csv"].itertuples():
+        own = matches[(matches.window == row.window) & (matches.detector == row.detector)]
+        assert own[own.category == "anomaly"].event_id.nunique() == row.alerted_anomalies
+        assert own[own.category == "rare"].event_id.nunique() == row.baseline_known_rares
