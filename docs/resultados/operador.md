@@ -19,7 +19,7 @@ Una semana equivale a `valid_hours / 168`. «Antes» es el detector sin memoria;
 | Mission2 | F | GlobalSTD | 11,96 → 9,68 | 699 → 648 |
 | Mission2 | F | SMED | 3,78 → 1,98 | 70 → 50 |
 
-Los valores completos, incluidas las horas válidas y los recuentos de avisos, están en [operador-volumen.csv](operador-volumen.csv). En Mission1 SMED, los CSV publicados tienen 135 avisos y los Parquet guardados tienen 134. No es un error de este cálculo: una alarma se cortó una hora antes y ya se corrigió; los recuentos de averías y repeticiones no cambian. La explicación está en la [sección C de sensibilidad](sensibilidad.md#c-una-alarma-de-smed-cortada-con-información-posterior).
+Los valores completos, incluidas las horas válidas y los recuentos de avisos, están en [operador-volumen.csv](operador-volumen.csv). En Mission1 SMED, los CSV publicados tienen 135 avisos y los Parquet guardados tienen 134. No es un error de este cálculo: el final de una alarma dependía de información posterior y se corrigió. Los recuentos de averías y repeticiones no cambian. La explicación está en la [sección C de sensibilidad](sensibilidad.md#c-una-alarma-de-smed-cortada-con-información-posterior).
 
 ## Punto de equilibrio
 
@@ -38,7 +38,7 @@ El cociente es repeticiones evitadas / averías perdidas. El control aleatorio s
 
 Si se pierden `k` averías y se evitan `r` repeticiones, el cociente `r/k` es el máximo precio tolerable: compensa solo si una avería vale menos de `r/k` repeticiones. Si `k = 0`, no se divide; se informa cuántas averías avisó el detector y el límite superior unilateral exacto al 95 % para la fracción de pérdidas.
 
-Para A en Mission2, el límite es **28,3 % con GlobalSTD (0/9)** y **20,6 % con SMED (0/13)**. No significa que se haya perdido alguna; refleja lo que todavía permiten concluir esos pocos casos. El control aleatorio que calla lo mismo tiene medias, por ejemplo con SMED, de 8,448 repeticiones evitadas y 0,428 averías perdidas; su cociente de 19,74 es muy distinto del `0/13` observado por A, pero es una comparación descriptiva, no una garantía. No se propone un precio para una avería. La tabla con numeradores y medias está en [operador-punto-equilibrio.csv](operador-punto-equilibrio.csv).
+Para A en Mission2, el límite es **28,3 % con GlobalSTD (0/9)** y **20,6 % con SMED (0/13)**. No significa que se haya perdido alguna: es lo que tan pocos casos permiten descartar. No se propone un precio para una avería. La tabla con numeradores y medias está en [operador-punto-equilibrio.csv](operador-punto-equilibrio.csv).
 
 ## Techo por clase: solo Mission2
 
@@ -51,7 +51,11 @@ El control publicado `perfect_class` sabe una clase cuando termina su primer eve
 | 6 h / 1 h | 153/154 | 152/154 | 147/154 | 0/9 / 0/9 |
 | 6 h / 6 h | 165/173 | 164/173 | 159/173 | 0/12 / 0/12 |
 
-El código crea cada ventana con `prepare_window`, y evalúa con `Window.score` y `replay`; no modifica esas funciones. Mission2 tiene tres ventanas SMED de entrenamiento. En la pareja principal, coinciden las cifras estricta y publicada con archivo (173/183), y no se pierde ninguna de las 13 averías avisadas. Sin archivo obtuve **169/183**, no **155/183**; son 14 repeticiones evitadas más que la cifra indicada para comparar. No cambio la regla para forzar ese número: las decisiones y respuestas siguen el orden causal de `replay`. Los detalles de las cuatro parejas están en [operador-mission2-estricto.csv](operador-mission2-estricto.csv).
+El código crea cada ventana con `prepare_window`, y evalúa con `Window.score` y `replay`; no modifica esas funciones. Mission2 tiene tres ventanas SMED de entrenamiento. En la pareja principal, coinciden las cifras estricta y publicada con archivo (173/183), y no se pierde ninguna de las 13 averías avisadas. 
+
+«Sin archivo» significa que empieza vacía en la primera ventana y conserva lo aprendido en las siguientes: evita 169/183. Si además olvidara todo al empezar cada una de las tres ventanas, evitaría 155/183 (64, 46 y 45). Un recuento aparte, con otro programa, da las dos cifras.
+
+Los detalles de las cuatro parejas están en [operador-mission2-estricto.csv](operador-mission2-estricto.csv).
 
 ## Rachas de eventos
 
@@ -68,7 +72,7 @@ Los eventos raros se agrupan con otros raros de la misma clase; las averías, co
 | Mission2 | 7 | 183 → 76 | 13 → 8 |
 | Mission2 | 30 | 183 → 24 | 13 → 7 |
 
-Los ocho recuentos coinciden con los indicados para comparar. La tabla reproducible está en [operador-rachas.csv](operador-rachas.csv).
+Un segundo recuento, con otro programa, da las mismas cifras. La tabla reproducible está en [operador-rachas.csv](operador-rachas.csv).
 
 No se calculan rachas evitadas por A o F, transferidas o elegidas: los resultados publicados no incluyen decisiones por evento, que hacen falta para exigir que se hayan callado todas las repeticiones de una racha. Un intervalo calculado tratando cada aviso de la misma racha como independiente cuenta varias veces un mismo episodio de comportamiento y queda artificialmente estrecho. Al contar rachas como unidades, el número efectivo de casos baja mucho —en Mission2, de 183 eventos a 76 rachas con D=7— y la incertidumbre real es mayor.
 
@@ -78,8 +82,8 @@ Desde la raíz del repositorio, con los datos de entrenamiento disponibles local
 
 ```powershell
 uv run python docs/resultados/operador.py `
-  --mission1-data C:\Users\vpach\Documents\ESA\data\mission1 `
-  --mission2-data C:\Users\vpach\Documents\ESA\data\mission2 `
+  --mission1-data data/mission1 `
+  --mission2-data data/mission2 `
   --out-dir docs/resultados
 ```
 
