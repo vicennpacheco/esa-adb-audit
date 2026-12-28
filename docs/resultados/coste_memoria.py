@@ -17,9 +17,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from esa_audit.descriptors import simple_descriptor
-from esa_audit.memory import Example, NearestMemory
-
 WINDOW = pd.Timedelta(hours=9)
 REFERENCE = pd.Timedelta(days=7)
 THRESHOLD = 0.5
@@ -80,6 +77,8 @@ def traced_peak(call):
 
 def make_examples(cases, channels, *, seed=SEED):
     """Make alternating normal and anomaly vectors of a descriptor's size."""
+    from esa_audit.memory import Example
+
     rng = np.random.default_rng(seed)
     size = 3 * channels
     values = rng.normal(0.0, 0.3, size=(cases, size))
@@ -122,6 +121,9 @@ def run_benchmark(
     note="not recorded",
 ):
     """Measure both operations on synthetic data and write one CSV file."""
+    from esa_audit.descriptors import simple_descriptor
+    from esa_audit.memory import NearestMemory
+
     meta = {**metadata(), "load_note": note}
     rows = []
     for number, scenario in enumerate(scenarios):
