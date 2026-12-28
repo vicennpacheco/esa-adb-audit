@@ -45,6 +45,9 @@ works offline, so the pinned model must already be in the Hugging Face cache. It
 valid crop gives a value that is not finite or if the cells have changed. The rules are in
 [tspulse-protocolo.md](../../docs/resultados/tspulse-protocolo.md) (Spanish).
 
+Mission2 takes the same two commands with `FOLDER/mission2`. Its cells come from
+`docs/resultados/tspulse_mission2.py preparar`, and need a folder of their own.
+
 ## Storage and distance
 
 Rows retain input order and duplicates. After `time`, columns v0, v1, ...
