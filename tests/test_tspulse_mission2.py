@@ -246,6 +246,7 @@ def test_the_known_figures_are_those_of_the_table_of_the_protocol():
     text = (RESULTS / "tspulse-mission2-protocolo.md").read_text("utf8")
     names = {"**Todos**": "all", "Otras 7 clases": "other"}
     names |= {f"Clase {n}": f"class_{n}" for n in (19, 30, 20, 18)}
+    names["Todos menos la clase 19"] = "all but class_19"
     seen = {}
     for line in text.splitlines():
         cells = [cell.strip() for cell in line.strip("|").split("|")]
@@ -426,7 +427,33 @@ def test_the_rehearsal_runs_without_telemetry_and_says_so(steps, tmp_path, datas
     assert (summary[["recent_hit", "any_hit"]] == 2).all(axis=None)
 
 
-def test_a_grid_that_does_not_say_whether_it_is_real_is_refused(steps, tmp_path):
+def test_a_measurement_cut_short_can_only_be_repeated_as_it_was(steps, tmp_path, monkeypatch):
+    go, folder = steps
+    for step in (["preparar"], ["encode"], ["encode", "--check"]):
+        go(*step)
+    mark = folder / "medida.json"
+
+    def broken(*_, **__):
+        assert json.loads(mark.read_text("utf8"))["finished"] is False
+        raise MemoryError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(script, "permutations", broken)
+        with pytest.raises(MemoryError):
+            go("medir", "--out", str(tmp_path / "out"))
+    with monkeypatch.context() as patch:  # Another commit is another measurement.
+        patch.setattr(script, "git", lambda *words: "" if words[0] == "status" else "OTHER")
+        with pytest.raises(ValueError, match="other inputs"):
+            go("medir", "--out", str(tmp_path / "out"))
+    assert not list(tmp_path.glob("out*"))
+    go("medir", "--out", str(tmp_path / "out"))
+    assert json.loads(mark.read_text("utf8"))["finished"] is True
+    with pytest.raises(SystemExit):
+        go("medir", "--out", str(tmp_path / "again"))
+
+
+@pytest.mark.parametrize("value", ["missing", None, 0])
+def test_a_grid_that_does_not_say_whether_it_is_real_is_refused(steps, tmp_path, value):
     go, folder = steps
     go("preparar")
     go("encode")
@@ -434,6 +461,8 @@ def test_a_grid_that_does_not_say_whether_it_is_real_is_refused(steps, tmp_path)
     path = folder / "rejilla" / "run.json"
     note = json.loads(path.read_text("utf8"))
     assert note.pop("invented") is False
+    if value != "missing":
+        note["invented"] = value
     path.write_text(json.dumps(note), "utf8")
     with pytest.raises(ValueError, match="whether it is real"):
         go("medir", "--out", str(tmp_path / "out"))

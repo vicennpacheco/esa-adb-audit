@@ -24,6 +24,7 @@ LAGS = [6, 8, 30, 78, 174]  # Hours from the start of a past event to the end of
 # The table of the protocol: rares, calendar, any kind and chance.
 CONTROLS = {
     "all": (160, 117, 114, 79.75),
+    "rest": (66, 32, 30, 25.54),
     "class_19": (94, 85, 84, 54.21),
     "class_30": (27, 8, 6, 6.2),
     "class_20": (22, 18, 18, 13.05),
@@ -178,15 +179,15 @@ def cases_at(alert, alerts, archive):
     return cases
 
 
-def choose(alert, cases):
-    """Return the three cases of each way of choosing them."""
+def choose(alert, cases, *, measured):
+    """Return the three cases of each way of choosing them. Without measurement, no distances."""
     latest = sorted(cases, key=lambda name: (cases[name]["since"], name), reverse=True)
     chosen = {
         "calendar": [name for name in latest if not cases[name]["fault"]][:3],
         "any": latest[:3],
         "tspulse": [],
     }
-    if alert["vector"] is not None:
+    if measured and alert["vector"] is not None:
         far = {
             name: min(np.sqrt(np.mean((v - alert["vector"]) ** 2)) for v in case["vectors"])
             for name, case in cases.items()
@@ -200,7 +201,7 @@ def choose(alert, cases):
     return chosen
 
 
-def count(mission, folder):
+def count(mission, folder, *, measured):
     """Score the first alert of every event, one row for each event."""
     labels, rows = Labels(mission), []
     known = labels.known()
@@ -210,7 +211,7 @@ def count(mission, folder):
         seen = set()
         for alert in alerts:
             cases = cases_at(alert, alerts, archive)
-            chosen = choose(alert, cases)
+            chosen = choose(alert, cases, measured=measured)
             normals = sum(not case["fault"] for case in cases.values())
             for event in sorted(alert["touched"] - seen):
                 seen.add(event)
@@ -261,7 +262,11 @@ def check_controls(table):
     named = rares["class"].where(rares["class"].isin(list(CONTROLS)), "other")
     found = {
         name: (len(own), int(own.calendar_hit.sum()), int(own.any_hit.sum()), own.chance_hit.sum())
-        for name, own in [("all", rares), *rares.groupby(named)]
+        for name, own in [
+            ("all", rares),
+            ("rest", rares[rares["class"] != MAIN]),
+            *rares.groupby(named),
+        ]
     }
     calm = int(faults.calendar_calm.sum()), int(faults.any_calm.sum()), faults.chance_calm.sum()
     found["faults"] = (len(faults), *calm)
@@ -284,13 +289,16 @@ def main():
     args = parser.parse_args()
     note = json.loads((args.folder.parent / "rejilla" / "run.json").read_text("utf8"))
     invented = note["invented"]
+    if not isinstance(invented, bool):
+        raise SystemExit("The grid does not say whether it is real")
     print("REHEARSAL: these vectors are invented" if invented else "Real vectors")
     if args.grid:
         check_crops(args.mission, args.folder, args.grid)
-    table = count(args.mission, args.folder).assign(invented=invented)
-    check_controls(table)
-    if not invented and not (args.folder.parent / "medida.json").exists():
+    check_controls(count(args.mission, args.folder, measured=False))
+    mark = args.folder.parent / "medida.json"
+    if not invented and not (mark.exists() and json.loads(mark.read_text("utf8"))["finished"]):
         raise SystemExit("All right so far. TSPulse is not counted before the measurement")
+    table = count(args.mission, args.folder, measured=True).assign(invented=invented)
     if args.out:
         table.to_csv(args.out, index=False)
 

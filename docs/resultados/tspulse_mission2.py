@@ -40,6 +40,7 @@ EXPECTED = {
     "chance_only_normal": 10.22,
     # Rares, hits of the calendar, hits of any kind and hits by chance.
     "all": [160, 117, 114, 79.75],
+    "all but class_19": [66, 32, 30, 25.54],
     "class_19": [94, 85, 84, 54.21],
     "class_30": [27, 8, 6, 6.2],
     "class_20": [22, 18, 18, 13.05],
@@ -100,7 +101,8 @@ def known_figures(events: pd.DataFrame) -> dict[str, object]:
         "chance_only_normal": round(float(faults.chance_only_normal.sum()), 2),
     }
     named = rares.event_class.where(rares.event_class.isin(list(EXPECTED)), "other")
-    for name, own in [("all", rares), *rares.groupby(named)]:
+    rest = rares[rares.event_class != MAIN_CLASS]
+    for name, own in [("all", rares), (f"all but {MAIN_CLASS}", rest), *rares.groupby(named)]:
         hits = [int(own.recent_hit.sum()), int(own.any_hit.sum())]
         figures[name] = [len(own), *hits, round(float(own.chance_hit.sum()), 2)]
     return figures
@@ -316,6 +318,21 @@ def run(
     }
 
 
+def begin(mark: Path, inputs: Mapping[str, object]) -> None:
+    """Note that the only measurement has begun, unless it was finished or had other inputs.
+
+    One that was cut short can be repeated: the same commit and vectors give the same result.
+    """
+    if not mark.exists():
+        with mark.open("x", encoding="utf8") as file:
+            json.dump({"finished": False, "inputs": inputs}, file)
+        return
+    note = json.loads(mark.read_text(encoding="utf8"))
+    if note["finished"] or note["inputs"] != inputs:
+        raise ValueError(f"It was already measured, or begun with other inputs: see {mark}")
+    print("The last run was cut short. This one repeats it with the same inputs")
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Prepare the descriptors of Mission2 or measure them once."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -328,7 +345,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     mark = args.folder / "medida.json"
     if args.step == "medir":
-        if mark.exists():
+        if mark.exists() and json.loads(mark.read_text(encoding="utf8"))["finished"]:
             parser.error(f"These descriptors were already measured: see {mark}")
         partial = args.out.with_name(args.out.name + ".partial")
         if args.out.exists() or partial.exists():
@@ -348,17 +365,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         return shapes[case.name] if variant == "TSPulse" else case.vectors("A")
 
     grid = json.loads((args.folder / "rejilla" / "run.json").read_text(encoding="utf8"))
-    if "invented" not in grid:
+    if not isinstance(grid.get("invented"), bool):
         raise ValueError("The grid does not say whether it is real. Prepare it again")
     invented = grid["invented"]  # ensayo_descriptores_mission2.py invents them.
     if invented:
         print("REHEARSAL: these vectors are invented")
 
-    def reserve() -> None:
-        with mark.open("x", encoding="utf8") as file:  # It fails if it already exists.
-            json.dump({"commit": commit, "out": str(args.out), "invented": invented}, file)
-
-    tables = run(cases, vectors_of, expected=EXPECTED, reserve=reserve)
+    inputs = {"commit": commit, "files": files, "invented": invented}
+    tables = run(cases, vectors_of, expected=EXPECTED, reserve=lambda: begin(mark, inputs))
     if invented:
         tables = {name: table.assign(invented=True) for name, table in tables.items()}
     # The folder gets its name at the end: one that has it is always complete.
@@ -380,6 +394,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         origins=notes,
     )
     partial.rename(args.out)
+    done = {"finished": True, "inputs": inputs, "out": str(args.out)}
+    mark.write_text(json.dumps(done), encoding="utf8")
 
 
 if __name__ == "__main__":
