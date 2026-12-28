@@ -46,3 +46,5 @@ Prever 1–2 h de CPU y varios GB de RAM y disco, estimación basada en la [prim
 ## Cambios antes de medir
 
 Neon confirmó las cifras y señaló problemas en el criterio de éxito, el ajuste cada 28 días y los empates. Pasamos a un diagnóstico con umbrales fijos y aclaramos cómo contar pérdidas y retrasos.
+
+Tras la segunda revisión de Neon, una ejecución interrumpida puede repetirse en otra carpeta de salida aunque ya se vieran cifras en `.partial`, porque con el mismo commit y las mismas huellas de entrada el cálculo es determinista.

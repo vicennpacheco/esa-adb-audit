@@ -15,6 +15,7 @@ from functools import partial
 from itertools import pairwise
 from pathlib import Path
 from statistics import median
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
@@ -186,6 +187,9 @@ def invented(mission, i, index, rng):
 
 
 def inputs(mission, data, folder, hashes):
+    windows = list(pairwise(mission.boundaries))
+    if any(not start < end <= mission.test_start for start, end in windows):
+        raise ValueError("Outside training")
     if data is not None:
         root = tr.check_mission_folder(data / mission.name, mission.name)
         table, hashes["channels.csv"] = read_csv_hashed(root / "channels.csv")
@@ -214,9 +218,7 @@ def inputs(mission, data, folder, hashes):
             )
 
     rng = np.random.default_rng(0)
-    for i, (start, end) in enumerate(pairwise(mission.boundaries)):
-        if not start < end <= mission.test_start:
-            raise ValueError("Outside training")
+    for i, (start, end) in enumerate(windows):
         if data is None:
             index = pd.date_range(start, end, freq=mission.step, inclusive="left")
             ranks, manifest, scale, describe = invented(mission, i, index, rng)
@@ -293,7 +295,9 @@ def run(data, folder, hashes):
     prepared = {}
     for name, mission in tr.MISSIONS.items():
         hashes[name] = {}
-        prepared[name] = list(inputs(mission, data, folder, hashes[name]))
+        # Exhaust the generator so its grid and descriptor release the Windows file mapping.
+        with TemporaryDirectory(dir=folder) as temp:
+            prepared[name] = list(inputs(mission, data, Path(temp), hashes[name]))
         if data is not None:
             verify(name, [item[0] for item in prepared[name]])
 
@@ -306,7 +310,7 @@ def run(data, folder, hashes):
                     root = root / "channels"
                 if sha256_file(root / filename) != digest:
                     raise ValueError(f"Input changed during preparation: {name}/{filename}")
-        reserve(data)
+        reserve(data, hashes)
     rows, log = [], []
     for name, items in prepared.items():
         totals = {}
@@ -321,12 +325,18 @@ def run(data, folder, hashes):
     return pd.DataFrame(rows), pd.concat(log, ignore_index=True)
 
 
-def reserve(data):
+def reserve(data, hashes):
     if tr.git("status", "--porcelain"):
         raise ValueError("A clean working tree is required")
     mark = data / "avisos-sin-anotar.json"
+    pending = {"commit": tr.git("rev-parse", "HEAD"), "inputs": hashes, "finished": False}
+    if mark.exists():
+        if json.loads(mark.read_text(encoding="utf8")) != pending:
+            raise ValueError(f"Run finished or commit or inputs changed: {mark}")
+        print("Repeating an interrupted run with the same commit and inputs")
+        return
     with mark.open("x", encoding="utf8") as file:
-        json.dump({"commit": tr.git("rev-parse", "HEAD"), "finished": False}, file)
+        json.dump(pending, file)
 
 
 def main(argv=None):
@@ -347,8 +357,10 @@ def main(argv=None):
         parser.error("Use a new output directory")
     if not fake:
         mark = args.data / "avisos-sin-anotar.json"
-        if mark.exists() or tr.git("status", "--porcelain"):
-            parser.error("Already reserved or working tree is not clean")
+        if mark.exists() and json.loads(mark.read_text(encoding="utf8"))["finished"]:
+            parser.error("Measurement already finished")
+        if tr.git("status", "--porcelain"):
+            parser.error("Working tree is not clean")
     start = time.perf_counter()
     partial.mkdir(parents=True)
     hashes = {}
@@ -372,7 +384,9 @@ def main(argv=None):
     (partial / "run.json").write_text(json.dumps(meta, indent=2), encoding="utf8")
     partial.rename(out)
     if not fake:
-        mark.write_text(json.dumps(dict(finished=True, out=str(out), **meta)), encoding="utf8")
+        done = mark.with_suffix(".tmp")
+        done.write_text(json.dumps(dict(finished=True, out=str(out), **meta)), encoding="utf8")
+        done.replace(mark)
     print(f"invented={fake} seconds={meta['seconds']:.1f} peak_MB={meta['peak_mb']:.1f}")
 
 

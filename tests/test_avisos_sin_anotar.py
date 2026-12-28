@@ -1,6 +1,8 @@
 """Hand-counted cases with invented data only."""
 
+import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -61,16 +63,83 @@ def test_delays_pool_events_not_window_medians():
     assert row["retained"] == 5 and row["per_week"] == 4
 
 
-def test_no_real_mode_by_default_or_repeated(tmp_path, monkeypatch):
+def test_authorization_and_clean_tree_required(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         audit.main(["medir", "--data", str(tmp_path), "--out", str(tmp_path / "out")])
     monkeypatch.setattr(audit.tr, "git", lambda *args: "dirty")
     with pytest.raises(ValueError, match="clean"):
-        audit.reserve(tmp_path)
-    monkeypatch.setattr(audit.tr, "git", lambda *args: "")
-    audit.reserve(tmp_path)
-    with pytest.raises(FileExistsError):
-        audit.reserve(tmp_path)
+        audit.reserve(tmp_path, {})
+
+
+@pytest.mark.parametrize("change", ["none", "commit", "inputs", "finished"])
+def test_only_identical_interrupted_run_can_repeat(tmp_path, monkeypatch, capsys, change):
+    commit = "first"
+    monkeypatch.setattr(audit.tr, "git", lambda cmd, *_: commit if cmd == "rev-parse" else "")
+    hashes = {"mission1": {"labels.csv": "abc"}}
+    audit.reserve(tmp_path, hashes)
+    mark = tmp_path / "avisos-sin-anotar.json"
+    saved = json.loads(mark.read_text())
+    assert saved == {"commit": commit, "inputs": hashes, "finished": False}
+    if change == "none":
+        audit.reserve(tmp_path, hashes)
+        assert "interrupted" in capsys.readouterr().out
+        return
+    if change == "commit":
+        commit = "second"
+    if change == "inputs":
+        hashes["mission1"]["labels.csv"] = "xyz"
+    if change == "finished":
+        mark.write_text(json.dumps(saved | {"finished": True}))
+    with pytest.raises(ValueError, match="finished|changed"):
+        audit.reserve(tmp_path, hashes)
+
+
+def test_invalid_last_boundary_rejected_before_first_window():
+    m = audit.tr.MISSIONS["mission1"]
+    invalid = replace(m, boundaries=(*m.boundaries[:-1], m.test_start + audit.HOUR))
+    with pytest.raises(ValueError, match="Outside training"):
+        next(audit.inputs(invalid, None, None, {}))
+
+
+def test_draws_match_judge_in_order_and_per_window(monkeypatch):
+    m = audit.tr.MISSIONS["mission1"]
+    monkeypatch.setattr(audit, "DRAWS", 7)
+    monkeypatch.setattr(audit, "LEVELS", np.array([5.0, 5.25]))
+    items = list(audit.inputs(replace(m, boundaries=m.boundaries[:3]), None, None, {}))
+    cases = [item[1] for item in items]
+    actual, expected = [], []
+
+    def recorder(draws):
+        def draw(*args, **kwargs):
+            visible = original(*args, **kwargs)
+            draws.append(visible)
+            return visible
+
+        return draw
+
+    original = audit.random_silence
+    monkeypatch.setattr(audit.tr, "random_silence", recorder(expected))
+    monkeypatch.setattr(audit, "random_silence", recorder(actual))
+    audit.tr.judge(cases, [audit.plus(c) for c in cases], repeats=7, seed=0)
+    for i, item in enumerate(items):
+        scores, _ = audit.window_scores(m, i, item, [])
+        score = audit.scorer(item[1].window)
+        for j in range(7):
+            assert scores[f"draw_{j}"] == score(expected[i * 7 + j])
+    assert len(actual) == 14 and actual == expected
+
+
+def test_window_excludes_exact_threshold(monkeypatch):
+    m = audit.tr.MISSIONS["mission1"]
+    monkeypatch.setattr(audit, "DRAWS", 0)
+    monkeypatch.setattr(audit, "LEVELS", np.array([5.0, 5.25]))
+    item = next(audit.inputs(m, None, None, {}))
+    ranks = item[3]
+    # All alarms equal 5.25 sigma except one strictly above it.
+    ranks.loc[ranks > 0] = 1
+    ranks.iloc[0] = 2
+    scores, _ = audit.window_scores(m, 0, item, [])
+    assert scores[5.25].volume == 1
 
 
 def test_wrong_reference_stops_before_plus(monkeypatch):
@@ -144,8 +213,17 @@ def test_second_reference_mismatch_blocks_both_missions(tmp_path, monkeypatch):
 
 
 def test_invented_outputs_and_random_budget(monkeypatch, tmp_path):
-    import json
+    original = audit.inputs
+    files = []
 
+    def fake_grid(mission, data, folder, hashes):
+        path = folder / "test.npy"
+        files.append(path)
+        grid = np.lib.format.open_memmap(path, mode="w+", shape=(2,))
+        grid[:] = 1
+        yield from original(mission, data, folder, hashes)
+
+    monkeypatch.setattr(audit, "inputs", fake_grid)
     mission = audit.tr.MISSIONS["mission1"]
     tiny = audit.tr.Mission("mission1", mission.step, mission.boundaries[:2])
     monkeypatch.setattr(audit.tr, "MISSIONS", {"mission1": tiny})
@@ -155,6 +233,8 @@ def test_invented_outputs_and_random_budget(monkeypatch, tmp_path):
     monkeypatch.setattr(audit.tr, "git", lambda *args: "fake")
     out = tmp_path / "invented"
     audit.main(["ensayo", "--out", str(out)])
+    assert files and not files[0].parent.exists()
+    assert not list(out.glob("*.npy"))
     assert json.loads((out / "run.json").read_text())["invented"]
     notes = pd.read_csv(out / "decisions.csv")
     scores = pd.read_csv(out / "summary.csv")
