@@ -45,7 +45,7 @@ Fecha: 2026-12-27 · Rama base: `fase4/integracion` · Referencia: [#35](https:/
   - Tres entornos separados con lockfiles (`uv.lock`, `tools/smed/uv.lock`, `tools/tspulse/uv.lock`) instalados con `uv sync --locked` (`.github/workflows/ci.yml:24,37`).
   - Dependencia Git de `tsadbench` fijada al commit completo (`tools/smed/pyproject.toml:7`).
   - Escaneo automático de los tres `uv.lock` en CI con `osv-scanner` v2.8.1 verificado por SHA-256 (`.github/workflows/ci.yml:40-63`) y avisos semanales agrupados mediante `.github/dependabot.yml:1-38`.
-- **Qué falta:** el paquete principal (`uv.lock`) tiene 0 vulnerabilidades conocidas, pero los entornos aislados arrastran avisos previos de terceros (`tools/smed/uv.lock`: `pillow 12.3.0/13.0.0`, `pyarrow 23.0.0`; `tools/tspulse/uv.lock`: `setuptools 81.0.0`, `torch 2.11.0+cpu`). Ninguno es explotable en nuestro código actual, pero deben resolverse en un PR dedicado para retirar `continue-on-error: true` de `.github/workflows/ci.yml:60` y bloquear también esos entornos.
+- **Qué falta:** el paquete principal (`uv.lock`) tiene 0 vulnerabilidades conocidas, pero los entornos aislados conservan 5 avisos de terceros que hoy no se pueden quitar: en `tools/smed/uv.lock`, `pillow 13.0.0` (sin versión arreglada) y `pyarrow 23.0.0` (versión exacta exigida por `tsadbench`); en `tools/tspulse/uv.lock`, `torch 2.11.0+cpu` (tope exigido por `granite-tsfm`) y `setuptools 81.0.0` con 2 avisos (tope exigido por `torch`). Nuestro código no llama a las funciones afectadas, según la revisión del PR 79. Mientras sigan abiertos, el escaneo de esos dos entornos informa pero no bloquea (`continue-on-error: true` en `.github/workflows/ci.yml:60`).
 
 ### 3.4 CI y funciones dependientes de visibilidad pública
 

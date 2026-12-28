@@ -16,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 tool = [
-    "fastapi>=0.115",
+    "fastapi>=0.164.0",
     "uvicorn>=0.32",
 ]
 

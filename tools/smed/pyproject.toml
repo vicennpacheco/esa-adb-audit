@@ -2,7 +2,7 @@
 name = "esa-audit-smed"
 version = "0.1.0"
 description = "Isolated SMED runner for esa-adb-audit."
-requires-python = ">=3.10,<3.13"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "tsadbench @ git+https://github.com/Alessandro-Lucchetti/esa-adb-benchmarking.git@ba095353913465c9974c3999ad26fdb3ca93cef9",
 ]
