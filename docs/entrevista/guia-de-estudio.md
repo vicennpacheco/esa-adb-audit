@@ -60,7 +60,7 @@ El pegamento que une los pasos 4 a 9 en una ventana de entrenamiento es [`experi
 
 ---
 
-## 3. Veinte preguntas de entrevista (de fácil a difícil)
+## 3. Veintisiete preguntas de entrevista (de fácil a difícil)
 
 ### Nivel fácil
 
@@ -151,6 +151,38 @@ En la segunda ronda de Mission1, F con GlobalSTD y hueco de 6 h cumplió en 2/16
 #### 20. En este proyecto has dirigido agentes de IA que escribieron el código: ¿qué hizo la IA y qué hiciste tú?
 Los agentes de IA escribieron el código, las pruebas unitarias, los borradores de protocolos e informes, y se revisaron entre sí con modelos de distintos proveedores (por ejemplo, revisiones cruzadas en evaluador, memoria y operador). Yo elegí el tema, aprobé el diseño, tomé las decisiones importantes y reservé las que no se podían tomar sin mí, como abrir el test. Un modelo dirigía el trabajo, me explicaba cada pieza y yo la estudio para poder defenderla. **Ajusta esta respuesta a lo que hayas hecho de verdad, y no digas que revisaste algo que no has revisado.** Si no puedes explicar una parte, es mejor reconocerlo.
 *Dónde comprobarlo:* [AGENTS.md](../../AGENTS.md), [diseño, secciones 2, 4 y 9](../superpowers/specs/2026-12-26-esa-adb-audit-design.md) y [fase-0.md](fase-0.md).
+
+### Resultados medidos después
+
+Las cifras son exploratorias y solo de entrenamiento, salvo el coste, que usa datos sintéticos. Aprende la idea y una o dos cifras; el resto está en los enlaces.
+
+#### 21. ¿Cuánto tarda el operador en enterarse de una avería, incluso sin memoria?
+En Mission1 con SMED, la mediana es de 6,5 h desde que empieza la avería hasta la primera decisión, y en 30/48 averías avisadas ya había terminado. Cada decisión incluye 6 h de espera que elegimos nosotros para reunir datos. Por eso no la presento como un sistema para reaccionar al momento.
+*Dónde comprobarlo:* [retraso.md](../resultados/retraso.md).
+
+#### 22. ¿La memoria, además de perder averías, retrasa las que sí llegan?
+Casi nunca, pero puede ocurrir. En Mission1 con SMED, la memoria A dejó 46/48 averías con la misma hora, retrasó 0/48 y perdió 2/48. El peor retraso fue con GlobalSTD: calló el primer aviso de una avería y el siguiente llegó 24 h después (1/35). Hay que mirar retrasos y pérdidas juntos, porque una avería perdida no cuenta como retrasada.
+*Dónde comprobarlo:* [retraso.md](../resultados/retraso.md).
+
+#### 23. ¿Cuántas repeticiones evitadas compensan una avería perdida?
+No doy un precio, porque lo tiene que poner quien opera el satélite. Sí puedo dar el cambio que ofrece cada memoria: en Mission1 con SMED, A evita 5/25 repeticiones y pierde 2/48 averías, es decir, 2,5 repeticiones por avería perdida. Solo compensaría si una avería importara menos que 2,5 avisos repetidos.
+*Dónde comprobarlo:* [operador.md](../resultados/operador.md).
+
+#### 24. ¿Falla porque las respuestas del operador llegan tarde?
+En Mission2 no parece ese el problema. Una memoria que reconociera siempre la clase, usando solo las respuestas que ya hubieran llegado y el archivo previo, evitaría 173/183 repeticiones y perdería 0/13 averías. La memoria A evitó 2/183. Hay margen, así que la dificultad está en reconocer qué eventos son iguales. Este techo no se calculó para Mission1.
+*Dónde comprobarlo:* [operador.md](../resultados/operador.md).
+
+#### 25. ¿Las 183 repeticiones de Mission2 son 183 pruebas independientes?
+No. Muchas son de la misma clase y llegan seguidas: si juntamos las que empiezan a 7 días o menos de la anterior, quedan 76 rachas. Contarlas como 183 casos independientes haría parecer el resultado más seguro de lo que es.
+*Dónde comprobarlo:* [operador.md](../resultados/operador.md).
+
+#### 26. ¿La memoria es lo bastante ligera para ir a bordo?
+No lo hemos demostrado. Con datos **sintéticos** y en un portátil, resumir un aviso de 58 canales tardó unos 10 ms y decidir con 10.000 casos guardados, unos 14 ms. Es una buena señal, pero faltaría medir el proceso completo en el procesador de un satélite.
+*Dónde comprobarlo:* [coste-memoria.md](../resultados/coste-memoria.md).
+
+#### 27. ¿Cómo demuestras que no escribiste las reglas después de ver el resultado?
+Cada protocolo se guardó en Git y el registro enlaza las reglas con el commit de la medida y del informe. No es una prueba perfecta: las fechas de Git se pueden cambiar y el registro es nuestro, no de un tercero. También anota lo que no se puede demostrar, como el orden en una repetición corregida del estudio de recuperación.
+*Dónde comprobarlo:* [registro de protocolos](../protocol/README.md).
 
 ---
 
