@@ -1,0 +1,9 @@
+mission,detector,pair,max_start_gap_days,alerted_known_rare_events,alerted_rare_streaks,alerted_anomaly_events,alerted_anomaly_streaks
+mission1,smed,gap1h-wait6h,1,25,19,48,47
+mission1,smed,gap1h-wait6h,3,25,18,48,43
+mission1,smed,gap1h-wait6h,7,25,18,48,42
+mission1,smed,gap1h-wait6h,30,25,17,48,35
+mission2,smed,gap1h-wait6h,1,183,164,13,13
+mission2,smed,gap1h-wait6h,3,183,123,13,12
+mission2,smed,gap1h-wait6h,7,183,76,13,8
+mission2,smed,gap1h-wait6h,30,183,24,13,7
