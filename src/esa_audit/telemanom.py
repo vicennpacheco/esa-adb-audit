@@ -1,5 +1,6 @@
 """Read the published Telemanom-ESA-Pruned predictions, which are already binary."""
 
+import hashlib
 import re
 from collections.abc import Mapping, Sequence
 from typing import BinaryIO
@@ -39,18 +40,27 @@ def read_scores(
     scores: BinaryIO,
     hyper_params: Mapping[str, object],
     *,
+    expected_sha256: str,
     start: pd.Timestamp,
     end: pd.Timestamp,
     step: pd.Timedelta = STEP,
     chunk_rows: int = 500_000,
 ) -> pd.DataFrame:
-    """Return closed alarm spans dated when each alarm could already be known."""
+    """Verify a seekable CSV against a saved SHA-256, then return causal alarm spans."""
     if step <= pd.Timedelta(0) or end < start or (end - start) % step != pd.Timedelta(0):
         raise ValueError(
             f"Expected end to be a whole number of steps after start: {start}, {end}, {step}"
         )
     expected_rows = (end - start) // step + 1
     expected_columns = len(hyper_params["target_channels"])
+
+    scores.seek(0)
+    actual = hashlib.file_digest(scores, "sha256").hexdigest()
+    if actual != expected_sha256.lower():
+        raise ValueError(
+            f"Telemanom CSV SHA-256 mismatch: expected {expected_sha256}, found {actual}"
+        )
+    scores.seek(0)
 
     row_alarms = []
     chunks = pd.read_csv(
