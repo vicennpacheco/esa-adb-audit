@@ -55,6 +55,7 @@ def test_training_figure_is_responsive_accessible_and_shows_all_counts():
     assert root.attrib["width"] == "100%"
     assert "aria-label" in root.attrib
     assert "prefers-color-scheme: dark" in svg
+    assert "Training: neither memory reaches the goal" in svg
     assert "5/25, 2/48" in svg
     assert "11/25, 4/48" in svg
     assert "25/25, 12/48" in svg
@@ -62,10 +63,19 @@ def test_training_figure_is_responsive_accessible_and_shows_all_counts():
     assert "135 alerts" in svg and "1 every 17.6 days" in svg
     assert "296 alerts" in svg and "1 every 1.9 days" in svg
     assert "50%" in svg and "1 fault" in svg
-    assert "random mean" in svg.lower()
+    assert "R-1d" not in svg and "R-Class" not in svg
     assert "R-A mean 2.11/25, 4.65/48" in svg
+    assert "R-F mean" in svg
     assert "F (outlier channels)" in svg
     assert "three most recent" not in svg.lower()
+
+    random_points = root.findall(".//*[@aria-label='Random mean (A)']")
+    assert len(random_points) == 2
+    assert len(root.findall(".//*[@aria-label='Random mean (F)']")) == 2
+    assert len(root.findall(".//*[@class='comparison']")) == 4
+    hundred_ticks = [tick for tick in root.findall(".//*[@class='tick']") if tick.text == "100%"]
+    assert len(hundred_ticks) == 2
+    assert all(float(tick.attrib["x"]) < 375 for tick in hundred_ticks)
 
 
 def test_write_training_figure_generates_the_same_svg(tmp_path):

@@ -10,13 +10,16 @@ ESA-ADB Audit adds an **operator memory** on top of any anomaly detector. When t
 
 ## Try it
 
-You need Git and [uv](https://docs.astral.sh/uv/), which installs the right Python version. From the root of the repository:
+You need Git and [uv](https://docs.astral.sh/uv/), which installs the right Python version:
 
 ```
-uv run --extra tool python -m esa_audit.tool --demo
+git clone https://github.com/vicennpacheco/esa-adb-audit.git
+cd esa-adb-audit
+uv sync --locked
+uv run --locked --extra tool python -m esa_audit.tool --demo --no-browser
 ```
 
-It opens `http://127.0.0.1:8000`. The demo uses synthetic telemetry, so there is nothing to download. Press `→` for the next alert, then `N` (normal) or `F` (fault). The [tool README](src/esa_audit/tool/README.md) walks through its seven alerts and explains how to use real telemetry.
+The demo uses synthetic telemetry, so there is nothing to download. Remove `--no-browser` to open the page automatically. Press `→` for the next alert, then `N` (normal) or `F` (fault). The [tool README](src/esa_audit/tool/README.md) walks through its seven alerts and explains how to use real telemetry. For reproduction steps, see the [reproduction guide](docs/reproduce.md).
 
 ## How it works
 
@@ -41,7 +44,7 @@ flowchart LR
 - The memory is compared with silencing the same number of alerts at random, with a simple cooldown, and with a perfect memory that knows the true class.
 - A simulated operator answers only alerts that were shown, and only once the events end. Changing the future must not change a past decision; a test checks this.
 - Thresholds, gaps, waits and descriptors are chosen on training data only. The test period (Mission1 from 2007-01-01, Mission2 from 2001-10-01) stays closed until the protocol is frozen in a commit.
-- The [protocol register](docs/protocol/README.md) links each training protocol to its result and records whether Git can prove their order.
+- The [protocol register](docs/protocol/README.md) links each training protocol to its result and records what Git can and cannot establish about their order.
 - There are two exceptions so far. The number and classes of test events have been inspected, and the official GlobalSTD replica ran on the test period to check our data preparation. Only its aggregate figures were looked at.
 - A guard refuses a test run whose configuration is not the frozen one. The main test runs once. If a bug appears, both results are kept.
 
@@ -64,25 +67,21 @@ The official GlobalSTD replica on Mission1 light detects 7 of 29 anomalies, the 
 
 ![Training comparison of repeated alerts avoided and fault alerts lost in Mission1 and Mission2](docs/resultados/figura-principal.svg)
 
-Each point shows the share of known-rare repetitions avoided and alerted faults lost, with both counts beside it; the hatched area is the goal of avoiding at least half the repetitions while losing no more than one fault. Neither memory reaches that goal, and the perfect-class memory also loses faults in Mission1.
-
 Regenerate the figure from the summary CSVs with `uv run python -m esa_audit.training_figure`.
 
-The plot uses the one-day cooldown because it is the shortest fixed interval tested and a simple 24-hour baseline, not because of its result. Mission1 has no alert fatigue in this detector setup, so its 48 alerted faults make it mainly a test of the risk of hiding faults; Mission2 is where repetitions matter, but SMED alerted only 13 faults.
+Mission1 has no alert fatigue in this detector setup, so its 48 alerted faults mainly show the risk of hiding faults; Mission2 is where repetitions matter, but SMED alerted only 13 faults. The one-day cooldown is the shortest fixed interval tested, a simple 24-hour baseline chosen without looking at its result.
 
-One of the 15 secondary transferred comparisons in Mission2 did meet all three criteria: F with GlobalSTD and a 6 h gap and wait avoided 56/104 repetitions, lost 1/12 alerted faults, and no random allocation matched it (0/2,000). This does not change the conclusion: the preregistered primary comparison failed, F had already been abandoned in Mission1, this was one result among 32 Mission2 comparisons (16 evaluable), and losing 1/12 faults is still compatible with a true loss rate up to 33.9% (the exact upper bound from 1/12).
+One of Mission2's 15 secondary transferred comparisons met all three criteria: F with GlobalSTD at a 6 h gap and wait avoided 56/104 repetitions, lost 1/12 alerted faults, and no random allocation matched it (0/2,000; [report](docs/resultados/mission2.md)). This does not change the conclusion: the preregistered primary comparison failed, F had already been abandoned in Mission1, and with only 12 alerted faults the 1/12 loss is compatible with an upper bound of 33.9%.
 
 There are no test results yet. They will appear here after the single test run.
 
-On training data the memory does **not** meet its goal yet. The goal is to avoid at least half of the repeated alerts, lose at most one fault, and be matched by fewer than 100/2,000 random silences. These are the main comparison of each round (SMED detector, 1 h gap, 6 h wait):
+These are the main comparisons of each round (SMED detector, 1 h gap, 6 h wait):
 
 | Round | Memory | Repeats avoided | Faults lost | Random silences as good |
 |---|---|---:|---:|---:|
 | [Mission1, first](docs/resultados/entrenamiento.md) | All channels | 5/25 | 2/48 | 25/2,000 |
 | [Mission1, second](docs/resultados/descriptor-v2.md) | Only channels that stand out | 11/25 | 4/48 | 0/2,000 |
 | [Mission2, transferred](docs/resultados/mission2.md) | All channels | 2/183 | 0/13 | 1,271/2,000 |
-
-A memory that knew the true class of each event would avoid 173/183 repeats on Mission2 and lose 0/13 faults.
 
 ### What a looser threshold costs
 
@@ -157,6 +156,8 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability. This is a research pro
 ## Data and credits
 
 The telemetry comes from the *ESA Anomaly Dataset* ([doi:10.5281/zenodo.15237121](https://doi.org/10.5281/zenodo.15237121)), published under [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/). It is not included in this repository. This project is independent and is not affiliated with or endorsed by ESA.
+
+The isolated [SMED runner](tools/smed/README.md) uses MIT-licensed upstream code. The [TSPulse checkpoint](tools/tspulse/README.md) is Apache-2.0 licensed.
 
 ## License
 
