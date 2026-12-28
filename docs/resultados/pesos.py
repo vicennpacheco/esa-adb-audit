@@ -245,11 +245,11 @@ def save(tables: Mapping[str, pd.DataFrame], out: Path, **extra: object) -> None
     (out / "run.json").write_text(json.dumps(metadata | extra, indent=2), encoding="utf8")
 
 
-def load_cases(data: Path, saved: Path) -> list[Case]:
-    """Load the four windows of Mission1 with the saved vectors of A."""
-    mission = MISSIONS["mission1"]
+def load_cases(data: Path, saved: Path, name: str = "mission1") -> list[Case]:
+    """Load the windows of a mission with the saved vectors of A."""
+    mission = MISSIONS[name]
     windows = temporal_windows(list(mission.boundaries), test_start=mission.test_start)
-    return [Case(data / "mission1", saved, "mission1", *window) for window in windows]
+    return [Case(data / name, saved, name, *window) for window in windows]
 
 
 def main() -> None:

@@ -1,0 +1,418 @@
+"""Synthetic checks of the last test of TSPulse. Expected numbers were worked out by hand."""
+
+import importlib.util
+import json
+import sys
+from dataclasses import replace
+from fractions import Fraction
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+import pytest
+from test_origin import TSPULSE, add_sidecars, edges_from
+from test_precedents import START, small_window
+from test_shape import RESULTS
+from test_training import CHANNELS, START_2, write_dataset
+
+from esa_audit import training
+from esa_audit.bench import first_alerts
+from esa_audit.experiment import HOUR
+from esa_audit.memory import Example
+from esa_audit.provenance import sha256_file
+
+
+def load_script(name: str = "tspulse_mission2"):
+    sys.path.insert(0, str(RESULTS))
+    try:
+        spec = importlib.util.spec_from_file_location(name, RESULTS / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
+    return module
+
+
+script = load_script()
+
+
+class SmallCase:
+    """A window made of (event, category, class, first hour, last hour).
+
+    The events that end before hour 0 are its archive.
+    """
+
+    def __init__(self, *rows: tuple[str, str, str, float, float], name: str = "w") -> None:
+        self.name, self.window = name, small_window(*rows)
+        self.first = first_alerts(self.window)
+        events = self.window.events
+        self.manifest = SimpleNamespace(events=events)
+        past = events[events.end < START]
+        labels = np.where(past.category == "anomaly", "anomaly", "normal")
+        self.moments = pd.DataFrame({"key": past.event_id + "@6h", "label": labels})
+
+    def alert(self, event_id: str) -> int:
+        """Return the first alert of an event."""
+        return self.first.set_index("event_id").notification_id[event_id]
+
+    def signal(self, **values: float) -> tuple[dict[int, np.ndarray], list[Example]]:
+        """Describe each event with one number, zero by default. NaN means without descriptor."""
+        alerts = {i: np.zeros(1) for i in self.window.notes.notification_id}
+        for event_id in set(values) & set(self.first.event_id):
+            alerts[self.alert(event_id)] = np.array([values[event_id]])
+        rows = [
+            (r.key, values.get(r.key.split("@")[0], 0.0), r.label)
+            for r in self.moments.itertuples()
+        ]
+        return alerts, [Example(k, np.array([v]), label) for k, v, label in rows if np.isfinite(v)]
+
+
+def measure(case: SmallCase, **values: float) -> dict[str, pd.DataFrame]:
+    """Measure one window. The figures of its controls are taken as the expected ones."""
+    expected = script.known_figures(script.controls(case))
+    return script.run(
+        [case], lambda case, variant: case.signal(**values), expected=expected, repeats=50
+    )
+
+
+def tspulse(table: pd.DataFrame, key: str = "event_id") -> pd.DataFrame:
+    return table[table.variant == "TSPulse"].set_index(key)
+
+
+# The controls.
+
+
+def test_the_controls_do_not_need_descriptors():
+    case = SmallCase(
+        ("old", "rare", "x", -50, -49), ("f", "anomaly", "y", -30, -29), ("r", "rare", "x", 1, 2)
+    )
+    whole = tspulse(measure(case)["eventos"]).loc["r"]
+    assert whole.hit and whole.recent_hit and whole.any_hit
+    without_alert = tspulse(measure(case, r=np.nan)["eventos"]).loc["r"]
+    assert (without_alert.shown, without_alert.hit, without_alert.shown_units) == (0, False, "")
+    without_case = tspulse(measure(case, old=np.nan)["eventos"]).loc["r"]
+    assert (without_case.shown_units, without_case.hit) == ("f", False)
+    for row in (whole, without_alert, without_case):
+        assert row.recent_hit and row.any_hit and row.chance_hit == 1
+        assert (row.known, row.recent_units, row.any_units) == (2, "old", "f old")
+    # Chance with only the cases that TSPulse could show.
+    found = [r.chance_hit_available for r in (whole, without_alert, without_case)]
+    assert found == [1, 0, 0]
+
+
+def test_a_fault_without_descriptor_does_not_count_as_only_normal():
+    case = SmallCase(("old", "rare", "x", -50, -49), ("f", "anomaly", "y", 1, 2))
+    [row] = tspulse(measure(case)["resumen"], "variant").itertuples()
+    assert (row.only_normal, row.faults, row.faults_covered) == (1, 1, 1)
+    assert row.only_normal_ids == "f" and row.only_normal_upper == 1
+    [row] = tspulse(measure(case, f=np.nan)["resumen"], "variant").itertuples()
+    assert (row.only_normal, row.faults, row.faults_covered) == (0, 1, 0)
+    assert (row.alerts, row.alerts_without_descriptor) == (1, 1)
+    assert (row.chance_only_normal, row.chance_only_normal_available) == (1, 0)
+    [row] = tspulse(measure(case, old=np.nan)["resumen"], "variant").itertuples()
+    assert (row.examples, row.examples_without_descriptor) == (1, 1)
+
+
+def test_the_last_identifier_is_the_most_recent_of_a_tie():
+    rows = [(name, "rare", "y", -50, -49) for name in "bcd"]
+    case = SmallCase(("a", "rare", "x", -50, -49), *rows, ("r", "rare", "x", 1, 2))
+    row = script.controls(case).set_index("event_id").loc["r"]
+    assert row.recent_units == row.any_units == "d c b"
+    assert not row.recent_hit and not row.any_hit
+
+
+def test_the_calendar_shows_normals_and_the_other_control_any_case():
+    faults = [(f"f{n}", "anomaly", "y", -40 + 5 * n, -39 + 5 * n) for n in range(3)]
+    case = SmallCase(
+        ("old", "rare", "x", -90, -89),
+        *faults,
+        ("r", "rare", "x", 1, 2),
+        ("g", "anomaly", "y", 40, 41),
+    )
+    table = script.controls(case).set_index("event_id")
+    assert table.recent_units["r"] == "old" and table.any_units["r"] == "f2 f1 f0"
+    assert table.recent_hit["r"] and not table.any_hit["r"]
+    assert table.recent_only_normal["g"] and not table.any_only_normal["g"]
+    assert table.chance_hit["r"] == Fraction(3, 4)  # One right case of four, three draws.
+
+
+def test_an_episode_that_becomes_a_fault_leaves_the_calendar():
+    # One episode: its first alert is answered "normal" at hour 20 and its second one, "anomaly".
+    case = SmallCase(
+        ("old", "rare", "x", -50, -49),
+        ("r1", "rare", "x", 1, 20),
+        ("f", "anomaly", "y", 20.5, 40),
+        ("r2", "rare", "x", 100, 101),
+    )
+    assert case.window.notes.episode_id.tolist() == [1, 1, 2]  # Episode 0 is that of `old`.
+    table = script.controls(case).set_index("event_id")
+    assert table.recent_units["f"] == table.any_units["f"] == "episode:1 old"
+    assert table.recent_units["r2"] == "old" and table.any_units["r2"] == "episode:1 old"
+    panel = tspulse(measure(case, r2=0.0, f=np.nan)["eventos"]).loc["r2"]
+    # The anomaly wins the tie of distance, although its own alert has no descriptor.
+    assert panel.shown_units == "episode:1 old"
+
+
+# TSPulse beside them.
+
+
+def test_equal_distances_put_the_fault_first_and_then_the_first_one_known():
+    case = SmallCase(
+        ("n2", "rare", "x", -50, -49),
+        ("n1", "rare", "x", -40, -39),
+        ("f", "anomaly", "y", -30, -29),
+        ("r", "rare", "x", 1, 2),
+    )
+    panel = tspulse(measure(case, n1=1, n2=1, f=1 + 5e-10)["eventos"]).loc["r"]
+    assert panel.shown_units == "f n2 n1"
+
+
+def shared_alert() -> SmallCase:
+    """One alert with two rares of a class and a fault, and another one with a rare."""
+    return SmallCase(
+        ("old", "rare", "x", -90, -89),
+        *[(f"n{n}", "rare", "z", -50 + n, -49.5 + n) for n in range(3)],
+        ("r1", "rare", "x", 1, 1.5),
+        ("r2", "rare", "x", 2, 2.5),
+        ("g", "anomaly", "y", 3, 4),
+        ("r3", "rare", "z", 40, 41),
+    )
+
+
+def test_a_rare_and_a_fault_of_the_same_alert_count_each_on_its_side():
+    case = shared_alert()
+    assert case.alert("r1") == case.alert("r2") == case.alert("g")
+    tables = measure(case, n0=5, n1=5, n2=5)
+    events = tspulse(tables["eventos"])
+    assert events.hit[["r1", "r2"]].all() and not events.recent_hit[["r1", "r2"]].any()
+    assert events.only_normal["g"] and not events.only_normal["r1"]
+    row = tspulse(tables["resumen"], "variant").iloc[0]
+    assert (row.rares, row.faults, row.only_normal) == (3, 1, 1)
+
+
+def test_the_sign_test_counts_each_alert_once():
+    tables = measure(shared_alert(), n0=5, n1=5, n2=5)
+    row = tspulse(tables["signos"], "variant").iloc[0]
+    assert (row.alerts, row.won, row.lost, row.both, row.neither) == (2, 1, 0, 1, 0)
+    assert row.p_value == 0.5
+    [change] = tspulse(tables["diferencias"], "variant").itertuples()
+    assert (change.event_ids, change.event_class, change.only) == ("r1 r2", "x", "descriptor")
+
+
+def test_the_overlap_counts_each_alert_once():
+    # The shared alert shows old, n0 and n1. Only the two last ones are among the most recent.
+    row = tspulse(measure(shared_alert(), n0=5, n1=5, n2=5)["resumen"], "variant").iloc[0]
+    later = tspulse(measure(shared_alert(), n0=5, n1=5, n2=5)["eventos"]).loc["r3"]
+    assert row.shown == 3 + later.shown
+    assert row.also_recent == 2 + later.also_recent
+
+
+@pytest.mark.parametrize(
+    ("won", "lost", "p_value"), [(42, 27, 0.04559), (3, 0, 0.125), (1, 1, 0.75), (0, 0, 1)]
+)
+def test_the_exact_sign_test_has_one_tail(won, lost, p_value):
+    assert script.sign_test(won, lost) == pytest.approx(p_value, abs=5e-6)
+
+
+def test_the_groups_add_up_and_leave_the_main_class_out():
+    rows = [("a", "rare", "class_19", -50, -49), ("b", "rare", "x", -40, -39)]
+    rows += [("r1", "rare", "class_19", 1, 2), ("r2", "rare", "x", 40, 41)]
+    table = tspulse(measure(SmallCase(*rows))["grupos"], "group")
+    assert table.rares.to_dict() == {"all": 2, "all but class_19": 1, "w": 2, "class_19": 1, "x": 1}
+    for name in ("hit", "recent_hit", "any_hit", "chance_hit"):
+        own = table[name]
+        assert own["all"] == own["w"] == own["class_19"] + own["x"]
+        assert own["all but class_19"] == own["x"]
+
+
+# The two conditions, and when to stop.
+
+
+@pytest.mark.parametrize(
+    ("hit", "only_normal", "passes"),
+    [(133, 1, [True, True]), (132, 1, [False, True]), (133, 2, [True, False])],
+)
+def test_each_condition_has_its_own_limit(hit, only_normal, passes):
+    row = {"hit": hit, "rares": 160, "only_normal": only_normal, "faults": 13}
+    table = script.judge(row)
+    assert table.passes.tolist() == passes
+    assert table[["count", "total", "limit"]].to_numpy().tolist() == [
+        [hit, 160, 133],
+        [only_normal, 13, 1],
+    ]
+
+
+def test_the_known_figures_are_those_of_the_protocol():
+    assert script.EXPECTED == {
+        "rares": 160,
+        "rare_alerts": 157,
+        "faults": 13,
+        "recent_hit": 117,
+        "any_hit": 114,
+    }
+
+
+@pytest.mark.parametrize("name", list(script.EXPECTED))
+def test_a_control_that_does_not_match_stops_before_looking_at_tspulse(name, capsys):
+    case = shared_alert()
+    expected = script.known_figures(script.controls(case))
+    assert expected["rare_alerts"] == 2 and expected["rares"] == 3
+    expected[name] += 1
+
+    def forbidden(*_):
+        pytest.fail("It looked at the vectors")
+
+    with pytest.raises(ValueError, match=f"{name}: "):
+        script.run([case], forbidden, expected=expected, repeats=1)
+    assert capsys.readouterr().out == ""
+
+
+# Every step of Mission2, one after another, with a made-up model.
+
+EDGES = edges_from(START_2)
+
+
+@pytest.fixture(scope="module")
+def dataset(tmp_path_factory):
+    data = write_dataset(tmp_path_factory.mktemp("last") / "mission2", start=START_2)
+    for (start, end), days in zip([EDGES[:2], EDGES[1:]], [(35, 45), (65, 75)], strict=True):
+        alarms = START_2 + pd.to_timedelta(days, unit="D")
+        path = data / "smed" / f"{training.window_name(start, end)}.parquet"
+        pd.DataFrame({"start": alarms, "end": alarms + HOUR}).to_parquet(path)
+    add_sidecars(data, "mission2", EDGES)
+    return data
+
+
+FIGURES = {"rares": 2, "rare_alerts": 2, "faults": 2, "recent_hit": 2, "any_hit": 2}
+
+
+@pytest.fixture
+def steps(tmp_path, dataset, monkeypatch):
+    """Return a function that runs each step on two made-up windows of Mission2."""
+    small = replace(training.MISSIONS["mission2"], boundaries=tuple(EDGES))
+    monkeypatch.setitem(training.MISSIONS, "mission2", small)
+    monkeypatch.syspath_prepend(str(TSPULSE))
+    import encode
+
+    def fake(count, threads, offline):
+        assert count == 2
+        return lambda values, mask: np.repeat(values.std(axis=0), 240)
+
+    monkeypatch.setattr(encode, "load_encoder", fake)
+    shared = sys.modules["tspulse"]  # The steps of Mission1, which this script reuses.
+    monkeypatch.setattr(shared, "CHANNELS_2", 2)
+    monkeypatch.setattr(shared, "HISTORY_START", START_2)
+    for module in (shared, script):
+        monkeypatch.setattr(module, "git", lambda *words: "" if words[0] == "status" else "HEAD")
+    monkeypatch.setattr(script, "EXPECTED", FIGURES)
+    folder = tmp_path / "new"
+
+    def go(step: str, *options: str) -> None:
+        if step == "encode":
+            encode.main(["--folder", str(folder / "mission2"), *options])
+            return
+        script.main(["--data", str(dataset.parent), "--folder", str(folder), step, *options])
+
+    return go, folder
+
+
+def test_every_step_runs_in_order(steps, tmp_path, monkeypatch, capsys):
+    go, folder = steps
+    out = tmp_path / "out"
+    go("preparar")
+    parameters = json.loads((folder / "rejilla" / "run.json").read_text("utf8"))["parameters"]
+    assert parameters["mission"] == "mission2" and parameters["channels"] == CHANNELS
+    window = training.window_name(*EDGES[:2])
+    cells = np.load(folder / "mission2" / window / "cells.npz")
+    assert cells["alerts"].shape[1:] == (512, 2)
+    assert np.load(folder / "rejilla" / "grid.npy").shape == (92 * 4800, 2)  # Every 18 seconds.
+    go("encode")
+    with pytest.raises(ValueError, match="Extract"):
+        go("medir", "--out", str(out))
+    go("encode", "--check")
+
+    capsys.readouterr()
+    with monkeypatch.context() as patch:
+        patch.setattr(script, "EXPECTED", FIGURES | {"recent_hit": 1})
+        with pytest.raises(ValueError, match="recent_hit"):
+            go("medir", "--out", str(out))
+    assert capsys.readouterr().out == ""
+    assert not list(tmp_path.glob("out*"))
+
+    go("medir", "--out", str(out))
+    assert not list(tmp_path.glob("*.partial"))
+    summary = pd.read_csv(out / "resumen.csv").set_index("variant")
+    assert summary.index.tolist() == ["TSPulse", "A"]
+    assert (summary[["rares", "faults", "recent_hit", "any_hit"]] == 2).all(axis=None)
+    assert set(pd.read_csv(out / "criterios.csv").criterion) == {"a", "b"}
+    note = json.loads((out / "run.json").read_text("utf8"))
+    assert note["commit"] == "HEAD" and not note["invented"] and note["known_figures"] == FIGURES
+    assert note["boundaries"] == [str(edge.date()) for edge in EDGES]
+    for name in ("A", "cells", "tspulse"):
+        saved = folder / "mission2" / window / f"{name}.npz"
+        assert note["files"][window][name] == sha256_file(saved)
+    assert note["origins"][window]["smed_note"]["commit"] == "abc"
+
+    before = {path: path.read_bytes() for path in out.iterdir()}
+    with pytest.raises(SystemExit):
+        go("medir", "--out", str(out))
+    assert {path: path.read_bytes() for path in out.iterdir()} == before
+
+
+def test_it_refuses_uncommitted_changes_and_half_written_results(
+    steps, tmp_path, monkeypatch, capsys
+):
+    go, _ = steps
+    (tmp_path / "out.partial").mkdir()
+    with pytest.raises(SystemExit):
+        go("medir", "--out", str(tmp_path / "out"))
+    assert "already" in capsys.readouterr().err
+    monkeypatch.setattr(script, "git", lambda *words: " M file")
+    for step in (["preparar"], ["medir", "--out", str(tmp_path / "other")]):
+        with pytest.raises(SystemExit):
+            go(*step)
+        assert "Commit every change" in capsys.readouterr().err
+
+
+def test_the_rehearsal_runs_without_telemetry_and_says_so(steps, tmp_path, dataset, capsys):
+    go, folder = steps
+    invent = load_script("ensayo_descriptores_mission2")
+    data = ["--data", str(dataset.parent), "--folder", str(folder)]
+    invent.main([*data, "--missing", "1"])
+    go("medir", "--out", str(tmp_path / "out"))
+    assert capsys.readouterr().out.startswith("REHEARSAL")
+    assert json.loads((tmp_path / "out" / "run.json").read_text("utf8"))["invented"]
+    summary = pd.read_csv(tmp_path / "out" / "resumen.csv").set_index("variant")
+    # One alert and one example of each window. The controls do not notice.
+    lost = summary[["alerts_without_descriptor", "examples_without_descriptor"]]
+    assert (lost == 2).all(axis=None)
+    assert (summary[["recent_hit", "any_hit"]] == 2).all(axis=None)
+
+
+def test_the_grid_of_the_other_mission_is_refused(steps):
+    go, folder = steps
+    go("preparar")
+    path = folder / "rejilla" / "run.json"
+    note = json.loads(path.read_text("utf8"))
+    note["parameters"]["mission"] = "mission1"
+    path.write_text(json.dumps(note), "utf8")
+    with pytest.raises(ValueError, match="other channels or dates"):
+        go("preparar")
+
+
+def test_each_mission_keeps_its_own_grid_and_channels():
+    shared = sys.modules["tspulse"]
+    assert (shared.CHANNELS, shared.CHANNELS_2) == (58, 47)
+    # Exactly what the grids of Mission1 already say.
+    assert shared.grid_parameters(["a"]) == {
+        "mission": "mission1",
+        "boundaries": ["2000-07-01", "2001-01-01", "2003-01-01", "2005-01-01", "2007-01-01"],
+        "history_start": "2000-01-01 00:00:00",
+        "channels": ["a"],
+    }
+    assert shared.grid_parameters(["a"], "mission2") == {
+        "mission": "mission2",
+        "boundaries": ["2000-04-01", "2000-10-01", "2001-04-01", "2001-10-01"],
+        "history_start": "2000-01-01 00:00:00",
+        "channels": ["a"],
+    }
