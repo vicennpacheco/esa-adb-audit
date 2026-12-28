@@ -495,3 +495,27 @@ def test_each_mission_keeps_its_own_grid_and_channels():
         "history_start": "2000-01-01 00:00:00",
         "channels": ["a"],
     }
+
+
+@pytest.mark.parametrize("broken", [None, "missing", "half", "text", "other vectors", "invented"])
+def test_the_count_needs_the_mark_of_these_same_vectors(tmp_path, broken):
+    recount = load_script("recuento-tspulse-mission2")
+    files = {}
+    for window in recount.WINDOWS:
+        (tmp_path / "mission2" / window).mkdir(parents=True)
+        for name in ("A", "cells", "tspulse"):
+            path = tmp_path / "mission2" / window / f"{name}.npz"
+            path.write_text(window + name, "utf8")
+            files.setdefault(window, {})[name] = sha256_file(path)
+    note = {"finished": True, "inputs": {"files": files, "invented": broken == "invented"}}
+    if broken in ("half", "text"):
+        note["finished"] = {"half": False, "text": "false"}[broken]
+    if broken != "missing":
+        (tmp_path / "medida.json").write_text(json.dumps(note), "utf8")
+    if broken == "other vectors":
+        path.write_text("changed", "utf8")
+    if broken is None:
+        recount.check_mark(tmp_path / "mission2")
+        return
+    with pytest.raises(SystemExit, match="not counted"):
+        recount.check_mark(tmp_path / "mission2")

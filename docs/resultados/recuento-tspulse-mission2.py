@@ -7,6 +7,7 @@ checks; it counts TSPulse once `tspulse_mission2.py medir` has left its mark.
 """
 
 import argparse
+import hashlib
 import json
 from itertools import pairwise
 from math import comb
@@ -279,6 +280,23 @@ def check_controls(table):
         raise SystemExit("These are not the controls of the protocol. TSPulse is not counted")
 
 
+def check_mark(folder):
+    """Stop unless the only measurement was finished, and with these same files."""
+    mark = folder.parent / "medida.json"
+    note = json.loads(mark.read_text("utf8")) if mark.exists() else {}
+    if note.get("finished") is not True:
+        raise SystemExit("All right so far. TSPulse is not counted before the measurement")
+    now = {
+        window: {
+            name: hashlib.sha256((folder / window / f"{name}.npz").read_bytes()).hexdigest()
+            for name in ("A", "cells", "tspulse")
+        }
+        for window in WINDOWS
+    }
+    if note["inputs"]["files"] != now or note["inputs"]["invented"] is not False:
+        raise SystemExit("The measurement was made with other vectors. TSPulse is not counted")
+
+
 def main():
     """Print the controls first, and TSPulse only if they are right and it was measured."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -295,9 +313,8 @@ def main():
     if args.grid:
         check_crops(args.mission, args.folder, args.grid)
     check_controls(count(args.mission, args.folder, measured=False))
-    mark = args.folder.parent / "medida.json"
-    if not invented and not (mark.exists() and json.loads(mark.read_text("utf8"))["finished"]):
-        raise SystemExit("All right so far. TSPulse is not counted before the measurement")
+    if not invented:
+        check_mark(args.folder)
     table = count(args.mission, args.folder, measured=True).assign(invented=invented)
     if args.out:
         table.to_csv(args.out, index=False)
