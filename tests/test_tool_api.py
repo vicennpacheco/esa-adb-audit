@@ -186,6 +186,18 @@ def test_the_page_loads_nothing_from_outside(client):
             assert "innerHTML" not in text  # Text from the data must never become markup.
 
 
+def test_skip_link_target_keeps_a_visible_focus_indicator():
+    style = (files("esa_audit.tool") / "static" / "style.css").read_text(encoding="utf-8")
+    assert not re.search(r"main:focus\s*\{[^}]*outline\s*:\s*(none|0)\b", style, re.DOTALL)
+
+
+def test_no_script_message_is_available_in_both_languages():
+    html = (files("esa_audit.tool") / "static" / "index.html").read_text(encoding="utf-8")
+    message = re.search(r"<noscript>(.*?)</noscript>", html, re.DOTALL).group(1)
+    assert re.search(r'<p lang="en">.+</p>', message)
+    assert re.search(r'<p lang="es">.+</p>', message)
+
+
 def test_recommend_mode_through_the_api(tmp_path):
     session = Session(demo_source(), tmp_path / "rec.sqlite", recommend=True)
     try:
@@ -214,6 +226,19 @@ def test_translations_have_identical_keys_and_placeholders(client):
     en, es = texts["en"], texts["es"]
     assert set(en) == set(es)
     assert len(en) > 0
+    js = (static / "app.js").read_text(encoding="utf-8")
+    error_keys = {
+        400: "err_bad_host",
+        403: "err_origin",
+        404: "err_not_arrived",
+        409: "err_broken_chain",
+        413: "err_too_large",
+        415: "err_json_required",
+        422: "err_invalid_request",
+    }
+    for status, key in error_keys.items():
+        assert key in en
+        assert f'{status}: "{key}"' in js
     for key in en:
         assert isinstance(en[key], str) and en[key].strip(), f"Empty en[{key!r}]"
         assert isinstance(es[key], str) and es[key].strip(), f"Empty es[{key!r}]"
@@ -227,7 +252,6 @@ def test_translations_have_identical_keys_and_placeholders(client):
         assert "experimental" in es[key].lower(), f"es[{key!r}] must say it is experimental"
 
     html = (static / "index.html").read_text(encoding="utf-8")
-    js = (static / "app.js").read_text(encoding="utf-8")
     used = set(re.findall(r'data-i18n(?:-aria)?="([a-z0-9_]+)"', html))
     used |= set(re.findall(r"""\b(?:t|tNodes|say)\(\s*["']([a-z0-9_]+)["']""", js))
     missing = used - set(en)
