@@ -221,6 +221,11 @@ def test_translations_have_identical_keys_and_placeholders(client):
             f"Mismatched placeholders for {key!r}"
         )
 
+    # Showing past cases did not meet its rules (docs/resultados/precedentes.md): say so.
+    for key in ("mode_recommend", "welcome_rec_s4", "help_p1_recommend"):
+        assert "experimental" in en[key].lower(), f"en[{key!r}] must say it is experimental"
+        assert "experimental" in es[key].lower(), f"es[{key!r}] must say it is experimental"
+
     html = (static / "index.html").read_text(encoding="utf-8")
     js = (static / "app.js").read_text(encoding="utf-8")
     used = set(re.findall(r'data-i18n(?:-aria)?="([a-z0-9_]+)"', html))

@@ -102,6 +102,8 @@ The fallback plan never silences. It shows up to three similar past cases beside
 | **First memory, with a similarity limit** | **3/24** | **2/48** |
 | TSPulse, no limit (exploratory) | 16/24 | 3/48 |
 
+For this reason the tool's `--recommend` mode is marked as experimental.
+
 The exploratory row does not change the verdict. It was included after seeing related results on the same data. Showing the three most recent harmless cases, without looking at the signal, also reaches 16/24. But it would show only harmless cases in 45/48 faults.
 
 The reports are in Spanish.

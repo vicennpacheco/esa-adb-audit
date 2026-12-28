@@ -28,7 +28,9 @@ Its seven alerts take under a minute:
 
 ![After the correction, the same fault is shown](../../../docs/tool/shown-after-correction.png)
 
-## Recommend-only mode
+## Recommend-only mode (experimental)
+
+> **This mode has not been shown to help.** We measured a stricter version of the idea, up to three similar past cases within a limit, on Mission1 training data. It showed a useful case in 3/24 known rare events and needed 12/24 ([report](../../../docs/resultados/precedentes.md), in Spanish). This screen shows the single closest case, however far it is, and has not been measured. Use it to look at alerts and record answers, not as advice.
 
 To keep every alert visible without ever silencing one, start the tool with `--recommend`:
 
@@ -73,7 +75,7 @@ POST requests require JSON and the page's exact `Origin`, including the port. Wi
 ## Limits
 
 - The settings, such as the limit of 0.70, are illustrative and were picked on training data. They are not the configuration being evaluated, and this tool says nothing about how many faults the memory misses.
-- A silence can be wrong, as step 5 shows. Check **Held back** regularly (or run with `--recommend`).
+- A silence can be wrong, as step 5 shows. Check **Held back** regularly, or run with `--recommend` to silence nothing.
 - It is a research demo for one person on one computer, not software for operating satellites.
 
 ## Credits
