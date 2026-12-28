@@ -1,0 +1,120 @@
+# Protocolo: ¿TSPulse reconoce mejor que el calendario?
+
+Escrito el 28 de diciembre de 2026, antes del código y antes de medir. Corregido el mismo día tras la revisión de Astra; los cambios están [al final](#cambios-antes-de-medir). Es la última prueba de TSPulse. El usuario autorizó hacerla en el **entrenamiento de Mission2**. El test no se toca.
+
+## La pregunta
+En Mission1, enseñar los 3 casos más parecidos según TSPulse, sin límite de distancia, dio un caso útil en 16/24 raros ([informe](precedentes.md)). Parecía una pista. Pero enseñar los 3 normales más recientes, sin mirar la señal, también dio 16/24.
+
+> **¿Encuentra más casos útiles enseñar los 3 más parecidos según TSPulse que enseñar los 3 normales más recientes?**
+
+Se comparan dos formas de elegir casos. No es exactamente medir «cuánto aporta la señal»: el calendario elige solo normales y TSPulse también puede elegir averías, así que en aciertos **el calendario juega con ventaja**. Por eso se publica al lado un segundo control, los 3 casos más recientes de cualquier tipo.
+
+Aquella pista salió de mirar los datos de Mission1. Por eso se comprueba en otros datos, con las reglas escritas antes y una sola vez.
+
+## Qué sabemos ya de Mission2
+TSPulse nunca se ha ejecutado sobre Mission2. Sí se conocen sus etiquetas, sus alarmas de SMED y los resultados de [otras memorias](mission2.md). Allí se escribió que no se probarían más ventanas, umbrales ni detectores **para mejorar aquel resultado**. Aquí no cambia ninguno de los tres, y aquel resultado se queda como está. Aun así, Mission2 ya está vista: esto es una medición exploratoria, no una prueba limpia.
+
+**Hemos ensayado con vectores inventados** ([programa](ensayo_tspulse_mission2.py)). Sin límite de distancia, y si todos los avisos y casos tienen descriptor, ni el azar ni el calendario dependen de la señal. Sus cifras se saben antes de medir:
+
+| Raros que se pueden puntuar | 3 normales más recientes | 3 más recientes de cualquier tipo | Azar esperado |
+|---|---:|---:|---:|
+| **Todos** | **117/160** | 114/160 | 79,75/160 |
+| Todos menos la clase 19 | 32/66 | 30/66 | 25,54/66 |
+| Clase 19 | 85/94 | 84/94 | 54,21/94 |
+| Clase 30 | 8/27 | 6/27 | 6,20/27 |
+| Clase 20 | 18/22 | 18/22 | 13,05/22 |
+| Clase 18 | 4/9 | 4/9 | 6,05/9 |
+| Otras 7 clases | 2/8 | 2/8 | 0,24/8 |
+| **Averías con solo casos normales** | 13/13 | 6/13 | 10,22/13 |
+
+SMED avisa de 183 raros conocidos. Se puntúan 160, en 157 avisos: los otros 23 comparten su primer aviso con raros de otra clase. Los 160 tienen algún caso previo de su clase, así que el máximo es 160. También avisa de 13 averías, 12 de ellas en la primera ventana.
+
+**Esto cambia el listón.** El plan B pedía acertar en la mitad de los raros. Aquí casi la mitad se alcanza al azar. Superar al azar tampoco basta: hay que superar al calendario.
+
+## Qué se mide
+Todo lo que no se dice aquí es igual que en el [protocolo del plan B](precedentes-protocolo.md): qué casos se pueden enseñar, un puesto por episodio, empates, operador simulado y cuentas con el primer aviso de cada evento.
+
+- **Datos:** las tres ventanas de Mission2 (2000-04-01, 2000-10-01, 2001-04-01 y 2001-10-01), las alarmas de SMED ya guardadas, hueco 1 h y espera 6 h.
+- **Descriptor:** solo TSPulse, con el modelo, la revisión y la salida de [su protocolo](tspulse-protocolo.md). Son 240 valores por canal, 11.280 con los 47 canales.
+- **Entrada:** el mismo recorte de 9 h en 512 celdas. La rejilla es la de Mission2, de 18 s, así que cada celda promedia 3 o 4 muestras en lugar de 2 o 3.
+- **Panel:** los 3 casos más cercanos, **sin límite de distancia**.
+- **Control principal, «el calendario»:** los 3 normales más recientes.
+- **Segundo control, solo descriptivo:** los 3 casos más recientes, normales o averías.
+
+### Detalles que hay que fijar
+- **Los dos controles se calculan aparte, con todos los casos conocidos,** tengan descriptor o no. La fecha de un caso es la de su última respuesta; la de un evento del archivo, su final. Si dos empatan, se considera más reciente el de identificador mayor, en orden alfabético.
+- **Un aviso sin descriptor** no enseña nada: cuenta como raro no acertado y, en las averías, no cuenta como «solo normales». Se publica cuántos hay y en cuántas averías se enseña algo.
+- **Azar.** El de la tabla usa todos los casos. Si a alguno le falta el descriptor, se publica también el azar con los casos que TSPulse sí podía enseñar.
+- **Raros y averías en el mismo aviso.** Seis raros puntuables comparten su primer aviso con averías: son 5 avisos de la primera ventana. El raro cuenta en los aciertos y la avería, en las averías. El operador responde «avería».
+- **Distancias iguales** (1e-9): va antes la avería. Entre dos casos del mismo tipo, el que entró antes en la memoria.
+
+## Cuándo cumple
+Tienen que cumplirse **las dos**. Los números son estos, y no hay redondeos que decidir después.
+
+| | Condición | Listón |
+|---|---|---|
+| **a. Gana al calendario** | Al menos 10 puntos más de aciertos: 117 + 16 | **133/160** o más |
+| **b. No engaña en las averías** | Averías donde los 3 casos enseñados son todos normales. Es el mismo 15 % del plan B | Como mucho **1/13** |
+
+**Lo que a ya incluye.** La clase 19 solo puede dar 94 aciertos, así que con 133 hay al menos 39/66 en las demás, 7 más que el calendario. Y en la prueba exacta de signos, por avisos y de una cola, el peor caso es 42 ganados y 27 perdidos: p = 0,046. Se publican los dos datos, pero **no son comprobaciones aparte**. Además, esa prueba trata los avisos como independientes y no lo son del todo.
+
+Si al medir cambia algún denominador o la cifra del control, hay un error: se para antes de leer los aciertos de TSPulse.
+
+**La condición b es muy difícil, y lo sabemos.** Al azar se esperan 10,22/13, porque cuando llegan las averías de la primera ventana casi todos los casos guardados son normales. Es posible, porque en las 13 ya se conoce alguna avería anterior. En Mission1, TSPulse sin límite sacó 3/48 y al azar se esperaban 3,19/48: no vimos una mejora. No se rebaja, porque enseñar solo casos normales junto a una avería es justo el fallo peligroso. Tampoco vale decir que añadir la avería más cercana lo arregla: sin límite siempre se puede añadir una, se parezca o no.
+
+## Qué diremos después
+
+Reconocer y no engañar se cuentan por separado:
+
+| | Se dice |
+|---|---|
+| **a se cumple** | Eligiendo con TSPulse salen más casos útiles que con el calendario en Mission2. En Mission1 empataron. |
+| **a falla, pero TSPulse acierta más de 117** | Mejora al calendario menos de lo que pedíamos. No basta. |
+| **a falla y TSPulse acierta 117 o menos** | La pista de Mission1 no se confirma. |
+| **b se cumple** | Pocas averías recibieron solo casos normales. Con 13 no demuestra que sea seguro, y se dice en cuántas enseñó algo. |
+| **b falla** | No sirve como consejo: junto a una avería enseñaría a menudo solo casos normales. |
+
+**Solo si se cumplen las dos es candidato,** y entonces se propone al usuario qué hacer. Si no, la herramienta sigue igual.
+
+**Pase lo que pase, se cierra la búsqueda de memorias con los datos de entrenamiento de ESA.** No se prueban otro número de casos, otro límite, otro modelo ni una mezcla con el calendario. Un buen resultado del calendario tampoco lo convierte en candidato: enseña siempre normales, también en las averías.
+
+## Qué se publica
+Pase lo que pase:
+
+- Las dos condiciones, con numerador y denominador.
+- Aciertos de TSPulse, de los dos controles y del azar, por ventana y por clase.
+- La prueba de signos y el resultado sin la clase 19.
+- Los avisos que acierta solo TSPulse o solo el calendario, con sus ID.
+- Las averías con solo casos normales, con sus ID, su cifra al azar y el límite superior exacto al 95 %.
+- 2.000 repartos al azar por ventana, semilla 0, como en el plan B.
+- Cuántos de los casos que enseña TSPulse son también de los más recientes. Mide cuánto coinciden, no por qué.
+- **Como descripción, sin poder cambiar la conclusión:** la memoria sencilla A con el mismo panel sin límite.
+
+## Cómo se ejecuta
+1. Un modelo de otro proveedor revisa este documento. Después se explica al usuario.
+2. Se adapta el código a Mission2, con pruebas, y se ensaya con vectores inventados. El director escribe aparte un recuento propio. El otro proveedor revisa los dos.
+3. Se comprueba la procedencia de telemetría, alarmas y etiquetas. Se extraen los vectores dos veces, en dos procesos. Si difiere un solo número, no se mide.
+4. **Se mide una vez,** desde un commit sin cambios pendientes. El recuento propio tiene que dar los mismos aciertos y los mismos ID.
+
+Si aparece un error después de medir, se corrige, se explica y se conservan los dos resultados.
+
+## Qué predecimos
+- **No cumplirá las dos.** Fallará **b**.
+- TSPulse superará al azar, 79,75/160, pero no llegará a 133/160.
+- Donde más ganará al calendario será en la clase 30, donde el calendario solo acierta 8/27.
+
+## Qué no demostraría
+- Aunque cumpla, no prueba que ayude a una persona a decidir mejor, ni reduce el número de avisos.
+- **13 averías son pocas** y 12 están en la misma ventana. Incluso 0/13 sería compatible con un fallo real del 24,7 %, con el intervalo bilateral del 95 %.
+- No dice nada del test.
+
+## Cambios antes de medir
+El texto original está en el commit `15a7ad4`. Después lo revisó Astra. Seguimos sin haber medido nada, y **los listones 133/160 y 1/13 no han cambiado**.
+
+| Cambio | Por qué | ¿Hace más fácil cumplir? |
+|---|---|---|
+| De cuatro condiciones quedan dos | La prueba de signos y el listón sin la clase 19 se cumplían solos al llegar a 133/160 | No |
+| Segundo control con cualquier tipo de caso | El calendario elige solo normales y eso le da ventaja en aciertos | No, es descriptivo |
+| Reconocer y no engañar se concluyen por separado | Fallar «a» puede ser una mejora pequeña, no ausencia de mejora | No |
+| Los controles, aparte de los descriptores | Si faltara un descriptor, el control habría cambiado | No |
+| Empates, fechas y avisos compartidos, por escrito | Se podían leer de dos maneras | No |
