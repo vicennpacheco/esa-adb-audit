@@ -534,15 +534,34 @@ def test_a_database_ahead_of_the_remembered_entry_is_valid(db, capsys):
     session = saved_session(db)
     before = tips_path(db).read_bytes()
     session.answer(1, "anomaly")
+    session.answer(1, "normal")
     session.close()
     after = tips_path(db).read_bytes()
-    tips_path(db).write_bytes(before)  # As if the power had failed between both writes.
+    tips_path(db).write_bytes(before)  # As if both writes of the file had failed.
 
     assert main(["--verify", "--db", str(db)]) == 0
-    assert "4 entries" in capsys.readouterr().out
+    assert "5 entries" in capsys.readouterr().out
     assert tips_path(db).read_bytes() == before  # Verifying only reads.
     Session(source(0, 0, 0), db).close()
     assert tips_path(db).read_bytes() == after
+
+
+def test_a_power_cut_while_starting_over_leaves_a_valid_database(db, capsys):
+    """An empty run added by hand looks exactly the same, so --verify can only warn."""
+    session = saved_session(db)
+    before = tips_path(db).read_bytes()
+    session.restart()
+    session.close()
+    tips_path(db).write_bytes(before)  # The new run was saved, but not yet remembered.
+
+    assert main(["--verify", "--db", str(db)]) == 0
+    output = capsys.readouterr()
+    assert "Run 1, 3 entries" in output.out
+    assert "Run 2, 0 entries" in output.out
+    assert "run 2" in output.err
+    session = Session(source(0, 0, 0), db)
+    assert session.state()["alerts"] == []
+    session.close()
 
 
 def test_a_failed_write_does_not_make_the_operator_repeat_an_answer(db, monkeypatch, capsys):

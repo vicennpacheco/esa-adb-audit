@@ -11,6 +11,7 @@ import tempfile
 import zipfile
 import zlib
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import BinaryIO
 
 import inflate64
 import pandas as pd
@@ -59,20 +60,28 @@ def _safe_target_path(out_dir: Path, filename: str) -> Path:
     return out_dir / filename
 
 
-def verify_md5(path: Path, expected: str) -> None:
-    """Verify the MD5 digest of a file, raising ArchiveError on mismatch or read failure."""
+def _open_verified(path: Path, expected: str) -> BinaryIO:
+    """Check the MD5 digest of a file and return that same open file, back at the start."""
     expected_norm = expected.strip().lower()
     hasher = hashlib.md5()
     try:
-        with path.open("rb") as fh:
-            while chunk := fh.read(_CHUNK_SIZE):
-                hasher.update(chunk)
+        fh = path.open("rb")
+        while chunk := fh.read(_CHUNK_SIZE):
+            hasher.update(chunk)
+        fh.seek(0)
     except OSError as exc:
         raise ArchiveError(f"Could not read archive {path}: {exc}") from exc
 
     actual = hasher.hexdigest().lower()
     if actual != expected_norm:
+        fh.close()
         raise ArchiveError(f"MD5 mismatch for {path}: expected {expected_norm}, got {actual}")
+    return fh
+
+
+def verify_md5(path: Path, expected: str) -> None:
+    """Verify the MD5 digest of a file, raising ArchiveError on mismatch or read failure."""
+    _open_verified(path, expected).close()
 
 
 def read_member(
@@ -301,6 +310,7 @@ def _load_channel_dataframe(inner_zip_bytes: bytes, channel_name: str) -> pd.Dat
         OSError,
         EOFError,
         ValueError,
+        RuntimeError,  # What zipfile raises for an encrypted member.
         zipfile.BadZipFile,
         pickle.UnpicklingError,
     ) as exc:
@@ -330,14 +340,15 @@ def convert_channels(
     channels: list[str] | None = None,
 ) -> list[Path]:
     """Verify the outer archive MD5 and convert channel pickles to Parquet files one at a time."""
-    verify_md5(zip_path, expected_md5)
-
+    # Opening the path again could find another file there, so the ZIP is read from this one.
+    verified = _open_verified(zip_path, expected_md5)
     try:
-        archive_ctx = zipfile.ZipFile(zip_path, "r")
+        archive_ctx = zipfile.ZipFile(verified)
     except (OSError, zipfile.BadZipFile) as exc:
+        verified.close()
         raise ArchiveError(f"Could not open ZIP archive {zip_path}: {exc}") from exc
 
-    with archive_ctx as archive:
+    with verified, archive_ctx as archive:
         channel_members: dict[str, str] = {}
         seen_names: set[str] = set()
         seen_channel_keys: set[str] = set()
