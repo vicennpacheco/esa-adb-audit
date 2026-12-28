@@ -5,6 +5,7 @@ until another provider has reviewed it and the director orders it.
 """
 
 import argparse
+import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -47,7 +48,7 @@ def by_group(events: pd.DataFrame, column: str) -> pd.DataFrame:
     counted["hit"] &= rare
     counts = ["rares", "rares_covered", "hit", "faults", "faults_covered", "only_normal"]
     groups = counted.groupby(["variant", "limit", column], dropna=False)
-    return groups[[*counts, "only_normal_bare"]].sum().reset_index()
+    return groups[[*counts, "only_normal_contrast"]].sum().reset_index()
 
 
 def run(
@@ -71,8 +72,8 @@ def run(
             for name, limit in zip(LIMITS, (half, np.inf), strict=True):
                 notes = number(case.window.notes, position)
                 own = make_panels(known, notes.notification_id, limit)
-                scored = score_events(number(case.first, position), known, own)
-                shuffled = permutations(scored, known, own, repeats=repeats, rng=rngs[name])
+                scored = score_events(number(case.first, position), known, own, limit)
+                shuffled = permutations(scored, known, limit, repeats=repeats, rng=rngs[name])
                 parts[name].append((scored, own, matches, shuffled))
                 panels.append(own.assign(limit=name, **names))
                 events.append(scored.assign(limit=name, **names))
@@ -105,6 +106,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True, help="folder with the missions")
     parser.add_argument("--folder", type=Path, required=True, help="folder of descriptors")
+    parser.add_argument("--previous", type=Path, required=True, help="run.json of TSPulse")
     parser.add_argument("--out", type=Path, required=True, help="new folder for the tables")
     args = parser.parse_args(argv)
     if git("status", "--porcelain"):
@@ -116,14 +118,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         shapes[case.name] = saved_vectors(case, origin)
         names = ("A", "cells", "tspulse")
         files[case.name] = {name: sha256_file(case.folder / f"{name}.npz") for name in names}
+    if files != json.loads(args.previous.read_text(encoding="utf8"))["files"]:
+        raise ValueError("These are not the vectors that the TSPulse measurement used")
     args.out.mkdir(parents=True)  # It fails if a measurement is already there.
     tables = run(cases, lambda case: shapes[case.name])
     # `save` prints every table except the long ones.
     long = {name: tables.pop(name) for name in ("paneles", "casos")}
     for name, table in long.items():
         table.to_csv(args.out / f"{name}.csv", index=False, lineterminator="\n")
-    rules = {"shown": SHOWN, "fraction": FRACTION, "shuffles": REPEATS}
-    save(tables, args.out, revision=REVISION, files=files, precedents=rules)
+    rules = {"shown": SHOWN, "shuffles": REPEATS}
+    save(tables, args.out, revision=REVISION, files=files, fractions=[FRACTION], precedents=rules)
 
 
 if __name__ == "__main__":

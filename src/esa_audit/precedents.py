@@ -4,6 +4,7 @@ Nothing is silenced here. The rules are in docs/resultados/precedentes-protocolo
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from fractions import Fraction
 from math import comb
 
@@ -20,6 +21,7 @@ REPEATS = 2000
 MAX_AS_GOOD = Fraction(5, 100)  # Shuffles that may do as well as the panel, not included.
 EDGE = 1e-12  # Closer than this to the limit, rounding could have changed the panel.
 CASE = ["unit", "anomaly", "event_class", "known_since", "distance"]
+ONLY_NORMAL = ["only_normal", "only_normal_contrast"]  # Without and with the contrast.
 
 
 # Which past cases exist at each decision.
@@ -31,45 +33,67 @@ def one_class(classes: pd.Series) -> str | None:
     return found[0] if len(found) == 1 and pd.notna(found[0]) else None
 
 
+@dataclass(frozen=True)
+class Past:
+    """What is known of a past case: an event of the archive or an answered episode."""
+
+    anomaly: bool
+    event_class: str | None  # Only of normal cases, and only used to score.
+    known_since: pd.Timestamp
+
+
 class Shelf:
     """Emit every alert and note the past cases known at that moment, nearest first.
 
-    `crops` describes each example of the memory: its unit, answer, class and when it was known.
-    Several examples may belong to one unit, which takes one place.
+    Several examples of the memory may belong to one unit, which takes one place. `unit_of` says
+    to which one, and `units` what is known of it.
     """
 
     def __init__(
-        self, memory: NearestMemory, crops: Mapping[str, tuple], answers: Mapping[int, tuple]
+        self,
+        memory: NearestMemory,
+        unit_of: Mapping[str, str],
+        units: Mapping[str, Past],
+        alerts: Mapping[int, tuple[int, str | None]],
     ) -> None:
-        self._memory, self._crops, self._answers = memory, dict(crops), answers
+        """`alerts` gives the episode of each alert and the class of its rares, if only one."""
+        self._memory, self._unit_of, self._units = memory, dict(unit_of), dict(units)
+        self._alerts = alerts
         self.tables: list[pd.DataFrame] = []
 
     def decide(self, notification_id: int, time: pd.Timestamp) -> Decision:
         """Emit, and rank the cases if the alert can be compared with any."""
         vector = self._memory._vector(notification_id)
-        if self._crops and np.isfinite(vector).all():
-            crops = pd.DataFrame(self._crops.values(), columns=CASE[:-1])
-            crops["distance"] = self._memory._distances(vector)
-            # One anomaly answer makes the whole unit an anomaly.
-            units = crops.groupby("unit", sort=False, as_index=False).agg(
-                anomaly=("anomaly", "any"),
-                event_class=("event_class", one_class),
-                known_since=("known_since", "max"),
-                distance=("distance", "min"),
+        if self._unit_of and np.isfinite(vector).all():
+            distances = pd.Series(self._memory._distances(vector), index=self._unit_of.values())
+            nearest = distances.groupby(level=0, sort=False).min()
+            table = pd.DataFrame(
+                [
+                    (unit, past.anomaly, past.event_class, past.known_since, nearest[unit])
+                    for unit in nearest.index
+                    for past in [self._units[unit]]
+                ],
+                columns=CASE,
             )
             # An anomaly wins a tie.
-            units["order"] = units.distance - TIE * units.anomaly
-            units = units.sort_values(["order", "anomaly"], ascending=[True, False], kind="stable")
-            self.tables.append(units[CASE].assign(notification_id=notification_id))
+            table["order"] = table.distance - TIE * table.anomaly
+            table = table.sort_values(["order", "anomaly"], ascending=[True, False], kind="stable")
+            self.tables.append(table[CASE].assign(notification_id=notification_id))
         return Decision(True)
 
     def learn(self, notification_id: int, label: FeedbackLabel, time: pd.Timestamp) -> None:
-        """Keep the answered alert as one more case, if it can be compared."""
+        """Note the answer of the episode. The alert can be shown only if it has a vector."""
+        episode, event_class = self._alerts[notification_id]
+        unit = f"episode:{episode}"
+        before = self._units.get(unit)
+        anomaly = label == "anomaly"
+        if before is not None:  # One anomaly is enough, and two classes are no class.
+            anomaly |= before.anomaly
+            event_class = event_class if event_class == before.event_class else None
+        self._units[unit] = Past(anomaly, None if anomaly else event_class, time)
         if np.isfinite(self._memory._vector(notification_id)).all():
-            episode, event_class = self._answers[notification_id]
-            unit, anomaly = f"episode:{episode}", label == "anomaly"
             # The memory adds its example at the same time, so both keep the same order.
-            self._crops[f"notification:{notification_id}"] = (unit, anomaly, event_class, time)
+            self._unit_of[f"notification:{notification_id}"] = unit
             self._memory.learn(notification_id, label, time)
 
 
@@ -84,24 +108,21 @@ def past_cases(
     `history` gives the class and the end of each event of the archive, by event ID. The classes
     are only used to score: the tool never sees them.
     """
-    crops = {}
+    unit_of = {example.key: example.key.split("@")[0] for example in examples}
+    units = {}
     for example in examples:
-        event_id = example.key.split("@")[0]
-        event = history.loc[event_id]
-        crops[example.key] = (
-            event_id,
-            example.label == "anomaly",
-            event.event_class if pd.notna(event.event_class) else None,
-            event.end,
-        )
+        event = history.loc[unit_of[example.key]]
+        anomaly = example.label == "anomaly"
+        known = not anomaly and pd.notna(event.event_class)
+        units[event.name] = Past(anomaly, event.event_class if known else None, event.end)
     pairs = window.matches.merge(window.events, on="event_id")
     rares = pairs[pairs.category == "rare"].groupby("notification_id")["event_class"].agg(one_class)
-    answers = {
+    alerts = {
         note.notification_id: (note.episode_id, rares.get(note.notification_id))
         for note in window.notes.itertuples()
     }
     memory = NearestMemory(vectors, threshold=np.inf, contrast=True, examples=examples)
-    shelf = Shelf(memory, crops, answers)
+    shelf = Shelf(memory, unit_of, units, alerts)
     replay(window.notes, window.matches, window.events, shelf)
     empty = pd.DataFrame(columns=["notification_id", *CASE])
     return pd.concat(shelf.tables, ignore_index=True)[empty.columns] if shelf.tables else empty
@@ -123,14 +144,14 @@ def within(own: pd.DataFrame, limit: float | None) -> pd.DataFrame:
 def make_panels(
     cases: pd.DataFrame, notification_ids: Sequence[int], limit: float | None
 ) -> pd.DataFrame:
-    """Describe the panel of each alert. `bare` means without the contrast."""
+    """Describe the panel of each alert: up to three cases and, beside them, the contrast."""
     tables, rows = by_alert(cases), []
     for notification_id in notification_ids:
         own = tables.get(notification_id, cases.iloc[:0])
         near = within(own, limit)
         shown = near.head(SHOWN)
-        only_normal_bare = len(shown) > 0 and not shown.anomaly.any()
-        contrast = near[near.anomaly.astype(bool)].head(1) if only_normal_bare else near.iloc[:0]
+        only_normal = len(shown) > 0 and not shown.anomaly.any()
+        contrast = near[near.anomaly.astype(bool)].head(1) if only_normal else near.iloc[:0]
         edges = 0 if limit is None else int((abs(own.distance - limit) < EDGE).sum())
         rows.append(
             {
@@ -141,8 +162,8 @@ def make_panels(
                 "shown": len(shown),
                 "shown_units": " ".join(shown.unit),
                 "contrast": " ".join(contrast.unit),
-                "only_normal_bare": only_normal_bare,
-                "only_normal": only_normal_bare and contrast.empty,
+                "only_normal": only_normal,
+                "only_normal_contrast": only_normal and contrast.empty,
                 "near_limit": edges,
             }
         )
@@ -157,75 +178,77 @@ def chance_all(good: int, total: int, drawn: int) -> Fraction:
     return Fraction(comb(good, drawn), comb(total, drawn)) if drawn else Fraction(0)
 
 
-def score_events(first: pd.DataFrame, cases: pd.DataFrame, panels: pd.DataFrame) -> pd.DataFrame:
-    """Score the first alert of each event, beside what labels dealt by chance would give."""
+def score_events(
+    first: pd.DataFrame, cases: pd.DataFrame, panels: pd.DataFrame, limit: float | None
+) -> pd.DataFrame:
+    """Score the first alert of each event, beside what answers dealt by chance would give.
+
+    Rares that are not `clear` stay in the table with nothing scored.
+    """
     tables, rows = by_alert(cases), []
-    for asked in first.merge(panels, on="notification_id", validate="many_to_one").itertuples():
+    table = first.merge(panels, on="notification_id", validate="many_to_one")
+    for asked in table.itertuples():
         own = tables.get(asked.notification_id, cases.iloc[:0])
+        near = within(own, limit)
         row = {"hit": False, "reciprocal_rank": 0.0, "recent_hit": False}
         row |= {"chance_hit": Fraction(0)}
-        row |= {"chance_only_normal": Fraction(0), "chance_only_normal_bare": Fraction(0)}
-        if asked.category == "rare":
-            normal = ~own.anomaly.astype(bool)
-            right = (normal & (own.event_class == asked.event_class)).to_numpy()
-            places = np.flatnonzero(right[: asked.shown])
-            recent = own[normal].sort_values("known_since", kind="stable").tail(SHOWN)
+        row |= {f"chance_{name}": Fraction(0) for name in ONLY_NORMAL}
+        if asked.category == "anomaly":
+            counts = asked.normals, asked.cases
+            row["chance_only_normal"] = chance_all(*counts, asked.shown)
+            # With the contrast, every case within the limit must be normal.
+            row["chance_only_normal_contrast"] = chance_all(*counts, asked.near)
+        elif asked.clear:
+            # The class of an anomaly is never kept, so only normal cases can be right.
+            places = np.flatnonzero(near.head(SHOWN).event_class == asked.event_class)
             row["hit"] = len(places) > 0
             row["reciprocal_rank"] = 1 / (places[0] + 1) if len(places) else 0.0
-            row["recent_hit"] = bool((recent.event_class == asked.event_class).any())
+            # The unit breaks ties of time, so that the signal plays no part.
+            normals = own[~own.anomaly.astype(bool)].sort_values(["known_since", "unit"])
+            row["recent_hit"] = bool((normals.tail(SHOWN).event_class == asked.event_class).any())
             if asked.shown:
-                wrong = asked.cases - int(right.sum())
+                wrong = int((own.event_class != asked.event_class).sum())
                 row["chance_hit"] = 1 - chance_all(wrong, asked.cases, asked.shown)
-        else:
-            counts = asked.normals, asked.cases
-            row["chance_only_normal_bare"] = chance_all(*counts, asked.shown)
-            # With the contrast, every case within the limit must be normal.
-            row["chance_only_normal"] = chance_all(*counts, asked.near)
         rows.append(row)
-    scores = pd.DataFrame(rows)
-    table = first.merge(panels, on="notification_id")
-    rare = table.category == "rare"
-    table.loc[rare, ["only_normal", "only_normal_bare"]] = False  # These are about anomalies.
-    return pd.concat([table, scores], axis=1)
+    table.loc[table.category == "rare", ONLY_NORMAL] = False  # These are about anomalies.
+    return pd.concat([table, pd.DataFrame(rows)], axis=1)
 
 
 def permutations(
     events: pd.DataFrame,
     cases: pd.DataFrame,
-    panels: pd.DataFrame,
+    limit: float | None,
     *,
     repeats: int,
     rng: np.random.Generator,
 ) -> dict[str, np.ndarray]:
     """Count hits and failures after shuffling the answers of the cases of one window.
 
-    Distances and empty panels stay the same. Each shuffle is shared by every alert.
+    Distances and empty panels stay the same. Each shuffle is shared by every alert. Classes move
+    between the cases that were ever normal; "normal" and "anomaly", between all of them. Each
+    case takes part once in each draw, with the last thing known of it.
     """
-    totals = {name: np.zeros(repeats, int) for name in ("hit", "only_normal", "only_normal_bare")}
+    totals = {name: np.zeros(repeats, int) for name in ("hit", *ONLY_NORMAL)}
     if cases.empty:
         return totals
-    # A case whose answer changed during the window counts as two.
-    places = cases.groupby(["unit", "anomaly", "event_class"], sort=False, dropna=False).ngroup()
-    pool = cases.assign(place=places).drop_duplicates("place").sort_values("place")
-    tables = by_alert(cases.assign(place=places))
-    anomaly = pool.anomaly.to_numpy(bool)
-    codes, names = pd.factorize(pool.event_class)  # An unknown class gets -1.
+    everyone = cases.drop_duplicates("unit", keep="last").set_index("unit").anomaly.astype(bool)
+    normal = cases[~cases.anomaly.astype(bool)].drop_duplicates("unit", keep="last")
+    normal = normal.set_index("unit").event_class
+    codes, names = pd.factorize(normal)  # An unknown class gets -1.
+    classes = rng.permuted(np.tile(codes, (repeats, 1)), axis=1)
+    faults = rng.permuted(np.tile(everyone, (repeats, 1)), axis=1)
 
-    classes = np.tile(codes, (repeats, 1))
-    classes[:, ~anomaly] = rng.permuted(classes[:, ~anomaly], axis=1)
-    faults = rng.permuted(np.tile(anomaly, (repeats, 1)), axis=1)
-
+    tables = by_alert(cases)
     for asked in events[events.shown > 0].itertuples():
-        near = tables[asked.notification_id].head(asked.near)
-        shown = near.head(asked.shown)
+        near = within(tables[asked.notification_id], limit)
+        shown = near.head(SHOWN)
         if asked.category == "anomaly":
-            totals["only_normal"] += ~faults[:, near.place].any(axis=1)
-            totals["only_normal_bare"] += ~faults[:, shown.place].any(axis=1)
-        elif asked.clear:
-            normals = shown.place[~shown.anomaly.astype(bool)]
-            own = names.get_indexer([asked.event_class])[0]
-            if own >= 0:
-                totals["hit"] += (classes[:, normals] == own).any(axis=1)
+            for name, own in zip(ONLY_NORMAL, (shown, near), strict=True):
+                totals[name] += ~faults[:, everyone.index.get_indexer(own.unit)].any(axis=1)
+        elif asked.clear and asked.event_class in names:
+            places = normal.index.get_indexer(shown.unit[~shown.anomaly.astype(bool)])
+            own_class = names.get_loc(asked.event_class)
+            totals["hit"] += (classes[:, places] == own_class).any(axis=1)
     return totals
 
 
@@ -251,7 +274,7 @@ def summary(
     rares = events[(events.category == "rare") & events.clear.astype(bool)]
     faults = events[events.category == "anomaly"]
     asked = rares.groupby("event_class").hit.agg(["size", "sum"])
-    # The class with most rares. In a tie, the one with most hits.
+    # The class with most rares. In a tie, the one with most hits, and then the last by name.
     main = asked.sort_values(["size", "sum"], kind="stable").index[-1] if len(asked) else None
     rest = rares[rares.event_class != main]
     unannotated = panels[~panels.notification_id.isin(matches.notification_id)]
@@ -277,14 +300,14 @@ def summary(
         "any_alert_only_normal_ids": " ".join(sorted(exposed)),
         "near_limit": int(panels.near_limit.sum()),
     }
-    for name in ("only_normal", "only_normal_bare"):
+    for name in ONLY_NORMAL:
         count = int(faults[name].sum())
         row[name] = count
         row[f"chance_{name}"] = sum(faults[f"chance_{name}"], Fraction(0))
         row[f"{name}_upper"] = upper_limit(count, len(faults)) if len(faults) else None
     if shuffled:
         row["hit_as_good"] = int((shuffled["hit"] >= row["hit"]).sum())
-        for name in ("only_normal", "only_normal_bare"):
+        for name in ONLY_NORMAL:
             row[f"{name}_as_good"] = int((shuffled[name] <= row[name]).sum())
     return row
 
@@ -323,8 +346,8 @@ def judge(
         (
             "d",
             "the limit removes failures at least as much as hits",
-            free["only_normal_bare"] == 0
-            or (free["only_normal_bare"] - found["only_normal_bare"]) * rares
+            free["only_normal"] == 0
+            or (free["only_normal"] - found["only_normal"]) * rares
             >= (free["hit"] - found["hit"]) * faults,
         ),
     ]
