@@ -108,6 +108,10 @@ Delays were rare, but one lasted a full day. With 9 or 13 faults, a zero is weak
 
 **Which repetitions disappear.** In Mission1 with SMED, 4 of the 5 repetitions avoided by A and 9 of the 11 avoided by F belong to one class, class 14. The benefit does not come from recognizing many kinds of event ([class CSV](../resultados/retraso-clases.csv)).
 
+**How independent the repetitions are.** Repeated events often come in bursts, so they are not independent cases. If events of the same class that start within 7 days of the previous one count as one streak, Mission2's 183 repetitions become 76 streaks and its 13 alerted faults become 8. In Mission1, 25 become 18 and 48 become 42. The evidence is thinner than the raw counts suggest ([report](../resultados/operador.md#rachas-de-eventos)).
+
+**Whether slow replies explain the failure.** They do not in Mission2. A class oracle that uses only the past archive and replies that had already arrived still avoids 173/183 repetitions and loses 0/13 faults, the same as the published oracle. Starting with an empty archive it avoids 169/183. The information arrives in time; the descriptor does not recover it. This was not computed for Mission1 ([report](../resultados/operador.md#techo-por-clase-solo-mission2)).
+
 **What a decision costs.** On synthetic data of realistic size and a busy laptop, describing one alert took about 10 ms. Deciding took about 0.1 ms with 100 stored cases and 13 to 14 ms with 10,000 (medians of 200 repetitions). This says nothing about flight hardware ([report](../resultados/coste-memoria.md)).
 
 ## Errors found, checks, and what can be concluded
