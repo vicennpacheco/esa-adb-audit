@@ -1,97 +1,90 @@
-# ESA-ADB Audit: a technical report
+# ESA-ADB Audit: can an operator memory safely silence repeated alerts?
 
-**Draft. All operator-memory results are from training data only. No operator-memory result exists for the held-out test.**
+**Draft. Training data only: the memory has not been run on the held-out test.**
 
-## The problem
+## Summary
 
-Satellite detectors can alert on an unusual event that is harmless, such as a planned manoeuvre. If the same kind of event happens again, an operator may receive the same alert again. Repeated alerts consume attention. Suppressing them, however, can hide a real fault.
+A satellite detector can alert many times about harmless events, such as a manoeuvre. We built a memory that learns from the operator's answers and holds back an alert when it resembles a past harmless one. We then measured, on the ESA Anomaly Detection Benchmark (ESA-ADB), how many repeated alerts it avoids **and how many real faults it hides**.
 
-ESA-ADB describes this as a missing capability in anomaly-detection benchmarks: learn from an operator's “normal” decision and avoid repeating alerts for similar known events. This project asks a narrower, measurable question: can a detector-independent operator memory reduce alerts about known harmless events without losing fault alerts? Prior work describes related ideas, including similarity-based suppression in satellite operations and memory modules in an ESA study, but the reviewed sources do not report this joint measurement on ESA-ADB ([literature review](../investigacion/trabajos-previos.md)).
+**None of the main configurations met the goal** we had set: avoid at least half of the repeated alerts, lose at most one fault, and do better than silencing the same number of alerts at random.
 
-The distinction matters. A system that suppresses many alerts but also suppresses faults is not a success. This project therefore reports avoided repetitions and lost faults together. It is research software, not a system for operating a spacecraft.
+- On Mission1 the first memory avoided 5/25 repeats and lost 2/48 faults. A second one avoided 11/25 but lost 4/48.
+- Moved unchanged to Mission2, the first memory avoided 2/183 repeats and lost 0/13 faults.
+- Showing similar past cases instead of silencing also failed: 3/24 useful cases, with 12/24 required.
 
-## What the memory does
+The software is therefore an alert viewer and decision log. It is not a safe silencer or a recommender, and it is not meant for operating a spacecraft.
 
-The pipeline is:
+## Why publish a negative result
+
+1. Counting avoided alerts alone would have looked like progress. Counting lost faults beside them shows the price.
+2. Beating chance was not enough. The second memory beat all 2,000 random controls and still lost 4/48 faults.
+3. A better intermediate score did not mean a better memory. TSPulse, a pretrained time-series model, found the right past case more often, yet avoided 0/25 repeats.
+
+ESA-ADB describes this missing ability: learning from an operator's "normal" answer to avoid similar alerts. The sources we reviewed propose related ideas but do not report this joint measurement on ESA-ADB ([literature review](../investigacion/trabajos-previos.md)).
+
+## Method
 
 ```text
-telemetry → detector → alert episodes → memory → emitted alerts → evaluation
-                                              ↑                  │
-                                              └─ operator reply ─┘
+telemetry → detector → alert episodes → memory → shown alerts → evaluation
+                                          ↑            │
+                                          └── answer ──┘
 ```
 
-A detector flags telemetry. Nearby active intervals are grouped into alert episodes, then split into notifications at fixed limits. At its decision time, a causal descriptor summarizes only telemetry available up to that time. The memory compares it with stored examples labelled normal or fault. In the contrast mode, an alert is held only when a normal example is within the similarity threshold and is strictly closer than every known fault. The decision can name the example that caused a silence.
+| Term | Meaning |
+|---|---|
+| **SMED** | The main detector. It compares short pieces of signal with a reference and flags bad matches. |
+| **GlobalSTD** | A simple detector. It flags values more than 5 standard deviations from the mean. |
+| **Gap / wait** | Flags less than 1 h apart form one episode. The memory decides 6 h after it opens. We also tried 6 h and 1 h. A long episode asks again at least every 24 h. |
+| **Known rare event** | A harmless event whose class had already happened. Alerting on it again is a "repeat". |
+| **Memory A** | Describes each alert by the change in mean, peak and variability of every channel. |
+| **Memory F** | The same, but only for channels that behave unusually. |
 
-The main descriptor uses three per-channel summaries: change in mean, signed peak deviation, and change in variability. The project also tried comparing only channels that stand out, reweighting the three summary statistics, and using a frozen pretrained time-series model, TSPulse. The same memory implementation is used by the local operator tool and the evaluation. A held-back alert is retained for review; the past case that caused the alert to be held back is shown, and the alert is not deleted ([design](../superpowers/specs/2026-12-26-esa-adb-audit-design.md#5-cómo-funciona), [README](../../README.md)).
+**Decision.** The memory holds an alert only if a past normal case is close enough and closer than every known fault. It names the case that caused the silence, and held alerts are kept for review. It uses only telemetry and answers available at that moment.
 
-## How the evaluation works
+**Simulated operator.** It answers only alerts that were shown, and only once the event has ended. It always knows the right label and does not answer alerts without an annotation, so it is kinder than reality.
 
-The unit of counting is an annotated event ID, not an alarm sample. The two primary outcomes are:
+**Success rule.** Without memory, the detector must alert on at least 10 faults and 10 known rare events. The memory must then avoid at least half of the repeats, lose at most one fault, and be matched or beaten by fewer than 100 of 2,000 random silences of the same size ([design](../superpowers/specs/2026-12-26-esa-adb-audit-design.md#6-cómo-se-mide)). The main comparison is always SMED with a 1 h gap and a 6 h wait.
 
-- **Repeated known-rare alerts:** known rare events still alerted after the memory.
-- **Faults lost:** faults alerted without memory but silenced by it.
+**Is the test really closed?** No memory has been run on it. We have seen the number and classes of its events, and the aggregate result of the official GlobalSTD replica on Mission1 light, a standard subset of channels: 7/29 anomalies detected. The code that will refuse an unfrozen test run exists but is not connected yet.
 
-Each rate is reported with its numerator and denominator. The evaluation also compares the memory with random silence of the same number of notifications, a cooldown rule, and an oracle that knows the true event class. The class oracle is not a safety ceiling: on Mission1 with SMED it loses 12/48 faults because some classes contain both faults and rare events. It is an unrealistic class-knowledge control, not a usable method ([first-round results](../resultados/entrenamiento.md#comparación-con-los-controles)). The random control asks whether the apparent improvement is better than silencing an equal number of alerts without using their signal.
-
-The simulated operator labels only emitted notifications. A silenced alert receives no answer. Feedback waits until the associated event ends, so it cannot teach the memory before that information exists. Descriptors likewise use no future telemetry. Tests of this causal behavior use synthetic cases. Mission1 training ends before 2007-01-01 and Mission2 training ends before 2001-10-01. The project's test-period guard is intended to reject configurations that are not frozen ([design](../superpowers/specs/2026-12-26-esa-adb-audit-design.md#7-reglas-para-no-hacernos-trampas), [agent rules](../../AGENTS.md)).
-
-The planned success rule requires an evaluable baseline, at least half of its known-rare repeats avoided, no more than one fault lost, and fewer than 100 of 2,000 random silences matching or beating both outcomes ([design, measurement criteria](../superpowers/specs/2026-12-26-esa-adb-audit-design.md#6-cómo-se-mide)). This rule makes the safety cost visible; it does not make an otherwise weak result acceptable.
-
-There is an important qualification to “closed test.” No exploratory detector or operator memory has been run on either test period. The event counts and classes in the test periods have been inspected, and the official GlobalSTD replica was run on Mission1 light test data; only its aggregate result was viewed. That aggregate is 7/29 anomalies detected. It is not a memory result and does not validate this project’s memory ([design](../superpowers/specs/2026-12-26-esa-adb-audit-design.md#3-lo-que-ya-sabemos-de-los-datos), [README](../../README.md#status)).
-
-## What was tried, and what happened
-
-Every result below is from **training data**, not the held-out test. Mission1 experiments reuse the same temporal windows and cases; several later ideas were prompted by earlier results. They are exploratory, not independent confirmation.
-
-### First: simple memory with contrast
-
-The first training measurement compared a simple descriptor with a fault-contrast rule. In its main SMED configuration, the memory avoided 5/25 repeated alerts, lost 2/48 fault alerts, and was matched or beaten by 25/2,000 equal-size random silences. The target was at least 13/25 repeats avoided, at most 1/48 fault lost, and fewer than 100/2,000 random silences equally good. It did not meet the target ([report](../resultados/entrenamiento.md), [summary CSV](../resultados/entrenamiento-resumen.csv)).
-
-The trade-off was already visible in the threshold sweep: a looser threshold suppressed more repeats but also lost more faults. No tested threshold reached the required combination. For this reason, a favorable random comparison alone was not treated as success ([report](../resultados/entrenamiento.md#resultado-principal), [configuration CSV](../resultados/entrenamiento-configuraciones.csv)).
-
-Two simple controls are worth noting. With a 1 h gap and 1 h wait, a one-day cooldown without memory avoided 6/25 repeats and lost 1/48 faults. In the 1 h / 6 h SMED comparison, learning during the window made no difference from frozen memory: both avoided 5/25 repeats and lost 2/48 faults ([first-round results](../resultados/entrenamiento.md#comparación-con-los-controles), [summary CSV](../resultados/entrenamiento-resumen.csv)).
+## Results on training data
 
 ![Memory versus random silence on Mission1 training data](../resultados/entrenamiento-smed.svg)
 
-### Second: compare only channels that stand out
+### Silencing alerts
 
-The next descriptor variant, F, compared only channels judged unusual relative to their past. This idea followed inspection of the first round, so it was an exploratory follow-up. In the main SMED comparison, F avoided 11/25 repeats, lost 4/48 faults, and was matched or beaten by 0/2,000 random silences. It missed both safety and repeat-reduction targets: at least 13/25 and at most 1/48. A avoided 5/25 and lost 2/48 in the corresponding row. Beating the random control did not repair the failure on the two primary outcomes ([report](../resultados/descriptor-v2.md), [summary CSV](../resultados/descriptor-v2-resumen.csv)).
+| Main comparison | Repeats avoided | Faults lost | Random as good or better | Goal met |
+|---|---:|---:|---:|---|
+| Mission1, A ([report](../resultados/entrenamiento.md)) | 5/25 | 2/48 | 25/2,000 | No |
+| Mission1, F ([report](../resultados/descriptor-v2.md)) | 11/25 | 4/48 | 0/2,000 | No |
+| Mission1, TSPulse only ([report](../resultados/tspulse.md)) | 0/25 | 0/48 | at least 1,684/2,000 | No |
+| Mission2, A unchanged ([report](../resultados/mission2.md)) | 2/183 | 0/13 | 1,271/2,000 | No |
+| Mission2, F unchanged, secondary | 97/183 | 4/13 | 515/2,000 | No |
 
-F was not transferred as the primary configuration: the protocol therefore transferred A unchanged to Mission2. F was still run as a secondary comparison. In the primary SMED pair, transferred F avoided 97/183 repeated rare alerts, lost 4/13 faults, and was matched or beaten by random silence in 515/2,000 draws. One secondary result met all three criteria: F with GlobalSTD, 6 h gap and 6 h wait avoided 56/104 repeats, lost 1/12 faults, and was matched or beaten in 0/2,000 draws. It does not change the conclusion: it was secondary, one result among many comparisons, and F had already failed the Mission1 primary comparison ([Mission2 report](../resultados/mission2.md#las-16-transferidas), [Mission1 F report](../resultados/descriptor-v2.md)).
+A looser similarity threshold avoids more repeats and loses more faults. No tested threshold met the goal on Mission1.
 
-### Third: learn three descriptor weights
+**Three secondary comparisons did meet it,** all with F, GlobalSTD and a 6 h gap. In Mission1 it avoided 7/13 repeats and lost 0/21 faults with a 1 h wait, and avoided 8/15 and lost 0/28 with a 6 h wait. In Mission2, with a 6 h wait, it avoided 56/104 and lost 1/12. They do not change the conclusion. They were not the main comparison, they are 3 of 48, and GlobalSTD alerted on only 21/53, 28/53 and 12/23 faults.
 
-The weights experiment asked whether feedback could reweight mean, peak, and variability. It stopped at its first filter; it did **not** simulate silences. The nearest-neighbor diagnostic remained at 7/24 correctly matched known rares, while fault-to-rare confusions changed from 13/48 to 12/48. That one-fault difference failed the leave-one-window-out requirement. These figures describe nearest-neighbor matches, not suppressed alerts or lost faults ([report](../resultados/pesos.md), [summary CSV](../resultados/pesos-resumen.csv)).
+### Showing past cases
 
-### Fourth: add TSPulse
+Here every alert is shown, with up to three similar past cases beside it ([report](../resultados/precedentes.md)).
 
-The TSPulse experiment compared the simple descriptor plus signal shape (3a) and signal shape alone (3b). These were also training-only, exploratory comparisons based on the same Mission1 cases. Their nearest-neighbor diagnostic results were 11/24 rare matches and 12/48 fault confusions for 3a, and 10/24 and 6/48 for 3b. All 10/10 nearest-neighbor hits for TSPulse alone came from one class, class 14. These are not memory outcomes.
+| Mission1, SMED | Useful case for a known rare event | Only normal cases beside a fault |
+|---|---:|---:|
+| Memory A, with a similarity limit | 3/24 | 2/48 |
+| TSPulse only, with a limit | 0/24 | 0/48 |
+| TSPulse only, without a limit | 16/24 | 3/48 |
+| Three most recent normal cases, ignoring the signal | 16/24 | 45/48 |
 
-When 3b was used to silence notifications, the two tested thresholds avoided 0/25 repeats and lost 0/48 faults; random silence matched or beat the result in 2,000/2,000 and 1,684/2,000 draws, respectively. It barely silenced alerts, so it did not qualify. The more promising nearest-neighbor counts did not translate into useful suppression ([report](../resultados/tspulse.md), [nearest-neighbor CSV](../resultados/tspulse-resumen.csv), [silencing CSV](../resultados/tspulse-silencios.csv)).
-
-### Fifth: transfer A to Mission2
-
-Mission2 tested whether the selected A configuration transferred without tuning. In its primary SMED comparison, it avoided 2/183 repeated rare alerts, lost 0/13 faults, and was matched or beaten by 1,271/2,000 random silences. The target required at least 92/183 repeats avoided and at most 1/13 fault lost, as well as beating the random control. The memory failed because it silenced very little and did not beat random selection ([report](../resultados/mission2.md), [summary CSV](../resultados/mission2-resumen.csv)).
-
-Even choosing within Mission2 did not make the primary pair pass: A avoided 5/183 repeats and F avoided 54/183, each losing 0/13 faults; leaving out the first window, A lost 8/12 faults and F lost 4/12. These within-Mission2 choices are optimistic, not transfers. The class oracle avoided 173/183 repeated rare alerts and lost 0/13 faults, but it does not show that this descriptor can recover that class information ([Mission2 report](../resultados/mission2.md#las-16-elegidas-dentro-de-mission2)).
-
-### Counting differences that can look contradictory
-
-The result documents do not always use the same population. Mission1 has 30 known rare events in its training windows, but SMED alerts on 25; its silence metric uses those 25 alerted rare events. The nearest-neighbor diagnostic uses 24 rare events because one first alert contains multiple rare classes and is excluded from the unambiguous class-matching metric. In Mission2, 185 known rare events are eligible by label, SMED alerts on 183, and the transferred-memory comparison uses those 183 alerted rare events. The TSPulse precedent protocol scores 160 class-unambiguous rare events because 23 share their first alert with another class. These are different denominators, not interchangeable estimates. No source values have been reconciled by choosing one denominator over another ([Mission1 results](../resultados/entrenamiento.md), [Mission1 TSPulse results](../resultados/tspulse.md), [Mission2 protocol](../resultados/mission2-protocolo.md), [Mission2 results](../resultados/mission2.md), [Mission2 TSPulse protocol](../resultados/tspulse-mission2-protocolo.md)).
-
-### Sixth: show precedents instead of suppressing alerts
-
-After the suppression approaches failed, the project evaluated a safer fallback: always show the alert and put similar past cases beside it. With a similarity limit, the simple descriptor supplied a useful same-class normal case for 3/24 rare events; the agreed threshold was at least 12/24. Faults shown only normal cases were 2/48, within the safety limit of 7/48, but utility and the other criteria failed. The tool is therefore an alert viewer and response log, not a recommender ([report](../resultados/precedentes.md), [summary CSV](../resultados/precedentes-resumen.csv)).
-
-With the similarity limit, TSPulse supplied a useful case for 0/24 rare events. Without the limit, it reached 16/24, but showed only normal cases beside 3/48 faults, no better than the random expectation of 3.19/48. The three most recent normal cases, which do not use the signal, also reached 16/24 rare events. This post hoc comparison is descriptive and cannot establish that TSPulse found the useful similarity ([report](../resultados/precedentes.md), [summary CSV](../resultados/precedentes-resumen.csv)).
+The rule, set for the first row, required at least 12/24 useful cases. The third row looks better, but it was exploratory, and chance alone would show only normal cases beside 3.19/48 faults.
 
 ## What the operator would notice
 
-These checks were added after the main results were known. They describe the same training runs and do not change any verdict. All use the 1 h gap and 6 h wait.
+These checks came after the main results and do not change them. They use the 1 h gap and 6 h wait.
 
-**How many alerts there are.** Without memory, SMED sent 135 alerts in 56,960 valid hours of Mission1, about one every 17.6 days. In Mission2 it sent 296 alerts in 13,152 valid hours, about one every 1.9 days. Mission1 with SMED therefore has little alert fatigue to remove, but it has more alerted faults (48 against 13). We read Mission1 mainly as a test of risk and Mission2 mainly as a test of usefulness ([Mission1 CSV](../resultados/entrenamiento-resumen.csv), [Mission2 CSV](../resultados/mission2-resumen.csv)).
+**Few alerts in Mission1, many in Mission2.** SMED sent 135 alerts in 56,960 hours with valid data in Mission1, about one every 17.6 days (134 after the fix described below). In Mission2 it sent 296 in 13,152 hours, about one every 1.9 days. Looking back, Mission1 mostly tells us about risk and Mission2 about usefulness ([report](../resultados/operador.md)).
 
-**How late a fault is seen.** Counting lost faults misses a second cost: the memory can silence the first alert of a fault and show a later one. The delay is measured from the first decision the detector alone would have produced.
+**A fault can be delayed, not only lost.** The memory may hold the first alert of a fault and show a later one.
 
 | Mission and detector | Memory | On time | Late | Lost | Longest delay |
 |---|---|---:|---:|---:|---:|
@@ -104,36 +97,42 @@ These checks were added after the main results were known. They describe the sam
 | Mission2, GlobalSTD | A | 8/9 | 1/9 | 0/9 | 1 h 54 min |
 | Mission2, GlobalSTD | F | 7/9 | 1/9 | 1/9 | 1 h 54 min |
 
-Delays were rare, but one lasted a full day. With 9 or 13 faults, a zero is weak evidence ([report](../resultados/retraso.md), [summary CSV](../resultados/retraso-resumen.csv)).
+Delays were rare, but one lasted a full day ([report](../resultados/retraso.md)).
 
-**Which repetitions disappear.** In Mission1 with SMED, 4 of the 5 repetitions avoided by A and 9 of the 11 avoided by F belong to one class, class 14. The benefit does not come from recognizing many kinds of event ([class CSV](../resultados/retraso-clases.csv)).
+**The benefit comes mostly from one class.** In Mission1 with SMED, class 14 gives 11 of the 25 repeats, 4 of the 5 that A avoids and 9 of the 11 that F avoids.
 
-**How independent the repetitions are.** Repeated events often come in bursts, so they are not independent cases. If events of the same class that start within 7 days of the previous one count as one streak, Mission2's 183 repetitions become 76 streaks and its 13 alerted faults become 8. In Mission1, 25 become 18 and 48 become 42. The evidence is thinner than the raw counts suggest ([report](../resultados/operador.md#rachas-de-eventos)).
+**Slow answers do not explain Mission2.** An ideal memory that recognizes every class, but only from past events and answers already received, would avoid 173/183 repeats and lose 0/13 faults. The labels arrive in time. Our description of the signal and matching rule do not use them well enough. This was not computed for Mission1.
 
-**Whether slow replies explain the failure.** They do not in Mission2. A class oracle that uses only the past archive and replies that had already arrived still avoids 173/183 repetitions and loses 0/13 faults, the same as the published oracle. Starting with an empty archive it avoids 169/183. The information arrives in time; the descriptor does not recover it. This was not computed for Mission1 ([report](../resultados/operador.md#techo-por-clase-solo-mission2)).
+**A decision is cheap on a laptop.** On synthetic data of realistic size, describing an alert took 10 to 11 ms. Deciding took about 0.1 ms with 100 stored cases and 13 to 14 ms with 10,000. This says nothing about flight hardware ([report](../resultados/coste-memoria.md)).
 
-**What a decision costs.** On synthetic data of realistic size and a busy laptop, describing one alert took about 10 ms. Deciding took about 0.1 ms with 100 stored cases and 13 to 14 ms with 10,000 (medians of 200 repetitions). This says nothing about flight hardware ([report](../resultados/coste-memoria.md)).
+## Limits
 
-## Errors found, checks, and what can be concluded
+- **Few faults.** With 0/13 lost, the true loss rate could still be up to 20.6 % (one-sided 95 % bound, assuming independent faults). Of those 13 faults, 12 fall in the first of three periods.
+- **Events come in bursts.** Joining events of one class that start within 7 days of each other, and keeping harmless events and faults apart, Mission2's 183 repeats become 76 groups and its 13 faults become 8.
+- **Many attempts on the same data.** We tried 64 configurations of A and 64 of F on Mission1, and later ideas came from looking at earlier results. The random control does not correct for that.
+- **A wrong answer can poison the memory.** In a synthetic example, one false "normal" cost 2/3 faults, and 1/3 with the check against known faults ([details](../seguridad/respuestas-falsas.md)).
+- **Imperfect labels.** An alert without an annotation is not always a false alarm.
+- **Lost faults are only partly explained.** Some were closer to a harmless event of another class. Our first explanation, two dominant channels, turned out to be wrong ([diagnosis](../resultados/entrenamiento.md#corrección-la-primera-explicación-era-errónea)).
 
-Independent reviews used synthetic inputs rather than the held-out test. They found and fixed bugs that could have affected scientific validity: future information could enter a descriptor threshold; path traversal could reach Mission2 data from a Mission1 run; an alarm could be retroactively shortened when a telemetry gap became visible; and an open multi-channel event could be treated as confirmed too early. The reviews added synthetic regression tests. Later runs recorded hashes for many inputs, though the Mission2 report notes that hashes for original telemetry, labels, and SMED origin were missing. These fixes address demonstrated software failures; they do not prove that every possible leakage path is absent ([measurement review](../revisiones/medicion-neon.md), [memory review](../revisiones/memoria-neon.md), [Mission2 report](../resultados/mission2.md#comprobaciones)).
+## Errors we found
 
-The F measurement had to be repeated after a predeclared tie rule was violated: 27/2,535,056 decisions had silenced on a rounded distance tie. The invalid run was retained, and the corrected run produced the same headline counts and selected configuration. A separate SMED review found one alarm whose end depended on a later telemetry gap; the corrected boundary changed the notification count from 135 to 134 but left A at 5/25 repeats avoided and 2/48 faults lost, and F at 11/25 and 4/48. This sensitivity check did not change the conclusion ([F report](../resultados/descriptor-v2.md#la-primera-medición-se-anuló), [sensitivity report](../resultados/sensibilidad.md)).
+- Independent reviews with synthetic cases found and fixed ways in which future information could enter: in a descriptor threshold, in the end of an alarm at a telemetry gap, and in an event confirmed too early ([measurement review](../revisiones/medicion-neon.md), [memory review](../revisiones/memoria-neon.md)). The tests now cover them. This does not prove that no other leak exists.
+- The alarm fix changed one Mission1 alert count from 135 to 134. The repeats and faults stayed the same ([sensitivity report](../resultados/sensibilidad.md)).
+- The first measurement of F was discarded because 27 of 2,535,056 decisions broke a rule about ties, written before reading the results. Both runs are kept. The main counts did not change, although 74 of 512 rows of a secondary table did ([report](../resultados/descriptor-v2.md#la-primera-medición-se-anuló)).
 
-The first explanation for lost faults—that two channels dominated the distance—was disproved by recalculating distances with and without those channels. A later diagnosis supports a narrower observation: some faults were silenced because their descriptors were closer to a normal example from another class. The proposed “event dilution” explanation remains a hypothesis, not a demonstrated general cause. The follow-up F variant did not confirm it ([first-round diagnosis](../resultados/entrenamiento.md#corrección-la-primera-explicación-era-errónea), [F diagnosis](../resultados/descriptor-v2.md#era-dilución)).
+## What is left
 
-## What the results teach us
+- **One last TSPulse experiment** on Mission2 training data. The rules are written: at least 133/160 useful cases and at most 1/13 faults shown with only normal cases. It has not been measured ([protocol](../resultados/tspulse-mission2-protocolo.md)).
+- **The single test run.** Since no memory met the goal in training, we must first decide what question the test should answer, or leave it closed. Any protocol must be frozen in a commit before the run.
 
-The memory can find some repeated patterns, but its threshold exposes the core trade-off: greater suppression can also hide faults. A good random-control score is not enough. The nearest-neighbor diagnostic can improve while full suppression still fails, as the TSPulse results show. Per-class performance can also dominate the aggregate; those post hoc patterns are warnings about fragility, not grounds for changing the metric or labels.
+## Appendix
 
-The evaluation itself has limits. The simulated operator is nearly perfect and replies only to emitted alerts. The main Mission1 training comparison contains 53 faults and 30 known rare events; Mission2's training windows contain 23 faults, of which SMED alerts 13 in the primary comparison. Mission1 has been inspected repeatedly. Random controls do not correct for trying multiple variants. The event labels and exact-time matching also have known boundary sensitivities. None of these results estimates operational safety or proves that no memory could work ([Mission1 protocol](../resultados/entrenamiento-protocolo.md), [Mission2 report](../resultados/mission2.md)).
+**Learned weights.** We tried to learn how much the mean, peak and variability should count. The nearest past case was right for 7/24 known rare events, as before, and faults closest to a harmless event went from 13/48 to 12/48. The gain vanished when one period was left out, so we did not simulate silences ([report](../resultados/pesos.md)).
 
-The security review makes a related point: a false “normal” answer can poison the memory. In a synthetic example, one deliberately false answer cost 2/3 fault alerts with the simple memory and 1/3 with contrast. These are synthetic counts, not an estimate from satellite telemetry. Contrast, explanations for silences, reversible operator records, and test guards reduce some risks, but they do not make the tool suitable for operational use ([threat model](../seguridad/modelo-de-amenazas.md), [synthetic false-answer example](../seguridad/respuestas-falsas.md)).
+**TSPulse as a nearest-case search.** Together with A it was right for 11/24 rare events and confused 12/48 faults. Alone, 10/24 and 6/48, but all 10 hits belong to class 14 ([report](../resultados/tspulse.md)).
 
-## Work still pending
+**Choosing inside Mission2.** Tuning on Mission2 itself, A avoided 5/183 repeats and F 54/183, both with 0/13 faults lost. When the first period was left out of the choice, A lost 8/12 of its faults and F lost 4/12 ([report](../resultados/mission2.md#las-16-elegidas-dentro-de-mission2)).
 
-- **Final planned TSPulse experiment on Mission2 training data:** the protocol is written, with thresholds of at least 133/160 useful cases and at most 1/13 faults shown only normal cases. No measurement has been made. Mission2 has already been inspected, so this is exploratory, not a clean confirmation ([protocol](../resultados/tspulse-mission2-protocolo.md)).
-- **Turbine data:** evaluating external turbine datasets remains future work. No turbine result is included here ([research note](../investigacion/otros-datos.md)).
-- **Held-out test:** the project’s single final test evaluation, after freezing the complete protocol in a commit, remains pending. No exploratory detector or operator-memory result from that period belongs in this report, beyond the official GlobalSTD baseline replication noted above ([design](../superpowers/specs/2026-12-26-esa-adb-audit-design.md#7-reglas-para-no-hacernos-trampas)).
+**Other controls.** With a 1 h gap and a 1 h wait, simply staying silent for one day after each alert avoided 6/25 repeats and lost 1/48 faults. Knowing the true class is not a safety ceiling: on Mission1 it loses 12/48 faults, because some classes contain both faults and harmless events ([report](../resultados/entrenamiento.md#comparación-con-los-controles)).
 
-The current conclusion is limited and direct: **none of the primary memory measurements met the project's criteria on training data.** One secondary Mission2 comparison met them, but it cannot replace the failed primary comparison. The prototype can preserve decisions and show previous cases, but these measurements do not support a claim that it safely suppresses repeated alerts ([Mission2 report](../resultados/mission2.md#las-16-transferidas)).
+**Why the totals differ.** Mission1 has 30 known rare events and SMED alerts on 25. One shares its first alert with another class, so the nearest-case search uses 24. In Mission2 the figures are 185, 183 and 160.
