@@ -2,7 +2,7 @@
 
 Satellite operators receive alerts about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alert again.
 
-ESA-ADB Audit adds an **operator memory** on top of any anomaly detector. When the operator marks an alert as normal, later alerts that look like it are held back, next to the past case that explains why. A memory like this could also hide real faults. So the project measures both effects on the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121).
+ESA-ADB Audit is a research prototype that tests an **operator memory** placed after an anomaly detector. When the operator marks an alert as normal, later alerts that look like it are held back, next to the past case that explains why. A memory like this could also hide real faults. So the project measures both effects on the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121).
 
 ![An alert held back by mistake, compared with the case behind it](docs/tool/held-back.png)
 
@@ -19,7 +19,7 @@ uv sync --locked
 uv run --locked --extra tool python -m esa_audit.tool --demo --no-browser
 ```
 
-The demo uses synthetic telemetry, so there is nothing to download. Remove `--no-browser` to open the page automatically. Press `→` for the next alert, then `N` (normal) or `F` (fault). The [tool README](src/esa_audit/tool/README.md) walks through its seven alerts and explains how to use real telemetry. For reproduction steps, see the [reproduction guide](docs/reproduce.md).
+The demo uses synthetic telemetry, so there is nothing to download. Open the address printed in the terminal, or remove `--no-browser` to open the page automatically. Press `→` for the next alert, then `N` (normal) or `F` (fault). The [tool README](src/esa_audit/tool/README.md) walks through its seven alerts and explains how to use real telemetry. For reproduction steps, see the [reproduction guide](docs/reproduce.md).
 
 ## How it works
 
@@ -46,7 +46,7 @@ flowchart LR
 - Thresholds, gaps, waits and descriptors are chosen on training data only. The test period (Mission1 from 2007-01-01, Mission2 from 2001-10-01) stays closed until the protocol is frozen in a commit.
 - The [protocol register](docs/protocol/README.md) links each training protocol to its result and records what Git can and cannot establish about their order.
 - There are two exceptions so far. The number and classes of test events have been inspected, and the official GlobalSTD replica ran on the test period to check our data preparation. Only its aggregate figures were looked at.
-- A guard refuses a test run whose configuration is not the frozen one. The main test runs once. If a bug appears, both results are kept.
+- A guard will refuse a test run whose configuration is not the frozen one. It is written but not connected yet, and the test has not been run with the memory. The main test runs once. If a bug appears, both results are kept.
 
 The full protocol and success criteria are in the [design document](docs/superpowers/specs/2026-12-26-esa-adb-audit-design.md) (in Spanish).
 
