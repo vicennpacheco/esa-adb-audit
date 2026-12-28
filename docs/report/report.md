@@ -49,7 +49,9 @@ telemetry → detector → alert episodes → memory → shown alerts → evalua
 
 ## Results on training data
 
-![Memory versus random silence on Mission1 training data](../resultados/entrenamiento-smed.svg)
+![Repeats avoided and faults lost by each memory, a one-day cooldown and random silence](../resultados/figura-principal.svg)
+
+A and F are the two memories, R-A and R-F the average of equally sized random silences, 1d a rule that stays silent for a day after each alert, and True class an ideal memory that knows every event's class.
 
 ### Silencing alerts
 
@@ -97,7 +99,7 @@ These checks came after the main results and do not change them. They use the 1 
 | Mission2, GlobalSTD | A | 8/9 | 1/9 | 0/9 | 1 h 54 min |
 | Mission2, GlobalSTD | F | 7/9 | 1/9 | 1/9 | 1 h 54 min |
 
-Delays were rare, but one lasted a full day ([report](../resultados/retraso.md)).
+Delays were rare, but one lasted a full day. This is on top of the normal time to a decision. In Mission1 with SMED, half of the decisions came more than 6.5 h after the fault began, mostly because of the 6 h wait we chose, and in 30/48 cases the fault was already over ([report](../resultados/retraso.md)).
 
 **The benefit comes mostly from one class.** In Mission1 with SMED, class 14 gives 11 of the 25 repeats, 4 of the 5 that A avoids and 9 of the 11 that F avoids.
 
@@ -124,6 +126,8 @@ Delays were rare, but one lasted a full day ([report](../resultados/retraso.md))
 
 - **One last TSPulse experiment** on Mission2 training data. The rules are written: at least 133/160 useful cases and at most 1/13 faults shown with only normal cases. It has not been measured ([protocol](../resultados/tspulse-mission2-protocolo.md)).
 - **The single test run.** Since no memory met the goal in training, we must first decide what question the test should answer, or leave it closed. Any protocol must be frozen in a commit before the run.
+
+When each set of rules was written, and what Git can prove about it, is in the [protocol register](../protocol/README.md).
 
 ## Appendix
 
