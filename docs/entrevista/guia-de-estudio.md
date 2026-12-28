@@ -60,7 +60,7 @@ El pegamento que une los pasos 4 a 9 en una ventana de entrenamiento es [`experi
 
 ---
 
-## 3. Veinte preguntas de entrevista (de fácil a difícil)
+## 3. Veintisiete preguntas de entrevista (de fácil a difícil)
 
 ### Nivel fácil
 
@@ -151,6 +151,36 @@ En la segunda ronda de Mission1, F con GlobalSTD y hueco de 6 h cumplió en 2/16
 #### 20. En este proyecto has dirigido agentes de IA que escribieron el código: ¿qué hizo la IA y qué hiciste tú?
 Los agentes de IA escribieron el código, las pruebas unitarias, los borradores de protocolos e informes, y se revisaron entre sí con modelos de distintos proveedores (por ejemplo, revisiones cruzadas en evaluador, memoria y operador). Yo elegí el tema, aprobé el diseño, tomé las decisiones importantes y reservé las que no se podían tomar sin mí, como abrir el test. Un modelo dirigía el trabajo, me explicaba cada pieza y yo la estudio para poder defenderla. **Ajusta esta respuesta a lo que hayas hecho de verdad, y no digas que revisaste algo que no has revisado.** Si no puedes explicar una parte, es mejor reconocerlo.
 *Dónde comprobarlo:* [AGENTS.md](../../AGENTS.md), [diseño, secciones 2, 4 y 9](../superpowers/specs/2026-12-26-esa-adb-audit-design.md) y [fase-0.md](fase-0.md).
+
+### Resultados añadidos después de escribir la guía
+
+#### 21. ¿Silenciar avisos solo retrasa al operador o también puede hacerle perder averías?
+En Mission1 con SMED, A vio a tiempo 46/48 averías, retrasó 0/48 y perdió 2/48, mientras que F vio a tiempo 43/48, retrasó 1/48 (5:32) y perdió 4/48. En Mission1 con GlobalSTD, A vio a tiempo 31/35, retrasó 1/35 (24:00) y perdió 3/35, y F vio a tiempo 34/35, retrasó 0/35 y perdió 1/35. El informe compara además con silencios al azar: en Mission1 con SMED el azar retrasó 3.138/96.000 casos con A y 4.451/96.000 con F, y recuerda que un retraso bajo puede coexistir con muchas pérdidas. Todo este análisis es exploratorio y solo de entrenamiento.
+*Dónde comprobarlo:* [retraso.md](../resultados/retraso.md).
+
+#### 22. ¿Cuánto baja el volumen de avisos por semana con cada memoria?
+En Mission1 con GlobalSTD, A baja de 21,37 a 12,34 avisos por semana (sin anotación de 6.571 a 3.760) y F de 21,37 a 18,23 (de 6.571 a 5.835). En Mission2 con SMED, F baja de 3,78 a 1,98 avisos por semana (sin anotación de 70 a 50) y A de 3,78 a 3,59 (de 70 a 68). Una semana equivale a `valid_hours / 168` y los avisos sin anotación se dan como recuento, no como falsas alarmas seguras. Todo es exploratorio y de entrenamiento.
+*Dónde comprobarlo:* [operador.md](../resultados/operador.md).
+
+#### 23. ¿Cuántas repeticiones evitadas compensan una avería perdida?
+El cociente repeticiones evitadas / averías perdidas es el máximo precio tolerable: compensa solo si una avería vale menos de ese número de repeticiones. En Mission1 con SMED, A evita 5/25 repeticiones avisadas y pierde 2/48 averías avisadas (cociente 2,50), y F evita 11/25 y pierde 4/48 (cociente 2,75); con GlobalSTD, A evita 1/17 y pierde 3/35 (cociente 0,33) y F evita 7/17 y pierde 1/35 (cociente 7,00). Cuando no se pierde ninguna (`k = 0`) no se divide: para A en Mission2 el límite superior unilateral exacto al 95 % es 28,3 % con GlobalSTD (0/9) y 20,6 % con SMED (0/13), y el informe no propone un precio para una avería.
+*Dónde comprobarlo:* [operador.md](../resultados/operador.md) y [operador-punto-equilibrio.csv](../resultados/operador-punto-equilibrio.csv).
+
+#### 24. ¿El techo por clase publicado infla lo que se podría evitar en Mission2?
+El control publicado `perfect_class` supone conocer una clase en cuanto termina su primer evento raro, aunque no haya recibido respuesta; el control estricto empieza con las clases del archivo previo y solo incorpora después las clases de raros ya terminados y las respuestas «normal» que llegaron a avisos emitidos, y emite si el aviso contiene clases no conocidas o no hay anotación. En la pareja principal (1 h / 6 h) el estricto con archivo coincide con el publicado en 173/183 repeticiones evitadas y no pierde ninguna de las 13 averías avisadas (0/13). Sin archivo se queda en 169/183, y si además olvidara todo al empezar cada una de las tres ventanas evitaría 155/183 (64, 46 y 45). Este techo solo se calcula para Mission2, no para Mission1.
+*Dónde comprobarlo:* [operador.md](../resultados/operador.md) y [operador-mission2-estricto.csv](../resultados/operador-mission2-estricto.csv).
+
+#### 25. ¿Por qué los 183 avisos repetidos de Mission2 no son 183 casos independientes?
+Porque muchos eventos raros de la misma clase llegan en racha: una racha continúa si el inicio de un evento está a D días o menos del inicio anterior de esa clase, y al agruparlos en Mission2 los 183 avisos repetidos pasan a 164 rachas con D = 1 día, 123 con D = 3, 76 con D = 7 y 24 con D = 30. Las averías avisadas de Mission2 pasan de 13 eventos a 13, 12, 8 y 7 rachas para D = 1, 3, 7 y 30, y en Mission1 las 25 repeticiones pasan a 19, 18, 18 y 17 (y las 48 averías a 47, 43, 42 y 35). El informe no calcula rachas evitadas por A o F porque los resultados publicados no incluyen decisiones por evento, y avisa de que tratar cada aviso de una misma racha como independiente cuenta varias veces un mismo episodio y deja la incertidumbre artificialmente estrecha.
+*Dónde comprobarlo:* [operador.md](../resultados/operador.md) y [operador-rachas.csv](../resultados/operador-rachas.csv).
+
+#### 26. ¿Cuánto tarda y cuánta memoria ocupa la memoria sencilla, y demuestra eso que sirve a bordo?
+Esta medición es **solo con datos sintéticos**: no ha leído telemetría real, no ha tocado el test y no demuestra que funcione a bordo de un satélite. Con 58 canales cada 30 s, describir un aviso tardó una mediana de 10,27 ms (p95 17,93 ms) y decidir con 10.000 casos 13,681 ms (p95 15,991 ms), con un pico de `tracemalloc` de 28.001.088 B; con 47 canales cada 18 s fue 11,25 ms (p95 13,82 ms) describir y 12,779 ms (p95 15,560 ms) decidir con 10.000 casos. Cada vector ocupa 1.392 B con 58 canales y 1.128 B con 47 (tres `float64` por canal), y 10.000 casos ocupan 13.920.000 B y 11.280.000 B respectivamente; el pico de `tracemalloc` mide una operación con los casos ya construidos y no incluye todo el proceso ni la rejilla. Para hablar de a bordo habría que medir en el hardware de vuelo real y con el proceso completo, y TSPulse no se midió aquí.
+*Dónde comprobarlo:* [coste-memoria.md](../resultados/coste-memoria.md).
+
+#### 27. ¿En qué orden se hicieron los protocolos y qué demuestra el registro?
+El registro enlaza cada protocolo con su informe y sus commits: entrenamiento, descriptor v2 (F), transferencia a Mission2, diagnóstico de casos parecidos, pesos aprendidos, paneles de casos pasados, recuperación de muestras anotadas, sensibilidad, TSPulse en Mission1 y TSPulse en Mission2, que aún no se ha medido. Las fechas son fechas de commit de Git en CET, y el registro avisa de que es interno y no es una preinscripción pública ni un registro de sello de tiempo confiable. Git confirma la ascendencia de reglas e informes en varios casos, pero no prueba por sí solo cuándo se ejecutó cada análisis, y el registro anota comparaciones exploratorias y cambios de regla como el veredicto `700dcd4` de los paneles de casos pasados.
+*Dónde comprobarlo:* [protocol/README.md](../protocol/README.md).
 
 ---
 
