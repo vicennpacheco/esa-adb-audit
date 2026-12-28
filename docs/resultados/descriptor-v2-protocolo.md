@@ -47,7 +47,7 @@ Si gana un umbral extremo (0,125 o 1), se dice y no se amplía la rejilla.
 
 ## Qué se deja fuera y por qué
 - **Escala con suelo por canal.** Se apoyaba en que los canales 64 y 65 causaban las pérdidas, y es falso. Además, rebajarlos acercaría entre sí los momentos tranquilos (de 0,61 a 0,39) y la memoria callaría más con el mismo umbral. F no la necesita: si 64 y 65 parpadean a menudo en calma, su límite ya lo recoge.
-- **TSPulse y la combinación.** Se dejan para otra ronda, por tres razones:
+- **TSPulse y la combinación.** Se dejan para [otra ronda](tspulse.md), por tres razones:
   - *Más variantes sobre los mismos 30 raros* hacen más fácil que una gane por suerte.
   - *Falta resolver la escala.* El modelo no distingue desviaciones menores de 0,03, y 26 de los 58 canales están por debajo. Con señales **sintéticas**, un escalón se separa de la calma 30,7 con amplitud 1 y 7,0 con amplitud 0,01. Dividir antes por la escala del canal lo arregla, pero entonces tres parpadeos en un canal quieto pesan un 40 % de lo que pesa un escalón de verdad (11,5 frente a 29,0).
   - *Coste.* Con 58 canales **sintéticos**, 128 momentos tardan 38 s (la mitad es leer los datos) y usan 625 MB. Cada decisión con 300 casos pasa de 0,23 a 49 ms. Es asumible con SMED (135 avisos). Con los 7.247 de GlobalSTD son unos 6 minutos por configuración, unas 3 horas para las 32 con hueco 1 h.
