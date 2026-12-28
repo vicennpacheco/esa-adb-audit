@@ -112,13 +112,20 @@ def read_scada(archive):
     return wind, rows, gaps, missing, sentinels
 
 
-def wind_auc(events, wind):
+def wind_auc(events, wind, only_before=False):
+    """Score by previous wind. SCADA times mark the start of a 10-minute sample."""
+    step = timedelta(minutes=10)
     scored, missing = [], Counter()
     for turbine, label, start, _, _, _ in events:
         values = [
             value
             for stamp, value in wind[turbine]
-            if start - timedelta(hours=1) <= stamp < start and math.isfinite(value)
+            if math.isfinite(value)
+            and (
+                start - 7 * step < stamp <= start - step
+                if only_before
+                else start - 6 * step <= stamp < start
+            )
         ]
         if len(values) != 6:
             missing[label] += 1
@@ -199,6 +206,7 @@ def main():
         "NaN_cells": missing,
         "sentinels": {f"{column}|{value}": n for (column, value), n in sorted(sentinels.items())},
         "wind_auc": wind_auc(events, wind),
+        "wind_auc_only_before": wind_auc(events, wind, only_before=True),
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

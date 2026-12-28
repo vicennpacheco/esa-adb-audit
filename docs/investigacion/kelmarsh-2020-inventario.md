@@ -88,4 +88,6 @@ En los campos SCADA hay 6.744.451 celdas literales `NaN`. El centinela `-15` apa
 
 Resultado: **AUC = 0,7368216300**; puntuable **53/66 averías** y **97/98 normales**. Faltan las ventanas de 13 averías y una normal. Se reproduce el orden de magnitud de la cifra anotada `0,735`, pero no exactamente: bajo esta regla el redondeo a tres decimales es `0,737`. La regla original no se conservó; otra señal de viento, ventana, agregación, tratamiento de ventanas incompletas o regla de agrupación puede explicar la diferencia. No se modifica ninguna regla para forzar `0,735`.
 
+**Corrección (28-12-2026).** La hora de cada muestra SCADA marca el **inicio** de su tramo de 10 minutos. Se comprobó con 27 paradas de más de 30 minutos y más de 800 kW antes: la muestra que contiene la parada ya tiene menos potencia, y tanto menos cuanto antes empieza la parada dentro del tramo. Por eso la ventana de arriba puede incluir minutos posteriores al inicio. Con las seis muestras que **terminan** antes de la parada, el AUC es **0,7383777475**, también con 53/66 y 97/98. El programa imprime las dos (`wind_auc` y `wind_auc_only_before`).
+
 Esta AUC es solo un control descriptivo de la muestra 2020, no demuestra que un detector o una memoria funcionen. No se ejecutó ninguno.
