@@ -2,7 +2,7 @@
 
 This guide explains how an outside reader can verify the repository at three levels, from a quick local check with no dataset to a full training-period reproduction with the official ESA-ADB archives.
 
-Times are listed **only** for steps measured directly on a clean clone (Windows, Python 3.12.16, warm `uv` cache; first-time package downloads add network time). Commands that require the official ESA dataset were **verified with `--help` only** and were **not executed** during this check; they are clearly marked below.
+Times are listed **only** for steps measured directly on a clean clone (Windows, Python 3.12.16, warm `uv` cache, meaning the packages were already downloaded; the first time takes longer). Commands that require the official ESA dataset were **verified with `--help` only** and were **not executed** during this check; they are clearly marked below.
 
 ---
 
@@ -25,7 +25,7 @@ Every external download and its verification check:
 | `tsadbench` (SMED) | `Alessandro-Lucchetti/esa-adb-benchmarking` | Pinned by full 40-character Git commit `ba095353913465c9974c3999ad26fdb3ca93cef9` in `tools/smed/pyproject.toml` and `tools/smed/uv.lock`. |
 | TSPulse checkpoint | `ibm-granite/granite-timeseries-tspulse-r1` (`tspulse-hybrid-dualhead-512-p8-r1`, Apache-2.0) | Pinned by full Hugging Face commit `b12164578f7b893ada0028c00d292ba10383d25a` in `tools/tspulse/embed.py`. Loaded with `use_safetensors=True` and `trust_remote_code=False` (no pickle weights, no remote code). `encode.py` runs offline and verifies `cells.npz` SHA-256 and bit-for-bit repeatability across two processes (`--check`). |
 | Telemanom-ESA-Pruned CSVs | Published benchmark artifacts (`kplabs-pl/ESA-ADB`) | **Not yet hashed automatically:** `esa_audit.telemanom.read_scores` validates shape and binary values (`0`/`1`), but does not check a file digest yet (tracked in `docs/seguridad/modelo-de-amenazas.md`). |
-| Finished training runs | Local `run.json` + SMED `.json` sidecars | Verified with `uv run python -m esa_audit.provenance --run <RUN_DIR> --data <MISSION_DIR>`, which recomputes SHA-256 digests of labels, channels, SMED outputs, and run outputs. |
+| Finished training runs | Local `run.json` + the JSON file saved next to each SMED output | Verified with `uv run python -m esa_audit.provenance --run <RUN_DIR> --data <MISSION_DIR>`, which recomputes SHA-256 digests of labels, channels, SMED outputs, and run outputs. |
 
 ---
 
@@ -50,7 +50,7 @@ Measured on a clean clone (warm `uv` cache): `git clone` **2.0 s**, `uv sync --l
 uv run pytest
 ```
 
-Measured: **2 min 45 s** (`165.3 s`, `758 passed, 11 skipped, 1 xfailed`).
+Measured: **2 min 45 s** (`165.3 s`, `758 passed, 11 skipped, 1 xfailed`). The xfailed test is an expected failure that records a known limitation. The number of passed tests grows as tests are added.
 
 Why tests are skipped without extra flags or data:
 - **1 file skipped** (`tests/test_tool_api.py`, 21 tests): requires the `tool` extra (`fastapi`/`uvicorn`).
@@ -65,7 +65,7 @@ uv run --locked --extra tool pytest tests/test_tool_api.py
 
 Measured: **4.3 s** (`21 passed`).
 
-To run the two isolated synthetic test suites (not collected for SMED by the root `pytest`):
+To run the two tool suites in their own environments, also on synthetic data. The root `pytest` does not collect the SMED suite. It does collect the TSPulse one, so the second command repeats it:
 
 ```sh
 uv run --locked --project tools/smed pytest tools/smed
@@ -102,10 +102,9 @@ Measured: **< 1 s** (exit code `0`).
 
 All published training-period tables live as CSVs under `docs/resultados/` (for example `entrenamiento-configuraciones.csv`, `entrenamiento-resumen.csv`, `descriptor-v2-resumen.csv`, `mission2-resumen.csv`, `tspulse-resumen.csv`, `precedentes-resumen.csv`, `pesos-resumen.csv`, `sensibilidad-margen.csv`, `recuperacion-eventos.csv`).
 
-You can recompute the main README comparison and threshold tables directly from those CSVs:
+You can recompute the main README comparison and threshold tables directly from those CSVs. Save this as `check_tables.py` in the repository root and run `uv run python check_tables.py`, which works the same on Windows and Linux:
 
-```sh
-uv run python - <<'PY'
+```python
 import pandas as pd
 
 cfg = pd.read_csv("docs/resultados/entrenamiento-configuraciones.csv")
@@ -143,14 +142,13 @@ prec = pd.read_csv("docs/resultados/precedentes-resumen.csv")
 for _, r in prec.iterrows():
     print(f"precedents {r.variant} ({r.limit}): "
           f"hit={int(r.hit)}/{int(r.rares)}, only_normal={int(r.only_normal)}/{int(r.faults)}")
-PY
 ```
 
 Measured: **1.1 s** (matches the README tables exactly).
 
 ### 2. Verify event manifests from the 6 official label CSVs
 
-If you have only the six metadata/label CSVs (`M1_labels.csv`, `M1_anomaly_types.csv`, `M1_channels.csv`, and `M2_*`) in `data/labels/`:
+This needs six CSVs in `data/labels/`: `M1_labels.csv`, `M1_anomaly_types.csv`, `M1_channels.csv`, `M2_labels.csv`, `M2_anomaly_types.csv` and `M2_channels.csv`. They are the `labels.csv`, `anomaly_types.csv` and `channels.csv` of each official archive, copied with the mission prefix. `esa-audit prepare` (level c) writes them to `data/mission1` and `data/mission2`:
 
 ```sh
 # POSIX
