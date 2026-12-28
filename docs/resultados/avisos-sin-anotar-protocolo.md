@@ -1,47 +1,48 @@
-# Avisos sin anotar · Propuesta para entrenamiento
+# Avisos sin anotar · Diagnóstico en entrenamiento
 
-**¿Reduce la memoria los avisos sin anotar sin esconder averías y mejor que una regla sencilla?**
+**A igual número de avisos, ¿se conservan más averías usando la memoria o subiendo el umbral?**
 
-Solo se autoriza preparar esta [propuesta](https://github.com/vicennpacheco/esa-adb-audit/issues/91), análisis secundario del [diseño, §5.4](../superpowers/specs/2026-12-26-esa-adb-audit-design.md). Se mantiene el veredicto sobre repeticiones. Test cerrado.
+Responder con el total de Mission1. Mostrar cada ventana como detalle y Mission2 por separado. **Ningún resultado autoriza a silenciar avisos.** Solo se ha autorizado preparar esta [propuesta](https://github.com/vicennpacheco/esa-adb-audit/issues/91). El test sigue cerrado.
 
 ## Lo que ya vimos
 
-GlobalSTD a 5σ, hueco de 1 h y espera de 6 h. A es la memoria publicada cuando el operador deja sin respuesta los avisos sin anotar.
+GlobalSTD a 5σ, hueco de 1 h y espera de 6 h. Con la memoria publicada (A), el operador no responde a los avisos sin anotar.
 
-| Entrenamiento full | Sin anotar / avisos | Sin anotar con A | Averías avisadas | Perdidas con A |
+| Entrenamiento full | Sin anotar / avisos | Sin anotar con A | Averías avisadas a 5σ | Perdidas con A |
 |---|---:|---:|---:|---:|
 | [Mission1](entrenamiento-resumen.csv) | 6.571/7.244 | 3.760 | 35/53 | 3/35 |
 | [Mission2](mission2-resumen.csv) | 699/936 | 694 | 9/23 | 0/9 |
 
-Mission1 es la principal por volumen. SMED solo da 16/135 sin anotar allí. Mission2 aporta otro patrón, solo descriptivo con menos de diez averías avisadas. Conservamos la pareja publicada para aislar el cambio de respuesta. Ya vimos ambas misiones y en Mission1 se probaron 64 configuraciones, 16 para esta pareja. Solo queda explorar el efecto y buscar daños concretos.
+Elegimos GlobalSTD por volumen. SMED solo da 16/135 sin anotar en Mission1. Ya vimos ambas misiones y probamos 64 configuraciones en Mission1. Podemos localizar daños, pero no demostrar seguridad. Incluso con averías independientes de igual riesgo, 0/35 pérdidas admite hasta unas 82/1.000 y 0/9 unas 283/1.000 (límite binomial unilateral con confianza 95/100).
 
-## Una sola comparación
+## Qué cambia
 
-Repetir las [cuatro ventanas de Mission1](entrenamiento-protocolo.md) y los [tres semestres de Mission2](mission2-protocolo.md), siempre antes de 2007-01-01 y 2001-10-01 respectivamente. Ajustar GlobalSTD y reiniciar A en cada ventana con el pasado confirmado. Histórico, aprendizaje y contraste, todos los canales, señal de 9 h, referencia de 7 días, umbral 0,5 y máximo de 24 h por decisión. Si no se reproducen las cifras anteriores, parar y documentarlo.
+Repetir las [cuatro ventanas de Mission1](entrenamiento-protocolo.md) y los [tres semestres de Mission2](mission2-protocolo.md), antes de 2007-01-01 y 2001-10-01 respectivamente. Ajustar el detector y reiniciar A con el pasado confirmado en cada ventana. Mantener histórico, aprendizaje, contraste, todos los canales, señal de 9 h, referencia de 7 días, umbral 0,5 y duración máxima de 24 h. Si las cifras anteriores difieren, parar y documentarlo.
 
-Llamaremos A+ a la misma memoria al cambiar solo `unannotated_is_normal=True`. Cada aviso emitido sin asociación alguna recibe «normal» al decidir. Solo influye después. Los silencios no reciben respuesta. Las categorías gap e invalid cuentan como anotación. **Puede faltar una etiqueta.** Enseñar miles de normales puede tapar averías. Contar respuestas añadidas e identificar el precedente de cada silencio sobre una avería.
+A+ cambia solo `unannotated_is_normal=True`. El operador responde «normal» al emitir un aviso sin ninguna anotación. Solo influye en decisiones posteriores. Los silencios no reciben respuesta. **Puede faltar una etiqueta.** Aprender miles de casos como normales puede ocultar averías.
 
-## Control obligatorio a igual volumen
+## Cómo comparar
 
-Igualar el **total visible**, incluidos avisos anotados. El objetivo final se desconoce. Ajustar solo por recuentos pasados, sin consultar etiquetas ni resultados de evaluación.
+En cada ventana ejecutar GlobalSTD sin memoria con 61 umbrales fijos de 5 a 20σ en pasos de 0,25. Reconstruir episodios y avisos para cada uno. Subir el umbral puede partir episodios y aumentar el recuento. Recorrer toda la rejilla y publicar la curva completa de avisos y averías conservadas.
 
-1. Empezar cada ventana a 5σ. Incluir las primeras cuatro semanas de calibración. Cada 28 días, tomar los avisos visibles de A+ en el bloque anterior y sumar el déficit acumulado del control frente a ella o restar su exceso.
-2. Para cada nivel de 5 a 20σ en pasos de 0,25, contar las decisiones sin memoria del bloque anterior simulando ese nivel desde el inicio de la ventana. Si queda un bloque corto, prorratear ambos recuentos, dejando intacto el déficit. Elegir el más cercano al objetivo, en empate el menor umbral. Contarlos todos porque subir el umbral puede dividir episodios.
-3. Aplicarlo solo al bloque siguiente. Reconstruir actividad, avisos y asociaciones propios sin reiniciar episodios ni decisiones pendientes. Publicar niveles y diferencias por ventana. No ajustar al total final.
+Elegir el **menor umbral que emita tantos avisos como A+ o menos**, contando también los anotados. Se elige sin mirar etiquetas de evaluación, pero viendo el volumen de toda la ventana. Esa ventaja favorece al control y solo sirve para comparar a posteriori. Publicar la diferencia de volumen. Si ningún nivel cumple en alguna ventana, dejar sin resolver el total y mostrar las curvas.
 
-## Cómo decidir
+Contar cuántas averías de las 35 avisadas a 5σ en Mission1 (9 en Mission2) conserva cada método, una vez por ID. A igual volumen gana quien conserva más. Si conservan igual número, gana quien avisa menos. A+ puede ganar así frente a otros controles. El umbral elegido nunca emite más que A+. Si ambas cifras coinciden, empatan. Si conservar más cuesta más avisos, la pregunta queda abierta. Si subir el umbral gana o empata, la memoria sobra para esta comparación.
 
-Por ventana y misión, dar avisos por semana (168 × emitidos / horas válidas), sin anotar por 1.000 h válidas y averías avisadas / totales. Frente a 5σ sin memoria, listar por ID pérdidas, nuevas detecciones y diferencia entre primeras emisiones asociadas. Separar adelantos y retrasos, dar su número y máximo, revisar bordes. Una detección nueva nunca compensa una pérdida.
+## Qué publicar
 
-En Mission1 exigir **al menos 3.286/6.571 sin anotar evitados, 0/35 pérdidas y 0/35 retrasos**. La mitad mantiene la exigencia de reducción del diseño y supera los 2.811/6.571 ya evitados. No tenemos un margen aceptado de daño ni de espera adicional a las 6 h.
+Usar 5σ sin memoria como referencia. Dar las mismas medidas para A, A+, cada umbral, enfriamientos de 1, 3 y 7 días y 2.000 sorteos con tantos silencios como A+ por ventana (semilla 0, como en `judge`).
 
-- Comparar por orden menos pérdidas, menos IDs retrasados y menos avisos sin anotar. Si el umbral gana o empata emitiendo igual o menos, **la memoria sobra**. Publicar cualquier diferencia de volumen. Si el ganador emite más o A+ empata emitiendo menos, queda sin resolver. Exigir que A+ gane sin emitir más que el control de umbral.
-- Descartar A+ si un enfriamiento de 1, 3 o 7 días la iguala o supera sin emitir más. Como control retrospectivo, sortear los mismos silencios por ventana como en `judge`, semilla 0. Recontar las tres medidas por sorteo. Exigir menos de 100/2.000 sorteos que igualen o mejoren las tres a la vez, siguiendo el diseño. El azar no corrige la búsqueda anterior.
+- Averías perdidas por ID. De las tres que perdió A en Mission1 (`id_2`, `id_8`, `id_108`), indicar cuáles vuelve a perder A+ y cuáles recupera. Listar aparte las pérdidas nuevas. Para cada aviso callado por la memoria indicar el precedente que lo silenció y si estaba sin anotar.
+- Retraso entre primeras emisiones por avería conservada. Dar número de retrasos, mediana y máximo de los positivos. A+ solo quita avisos. No puede adelantar ni añadir detecciones. Para el control, separar adelantos y detecciones nuevas. Estas carecen de retraso comparable y no compensan pérdidas.
+- Avisos sin anotar restantes y por 1.000 h válidas. Avisos totales por semana (168 × emitidos / horas válidas).
 
-## Alcance, coste y permiso
+## Permiso y coste
 
-Con averías independientes de igual riesgo, el límite binomial superior unilateral con confianza 95/100 y cero pérdidas es `1 − 0,05^(1/n)`. Con 0/35 admite unas 82/1.000 pérdidas reales y con 0/9 unas 283/1.000. Descartar 1/20 requiere al menos 59 avisadas sin pérdida. Hay concentración por clase y ventana. No sumar misiones ni contar dos veces una avería.
+Tras TSPulse, pedir permiso expreso para una sola ejecución en [Mission1](precedentes.md) y [Mission2](mission2.md). Aunque se mantienen el umbral de A y k, la respuesta es otra variante y el control usa nuevos umbrales.
 
-**Recomiendo no ejecutarla para autorizar silencios.** Solo serviría como diagnóstico. Tras TSPulse, pedir una excepción expresa al cierre de [Mission1](precedentes.md) y [Mission2](mission2.md). A conserva su umbral y no se cambia ningún k, pero la respuesta es otra variante y el control usa nuevos umbrales. Permiso solo para esta ejecución y controles, fijados en un commit antes de medir, sin reajustes.
+Prever 1–2 h de CPU y varios GB de RAM y disco, estimación basada en la [primera medición](entrenamiento.md). Verificar huellas de `channels/*.parquet`, `channels.csv`, `labels.csv` y `anomaly_types.csv`. Reconstruir las alarmas de GlobalSTD porque no se guardaron.
 
-Prever 1–2 h de CPU y varios GB de RAM y disco. Estimación basada en los [16 minutos y 2,2 GB anteriores](entrenamiento.md) y los 61 niveles, reutilizando puntuaciones por instante. Por misión se necesitan `channels/*.parquet`, `channels.csv`, `labels.csv` y `anomaly_types.csv`. Verificar huellas y regenerar rejillas. Las alarmas de GlobalSTD no se guardaron y hay que reconstruirlas. Conservar en local actividad, asociaciones, decisiones, respuestas, versiones, configuración, semilla, commit, tiempos y memoria.
+## Cambios antes de medir
+
+Neon confirmó las cifras y señaló problemas en el criterio de éxito, el ajuste cada 28 días y los empates. Pasamos a un diagnóstico con umbrales fijos y aclaramos cómo contar pérdidas y retrasos.
