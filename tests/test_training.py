@@ -613,3 +613,12 @@ def test_first_alert_export(tmp_path):
         own = matches[(matches.window == row.window) & (matches.detector == row.detector)]
         assert own[own.category == "anomaly"].event_id.nunique() == row.alerted_anomalies
         assert own[own.category == "rare"].event_id.nunique() == row.baseline_known_rares
+
+
+def test_scored_matches_do_not_rescue_a_fault_in_the_next_window():
+    # The fault spans hours 40 to 43. Only the decision at 41 belongs to its window.
+    before = small_window([40], start=10, end=42)
+    after = small_window([42], start=42, end=60)
+    assert training.scored_matches(before).event_id.tolist() == ["fault"]
+    assert after.window.matches.event_id.tolist() == ["fault"]
+    assert training.scored_matches(after).empty
