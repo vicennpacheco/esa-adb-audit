@@ -1,7 +1,11 @@
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
+
 from esa_audit.training_figure import (
+    _panel_svg,
+    _xy,
     load_training_panels,
     render_training_figure,
     write_training_figure,
@@ -87,3 +91,18 @@ def test_write_training_figure_generates_the_same_svg(tmp_path):
     assert output.read_text(encoding="utf-8") == render_training_figure(
         load_training_panels(results)
     )
+
+
+def test_points_and_grid_lines_share_one_scale():
+    mission1, _ = load_training_panels(ROOT / "docs" / "resultados")
+    root = ET.fromstring(_panel_wrapped(mission1))
+    x, y = _xy(_point(mission1, "True class"), mission1, 0)
+    lines = [line.attrib for line in root.iter("line") if line.attrib["class"] == "grid"]
+    heights = sorted({float(a["y1"]) for a in lines if a["y1"] == a["y2"]})
+    # 12/48 faults is 25%, so the point lies midway between the 20% and 30% lines.
+    assert y == pytest.approx((heights[2] + heights[3]) / 2, abs=0.1)
+    assert x == max(float(a["x1"]) for a in lines)
+
+
+def _panel_wrapped(panel):
+    return f"<svg>{_panel_svg(panel, 0)}</svg>"

@@ -26,6 +26,10 @@ text { font-family:system-ui,-apple-system,Segoe UI,sans-serif; fill:var(--fg); 
 .comparison { stroke:var(--muted); stroke-width:.8; opacity:.7; } .goal-line { stroke:var(--cooldown); stroke-dasharray:4 3; }
 </style></defs>"""
 
+LEFT, RIGHT = 50, 350
+PLOT_TOP, PLOT_BOTTOM = 42, 188
+MAX_LOST = 0.5  # The vertical axis stops at 50% of faults lost.
+
 
 @dataclass(frozen=True)
 class FigurePoint:
@@ -139,11 +143,15 @@ def load_training_panels(results_dir: Path) -> tuple[TrainingPanel, TrainingPane
     )
 
 
-def _xy(point: FigurePoint, panel: TrainingPanel, top: int) -> tuple[float, float]:
-    left, right, bottom = 50.0, 350.0, top + 188
-    x = left + point.avoided / panel.repeat_total * (right - left)
-    y = bottom - point.lost / panel.fault_total / 0.5 * 140
+def _place(avoided: float, lost: float, top: int) -> tuple[float, float]:
+    """Turn two fractions into a position. Points, ticks and goal must all use this scale."""
+    x = LEFT + avoided * (RIGHT - LEFT)
+    y = top + PLOT_BOTTOM - lost / MAX_LOST * (PLOT_BOTTOM - PLOT_TOP)
     return x, y
+
+
+def _xy(point: FigurePoint, panel: TrainingPanel, top: int) -> tuple[float, float]:
+    return _place(point.avoided / panel.repeat_total, point.lost / panel.fault_total, top)
 
 
 def _marker(point: FigurePoint, x: float, y: float, size: float = 1) -> str:
@@ -161,19 +169,20 @@ def _marker(point: FigurePoint, x: float, y: float, size: float = 1) -> str:
 
 def _point_label(point: FigurePoint, x: float, y: float, mission: str) -> str:
     offsets = {
-        "memory": (6, -8, "start"),
-        "focus": (6, -8, "start"),
-        "cooldown": (6, -5, "start"),
-        "oracle": (-6, -8, "end"),
-        "random_a": (-7, -10, "end"),
-        "random_f": (-6, 12, "end"),
+        "A": (6, -8, "start"),
+        "F": (6, -8, "start"),
+        "1d": (6, -5, "start"),
+        "True class": (-6, -8, "end"),
+        "Random mean (A)": (-6, 3, "end"),
+        "Random mean (F)": (0, -7, "middle"),
     }
-    label_kind = "random_a" if point.name.endswith("(A)") else "random_f"
-    dx, dy, anchor = offsets[label_kind if point.kind == "random" else point.kind]
-    if mission == "Mission2" and point.name == "A":
-        dx, dy, anchor = -5, -10, "end"
-    elif mission == "Mission2" and point.name.endswith("(A)"):
-        dx, dy, anchor = 9, -12, "start"
+    if mission == "Mission2":
+        offsets |= {
+            "A": (0, -8, "middle"),
+            "Random mean (A)": (6, -4, "start"),
+            "Random mean (F)": (7, 9, "start"),
+        }
+    dx, dy, anchor = offsets[point.name]
     label = {"Random mean (A)": "R-A", "Random mean (F)": "R-F"}.get(point.name, point.name)
     return (
         f'<text class="point-label" x="{x + dx:.1f}" y="{y + dy:.1f}" '
@@ -182,9 +191,8 @@ def _point_label(point: FigurePoint, x: float, y: float, mission: str) -> str:
 
 
 def _panel_svg(panel: TrainingPanel, top: int) -> str:
-    left, right, plot_top, plot_bottom = 50, 350, top + 42, top + 188
-    goal_x = left + 0.5 * (right - left)
-    goal_y = plot_bottom - (1 / panel.fault_total) / 0.5 * 140
+    left, right, plot_top, plot_bottom = LEFT, RIGHT, top + PLOT_TOP, top + PLOT_BOTTOM
+    goal_x, goal_y = _place(0.5, 1 / panel.fault_total, top)
     parts = [
         f'<text class="panel-title" x="18" y="{top + 17}">{panel.mission}</text>',
         f'<text class="note" x="18" y="{top + 32}">SMED · 1 h gap · 6 h wait</text>',
@@ -192,7 +200,7 @@ def _panel_svg(panel: TrainingPanel, top: int) -> str:
         f'<rect class="goal" x="{goal_x}" y="{goal_y:.1f}" width="{right - goal_x}" height="{plot_bottom - goal_y:.1f}"/>',
     ]
     for tick in (0, 25, 50, 75, 100):
-        x = left + tick * (right - left) / 100
+        x, _ = _place(tick / 100, 0, top)
         parts.extend(
             (
                 f'<line class="grid" x1="{x}" y1="{plot_top}" x2="{x}" y2="{plot_bottom}"/>',
@@ -200,7 +208,7 @@ def _panel_svg(panel: TrainingPanel, top: int) -> str:
             )
         )
     for tick in (0, 10, 20, 30, 40, 50):
-        y = plot_bottom - tick / 50 * (plot_bottom - plot_top)
+        _, y = _place(0, tick / 100, top)
         parts.extend(
             (
                 f'<line class="grid" x1="{left}" y1="{y:.1f}" x2="{right}" y2="{y:.1f}"/>',
@@ -239,13 +247,13 @@ def _panel_svg(panel: TrainingPanel, top: int) -> str:
         parts.append(_point_label(point, x, y, panel.mission))
     days = panel.valid_hours / panel.notifications / 24
     parts.append(
-        f'<text class="note" x="18" y="{top + 225}">Baseline: {panel.notifications:,} alerts / '
+        f'<text class="note" x="18" y="{top + 230}">Baseline: {panel.notifications:,} alerts / '
         f"{panel.valid_hours:,.0f} valid hours; 1 every {days:.1f} days</text>"
     )
     key_points = (points[0], points[4], points[1], points[5], points[2], points[3])
     for index, point in enumerate(key_points):
         col, row = index % 2, index // 2
-        x, y = 24 + col * 183, top + 247 + row * 14
+        x, y = 24 + col * 183, top + 250 + row * 14
         parts.append(_marker(point, x, y - 3, 0.7))
         name = {
             "A": "A",
@@ -268,14 +276,14 @@ def _fmt(value: float) -> str:
 def render_training_figure(panels: tuple[TrainingPanel, TrainingPanel]) -> str:
     """Render the accessible two-panel training comparison."""
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 735" width="100%" '
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 632" width="100%" '
         'height="auto" role="img" aria-label="Training results: neither memory reaches the goal '
         'of avoiding at least half of known-rare repetitions while losing no more than one fault.">'
-        f'{_STYLE}<rect class="bg" width="390" height="735"/>'
+        f'{_STYLE}<rect class="bg" width="390" height="632"/>'
         '<text class="title" x="18" y="22">Training: neither memory reaches the goal</text>'
-        f"{_panel_svg(panels[0], 32)}{_panel_svg(panels[1], 362)}"
-        '<rect class="goal" x="20" y="710" width="12" height="9"/>'
-        '<text class="note" x="39" y="719">Goal: at least 50% avoided; at most 1 fault lost</text>'
+        f"{_panel_svg(panels[0], 32)}{_panel_svg(panels[1], 322)}"
+        '<rect class="goal" x="20" y="610" width="12" height="9"/>'
+        '<text class="note" x="39" y="619">Goal: at least 50% avoided; at most 1 fault lost</text>'
         "</svg>\n"
     )
 

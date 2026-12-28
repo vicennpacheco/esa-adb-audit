@@ -61,21 +61,25 @@ In development. On `main`:
 
 Not done yet: connecting the guard to the test run, freezing the protocol, the single test run and the final report.
 
-The official GlobalSTD replica on Mission1 light detects 7 of 29 anomalies, the same as the published figure.
+The official GlobalSTD replica on Mission1 light, the benchmark's smaller set of channels, detects 7 of 29 anomalies, the same as the published figure.
 
 ## Results
 
 ![Training comparison of repeated alerts avoided and fault alerts lost in Mission1 and Mission2](docs/resultados/figura-principal.svg)
 
+The list under each plot gives repeats avoided, then faults lost. **A** and **F** are our two memories. **R-A** and **R-F** are the average of silencing the same number of alerts at random. **1d** stays silent for one day after each alert. **True class** is an ideal memory that knows the class of every event, which nobody has in practice.
+
 Regenerate the figure from the summary CSVs with `uv run python -m esa_audit.training_figure`.
 
-Mission1 has no alert fatigue in this detector setup, so its 48 alerted faults mainly show the risk of hiding faults; Mission2 is where repetitions matter, but SMED alerted only 13 faults. The one-day cooldown is the shortest fixed interval tested, a simple 24-hour baseline chosen without looking at its result.
+**On training data the memory does not meet its goal.** The goal is to avoid at least half of the repeated alerts, lose at most one fault, and be matched by fewer than 100 of 2,000 random silences.
 
-One of Mission2's 15 secondary transferred comparisons met all three criteria: F with GlobalSTD at a 6 h gap and wait avoided 56/104 repetitions, lost 1/12 alerted faults, and no random allocation matched it (0/2,000; [report](docs/resultados/mission2.md)). This does not change the conclusion: the preregistered primary comparison failed, F had already been abandoned in Mission1, and with only 12 alerted faults the 1/12 loss is compatible with an upper bound of 33.9%.
+SMED alerts only once every 17.6 days in Mission1, so its 48 alerted faults mainly show the risk of hiding faults. Repeated alerts matter in Mission2, but there SMED alerted on only 13 faults. The figure includes the one-day cooldown because it is the shortest one we tested.
+
+Three of the 48 comparisons met the goal, none of them a main one. All use the second memory (F) with GlobalSTD and a 6 h gap: two in [Mission1](docs/resultados/descriptor-v2.md) and one in [Mission2](docs/resultados/mission2.md). That detector alerted on only 21/53, 28/53 and 12/23 faults, and picking the best of many attempts afterwards would not be a fair test.
 
 There are no test results yet. They will appear here after the single test run.
 
-These are the main comparisons of each round (SMED detector, 1 h gap, 6 h wait):
+These are the main comparisons of each round (SMED detector; alerts less than 1 h apart are grouped, and the decision comes 6 h after the first one):
 
 | Round | Memory | Repeats avoided | Faults lost | Random silences as good |
 |---|---|---:|---:|---:|

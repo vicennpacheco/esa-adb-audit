@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 735" width="100%" height="auto" role="img" aria-label="Training results: neither memory reaches the goal of avoiding at least half of known-rare repetitions while losing no more than one fault."><defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" class="hatch-line"/></pattern><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 632" width="100%" height="auto" role="img" aria-label="Training results: neither memory reaches the goal of avoiding at least half of known-rare repetitions while losing no more than one fault."><defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" class="hatch-line"/></pattern><style>
 :root { --bg:#fff; --plot:#f8fafc; --fg:#0f172a; --muted:#475569; --grid:#cbd5e1; --memory:#0369a1; --focus:#7c3aed; --cooldown:#b45309; --oracle:#047857; --random:#475569; --goal:rgba(217,119,6,.18); --hatch-color:rgba(217,119,6,.45); }
 @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --plot:#161b22; --fg:#f0f6fc; --muted:#9ca3af; --grid:#30363d; --memory:#38bdf8; --focus:#c4b5fd; --cooldown:#fbbf24; --oracle:#34d399; --random:#cbd5e1; --goal:rgba(251,191,36,.14); --hatch-color:rgba(251,191,36,.55); } }
 text { font-family:system-ui,-apple-system,Segoe UI,sans-serif; fill:var(--fg); }
@@ -12,10 +12,10 @@ text { font-family:system-ui,-apple-system,Segoe UI,sans-serif; fill:var(--fg); 
 .oracle { fill:var(--oracle); } .memory,.focus,.cooldown,.oracle { stroke:var(--fg); stroke-width:1; }
 .random { stroke:var(--random); stroke-width:1.8; stroke-linecap:round; }
 .comparison { stroke:var(--muted); stroke-width:.8; opacity:.7; } .goal-line { stroke:var(--cooldown); stroke-dasharray:4 3; }
-</style></defs><rect class="bg" width="390" height="735"/><text class="title" x="18" y="22">Training: neither memory reaches the goal</text><text class="panel-title" x="18" y="49">Mission1</text>
+</style></defs><rect class="bg" width="390" height="632"/><text class="title" x="18" y="22">Training: neither memory reaches the goal</text><text class="panel-title" x="18" y="49">Mission1</text>
 <text class="note" x="18" y="64">SMED · 1 h gap · 6 h wait</text>
 <rect class="plot" x="50" y="74" width="300" height="146"/>
-<rect class="goal" x="200.0" y="214.2" width="150.0" height="5.8"/>
+<rect class="goal" x="200.0" y="213.9" width="150.0" height="6.1"/>
 <line class="grid" x1="50.0" y1="74" x2="50.0" y2="220"/>
 <text class="tick" x="50.0" y="232" text-anchor="middle">0%</text>
 <line class="grid" x1="125.0" y1="74" x2="125.0" y2="220"/>
@@ -39,89 +39,89 @@ text { font-family:system-ui,-apple-system,Segoe UI,sans-serif; fill:var(--fg); 
 <line class="grid" x1="50" y1="74.0" x2="350" y2="74.0"/>
 <text class="tick" x="45" y="77.0" text-anchor="end">50%</text>
 <line class="goal-line" x1="200.0" y1="74" x2="200.0" y2="220"/>
-<line class="goal-line" x1="50" y1="214.2" x2="350" y2="214.2"/>
+<line class="goal-line" x1="50" y1="213.9" x2="350" y2="213.9"/>
 <text class="axis-label" x="200.0" y="247" text-anchor="middle">Repeated alerts avoided (%)</text>
 <text class="axis-label" x="10" y="147.0" text-anchor="middle" transform="rotate(-90 10 147.0)">Faults lost (%)</text>
-<line class="comparison" x1="110.0" y1="208.3" x2="75.3" y2="192.9"/>
-<line class="comparison" x1="182.0" y1="196.7" x2="93.5" y2="173.7"/>
-<g aria-label="A"><circle class="memory" cx="110.0" cy="208.3" r="4.0"/><title>A: 5/25 avoided, 2/48 faults lost</title></g>
-<text class="point-label" x="116.0" y="200.3" text-anchor="start">A</text>
-<g aria-label="F"><path class="focus" d="M182.0,192.7 l-4.0,8.0 h8.0 z"/><title>F: 11/25 avoided, 4/48 faults lost</title></g>
-<text class="point-label" x="188.0" y="188.7" text-anchor="start">F</text>
+<line class="comparison" x1="110.0" y1="207.8" x2="75.3" y2="191.7"/>
+<line class="comparison" x1="182.0" y1="195.7" x2="93.5" y2="171.8"/>
+<g aria-label="A"><circle class="memory" cx="110.0" cy="207.8" r="4.0"/><title>A: 5/25 avoided, 2/48 faults lost</title></g>
+<text class="point-label" x="116.0" y="199.8" text-anchor="start">A</text>
+<g aria-label="F"><path class="focus" d="M182.0,191.7 l-4.0,8.0 h8.0 z"/><title>F: 11/25 avoided, 4/48 faults lost</title></g>
+<text class="point-label" x="188.0" y="187.7" text-anchor="start">F</text>
 <g aria-label="1d"><rect class="cooldown" x="71.0" y="217.0" width="6.0" height="6.0"/><title>1d: 2/25 avoided, 0/48 faults lost</title></g>
 <text class="point-label" x="80.0" y="215.0" text-anchor="start">1d</text>
-<g aria-label="True class"><path class="oracle" d="M350.0,146.0 l4.0,4.0 l-4.0,4.0 l-4.0,-4.0 z"/><title>True class: 25/25 avoided, 12/48 faults lost</title></g>
-<text class="point-label" x="344.0" y="142.0" text-anchor="end">True class</text>
-<g aria-label="Random mean (A)"><path class="random" d="M72.3,192.9 h6.0 M75.3,189.9 v6.0"/><title>Random mean (A): 2.1075/25 avoided, 4.6465/48 faults lost</title></g>
-<text class="point-label" x="68.3" y="182.9" text-anchor="end">R-A</text>
-<g aria-label="Random mean (F)"><path class="random" d="M90.5,173.7 h6.0 M93.5,170.7 v6.0"/><title>Random mean (F): 3.629/25 avoided, 7.93/48 faults lost</title></g>
-<text class="point-label" x="87.5" y="185.7" text-anchor="end">R-F</text>
-<text class="note" x="18" y="257">Baseline: 135 alerts / 56,960 valid hours; 1 every 17.6 days</text>
-<circle class="memory" cx="24.0" cy="276.0" r="2.8"/>
-<text class="key-label" x="32" y="279">A 5/25, 2/48</text>
-<path class="random" d="M204.9,276.0 h4.2 M207.0,273.9 v4.2"/>
-<text class="key-label" x="215" y="279">R-A mean 2.11/25, 4.65/48</text>
-<path class="focus" d="M24.0,287.2 l-2.8,5.6 h5.6 z"/>
-<text class="key-label" x="32" y="293">F (outlier channels) 11/25, 4/48</text>
-<path class="random" d="M204.9,290.0 h4.2 M207.0,287.9 v4.2"/>
-<text class="key-label" x="215" y="293">R-F mean 3.63/25, 7.93/48</text>
-<rect class="cooldown" x="21.9" y="301.9" width="4.2" height="4.2"/>
-<text class="key-label" x="32" y="307">1d cooldown 2/25, 0/48</text>
-<path class="oracle" d="M207.0,301.2 l2.8,2.8 l-2.8,2.8 l-2.8,-2.8 z"/>
-<text class="key-label" x="215" y="307">True class 25/25, 12/48</text><text class="panel-title" x="18" y="379">Mission2</text>
-<text class="note" x="18" y="394">SMED · 1 h gap · 6 h wait</text>
-<rect class="plot" x="50" y="404" width="300" height="146"/>
-<rect class="goal" x="200.0" y="528.5" width="150.0" height="21.5"/>
-<line class="grid" x1="50.0" y1="404" x2="50.0" y2="550"/>
-<text class="tick" x="50.0" y="562" text-anchor="middle">0%</text>
-<line class="grid" x1="125.0" y1="404" x2="125.0" y2="550"/>
-<text class="tick" x="125.0" y="562" text-anchor="middle">25%</text>
-<line class="grid" x1="200.0" y1="404" x2="200.0" y2="550"/>
-<text class="tick" x="200.0" y="562" text-anchor="middle">50%</text>
-<line class="grid" x1="275.0" y1="404" x2="275.0" y2="550"/>
-<text class="tick" x="275.0" y="562" text-anchor="middle">75%</text>
-<line class="grid" x1="350.0" y1="404" x2="350.0" y2="550"/>
-<text class="tick" x="350.0" y="562" text-anchor="middle">100%</text>
-<line class="grid" x1="50" y1="550.0" x2="350" y2="550.0"/>
-<text class="tick" x="45" y="553.0" text-anchor="end">0%</text>
-<line class="grid" x1="50" y1="520.8" x2="350" y2="520.8"/>
-<text class="tick" x="45" y="523.8" text-anchor="end">10%</text>
-<line class="grid" x1="50" y1="491.6" x2="350" y2="491.6"/>
-<text class="tick" x="45" y="494.6" text-anchor="end">20%</text>
-<line class="grid" x1="50" y1="462.4" x2="350" y2="462.4"/>
-<text class="tick" x="45" y="465.4" text-anchor="end">30%</text>
-<line class="grid" x1="50" y1="433.2" x2="350" y2="433.2"/>
-<text class="tick" x="45" y="436.2" text-anchor="end">40%</text>
-<line class="grid" x1="50" y1="404.0" x2="350" y2="404.0"/>
-<text class="tick" x="45" y="407.0" text-anchor="end">50%</text>
-<line class="goal-line" x1="200.0" y1="404" x2="200.0" y2="550"/>
-<line class="goal-line" x1="50" y1="528.5" x2="350" y2="528.5"/>
-<text class="axis-label" x="200.0" y="577" text-anchor="middle">Repeated alerts avoided (%)</text>
-<text class="axis-label" x="10" y="477.0" text-anchor="middle" transform="rotate(-90 10 477.0)">Faults lost (%)</text>
-<line class="comparison" x1="53.3" y1="550.0" x2="63.8" y2="540.8"/>
-<line class="comparison" x1="209.0" y1="463.8" x2="204.7" y2="487.0"/>
-<g aria-label="A"><circle class="memory" cx="53.3" cy="550.0" r="4.0"/><title>A: 2/183 avoided, 0/13 faults lost</title></g>
-<text class="point-label" x="48.3" y="540.0" text-anchor="end">A</text>
-<g aria-label="F"><path class="focus" d="M209.0,459.8 l-4.0,8.0 h8.0 z"/><title>F: 97/183 avoided, 4/13 faults lost</title></g>
-<text class="point-label" x="215.0" y="455.8" text-anchor="start">F</text>
-<g aria-label="1d"><rect class="cooldown" x="106.0" y="482.4" width="6.0" height="6.0"/><title>1d: 36/183 avoided, 3/13 faults lost</title></g>
-<text class="point-label" x="115.0" y="480.4" text-anchor="start">1d</text>
-<g aria-label="True class"><path class="oracle" d="M333.6,546.0 l4.0,4.0 l-4.0,4.0 l-4.0,-4.0 z"/><title>True class: 173/183 avoided, 0/13 faults lost</title></g>
-<text class="point-label" x="327.6" y="542.0" text-anchor="end">True class</text>
-<g aria-label="Random mean (A)"><path class="random" d="M60.8,540.8 h6.0 M63.8,537.8 v6.0"/><title>Random mean (A): 8.448/183 avoided, 0.428/13 faults lost</title></g>
-<text class="point-label" x="72.8" y="528.8" text-anchor="start">R-A</text>
-<g aria-label="Random mean (F)"><path class="random" d="M201.7,487.0 h6.0 M204.7,484.0 v6.0"/><title>Random mean (F): 94.374/183 avoided, 2.9245/13 faults lost</title></g>
-<text class="point-label" x="198.7" y="499.0" text-anchor="end">R-F</text>
-<text class="note" x="18" y="587">Baseline: 296 alerts / 13,152 valid hours; 1 every 1.9 days</text>
-<circle class="memory" cx="24.0" cy="606.0" r="2.8"/>
-<text class="key-label" x="32" y="609">A 2/183, 0/13</text>
-<path class="random" d="M204.9,606.0 h4.2 M207.0,603.9 v4.2"/>
-<text class="key-label" x="215" y="609">R-A mean 8.45/183, 0.43/13</text>
-<path class="focus" d="M24.0,617.2 l-2.8,5.6 h5.6 z"/>
-<text class="key-label" x="32" y="623">F (outlier channels) 97/183, 4/13</text>
-<path class="random" d="M204.9,620.0 h4.2 M207.0,617.9 v4.2"/>
-<text class="key-label" x="215" y="623">R-F mean 94.37/183, 2.92/13</text>
-<rect class="cooldown" x="21.9" y="631.9" width="4.2" height="4.2"/>
-<text class="key-label" x="32" y="637">1d cooldown 36/183, 3/13</text>
-<path class="oracle" d="M207.0,631.2 l2.8,2.8 l-2.8,2.8 l-2.8,-2.8 z"/>
-<text class="key-label" x="215" y="637">True class 173/183, 0/13</text><rect class="goal" x="20" y="710" width="12" height="9"/><text class="note" x="39" y="719">Goal: at least 50% avoided; at most 1 fault lost</text></svg>
+<g aria-label="True class"><path class="oracle" d="M350.0,143.0 l4.0,4.0 l-4.0,4.0 l-4.0,-4.0 z"/><title>True class: 25/25 avoided, 12/48 faults lost</title></g>
+<text class="point-label" x="344.0" y="139.0" text-anchor="end">True class</text>
+<g aria-label="Random mean (A)"><path class="random" d="M72.3,191.7 h6.0 M75.3,188.7 v6.0"/><title>Random mean (A): 2.1075/25 avoided, 4.6465/48 faults lost</title></g>
+<text class="point-label" x="69.3" y="194.7" text-anchor="end">R-A</text>
+<g aria-label="Random mean (F)"><path class="random" d="M90.5,171.8 h6.0 M93.5,168.8 v6.0"/><title>Random mean (F): 3.629/25 avoided, 7.93/48 faults lost</title></g>
+<text class="point-label" x="93.5" y="164.8" text-anchor="middle">R-F</text>
+<text class="note" x="18" y="262">Baseline: 135 alerts / 56,960 valid hours; 1 every 17.6 days</text>
+<circle class="memory" cx="24.0" cy="279.0" r="2.8"/>
+<text class="key-label" x="32" y="282">A 5/25, 2/48</text>
+<path class="random" d="M204.9,279.0 h4.2 M207.0,276.9 v4.2"/>
+<text class="key-label" x="215" y="282">R-A mean 2.11/25, 4.65/48</text>
+<path class="focus" d="M24.0,290.2 l-2.8,5.6 h5.6 z"/>
+<text class="key-label" x="32" y="296">F (outlier channels) 11/25, 4/48</text>
+<path class="random" d="M204.9,293.0 h4.2 M207.0,290.9 v4.2"/>
+<text class="key-label" x="215" y="296">R-F mean 3.63/25, 7.93/48</text>
+<rect class="cooldown" x="21.9" y="304.9" width="4.2" height="4.2"/>
+<text class="key-label" x="32" y="310">1d cooldown 2/25, 0/48</text>
+<path class="oracle" d="M207.0,304.2 l2.8,2.8 l-2.8,2.8 l-2.8,-2.8 z"/>
+<text class="key-label" x="215" y="310">True class 25/25, 12/48</text><text class="panel-title" x="18" y="339">Mission2</text>
+<text class="note" x="18" y="354">SMED · 1 h gap · 6 h wait</text>
+<rect class="plot" x="50" y="364" width="300" height="146"/>
+<rect class="goal" x="200.0" y="487.5" width="150.0" height="22.5"/>
+<line class="grid" x1="50.0" y1="364" x2="50.0" y2="510"/>
+<text class="tick" x="50.0" y="522" text-anchor="middle">0%</text>
+<line class="grid" x1="125.0" y1="364" x2="125.0" y2="510"/>
+<text class="tick" x="125.0" y="522" text-anchor="middle">25%</text>
+<line class="grid" x1="200.0" y1="364" x2="200.0" y2="510"/>
+<text class="tick" x="200.0" y="522" text-anchor="middle">50%</text>
+<line class="grid" x1="275.0" y1="364" x2="275.0" y2="510"/>
+<text class="tick" x="275.0" y="522" text-anchor="middle">75%</text>
+<line class="grid" x1="350.0" y1="364" x2="350.0" y2="510"/>
+<text class="tick" x="350.0" y="522" text-anchor="middle">100%</text>
+<line class="grid" x1="50" y1="510.0" x2="350" y2="510.0"/>
+<text class="tick" x="45" y="513.0" text-anchor="end">0%</text>
+<line class="grid" x1="50" y1="480.8" x2="350" y2="480.8"/>
+<text class="tick" x="45" y="483.8" text-anchor="end">10%</text>
+<line class="grid" x1="50" y1="451.6" x2="350" y2="451.6"/>
+<text class="tick" x="45" y="454.6" text-anchor="end">20%</text>
+<line class="grid" x1="50" y1="422.4" x2="350" y2="422.4"/>
+<text class="tick" x="45" y="425.4" text-anchor="end">30%</text>
+<line class="grid" x1="50" y1="393.2" x2="350" y2="393.2"/>
+<text class="tick" x="45" y="396.2" text-anchor="end">40%</text>
+<line class="grid" x1="50" y1="364.0" x2="350" y2="364.0"/>
+<text class="tick" x="45" y="367.0" text-anchor="end">50%</text>
+<line class="goal-line" x1="200.0" y1="364" x2="200.0" y2="510"/>
+<line class="goal-line" x1="50" y1="487.5" x2="350" y2="487.5"/>
+<text class="axis-label" x="200.0" y="537" text-anchor="middle">Repeated alerts avoided (%)</text>
+<text class="axis-label" x="10" y="437.0" text-anchor="middle" transform="rotate(-90 10 437.0)">Faults lost (%)</text>
+<line class="comparison" x1="53.3" y1="510.0" x2="63.8" y2="500.4"/>
+<line class="comparison" x1="209.0" y1="420.2" x2="204.7" y2="444.3"/>
+<g aria-label="A"><circle class="memory" cx="53.3" cy="510.0" r="4.0"/><title>A: 2/183 avoided, 0/13 faults lost</title></g>
+<text class="point-label" x="53.3" y="502.0" text-anchor="middle">A</text>
+<g aria-label="F"><path class="focus" d="M209.0,416.2 l-4.0,8.0 h8.0 z"/><title>F: 97/183 avoided, 4/13 faults lost</title></g>
+<text class="point-label" x="215.0" y="412.2" text-anchor="start">F</text>
+<g aria-label="1d"><rect class="cooldown" x="106.0" y="439.6" width="6.0" height="6.0"/><title>1d: 36/183 avoided, 3/13 faults lost</title></g>
+<text class="point-label" x="115.0" y="437.6" text-anchor="start">1d</text>
+<g aria-label="True class"><path class="oracle" d="M333.6,506.0 l4.0,4.0 l-4.0,4.0 l-4.0,-4.0 z"/><title>True class: 173/183 avoided, 0/13 faults lost</title></g>
+<text class="point-label" x="327.6" y="502.0" text-anchor="end">True class</text>
+<g aria-label="Random mean (A)"><path class="random" d="M60.8,500.4 h6.0 M63.8,497.4 v6.0"/><title>Random mean (A): 8.448/183 avoided, 0.428/13 faults lost</title></g>
+<text class="point-label" x="69.8" y="496.4" text-anchor="start">R-A</text>
+<g aria-label="Random mean (F)"><path class="random" d="M201.7,444.3 h6.0 M204.7,441.3 v6.0"/><title>Random mean (F): 94.374/183 avoided, 2.9245/13 faults lost</title></g>
+<text class="point-label" x="211.7" y="453.3" text-anchor="start">R-F</text>
+<text class="note" x="18" y="552">Baseline: 296 alerts / 13,152 valid hours; 1 every 1.9 days</text>
+<circle class="memory" cx="24.0" cy="569.0" r="2.8"/>
+<text class="key-label" x="32" y="572">A 2/183, 0/13</text>
+<path class="random" d="M204.9,569.0 h4.2 M207.0,566.9 v4.2"/>
+<text class="key-label" x="215" y="572">R-A mean 8.45/183, 0.43/13</text>
+<path class="focus" d="M24.0,580.2 l-2.8,5.6 h5.6 z"/>
+<text class="key-label" x="32" y="586">F (outlier channels) 97/183, 4/13</text>
+<path class="random" d="M204.9,583.0 h4.2 M207.0,580.9 v4.2"/>
+<text class="key-label" x="215" y="586">R-F mean 94.37/183, 2.92/13</text>
+<rect class="cooldown" x="21.9" y="594.9" width="4.2" height="4.2"/>
+<text class="key-label" x="32" y="600">1d cooldown 36/183, 3/13</text>
+<path class="oracle" d="M207.0,594.2 l2.8,2.8 l-2.8,2.8 l-2.8,-2.8 z"/>
+<text class="key-label" x="215" y="600">True class 173/183, 0/13</text><rect class="goal" x="20" y="610" width="12" height="9"/><text class="note" x="39" y="619">Goal: at least 50% avoided; at most 1 fault lost</text></svg>
