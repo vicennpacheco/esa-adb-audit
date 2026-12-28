@@ -242,29 +242,60 @@ def test_each_condition_has_its_own_limit(hit, only_normal, passes):
     ]
 
 
-def test_the_known_figures_are_those_of_the_protocol():
-    assert script.EXPECTED == {
-        "rares": 160,
-        "rare_alerts": 157,
-        "faults": 13,
-        "recent_hit": 117,
-        "any_hit": 114,
-    }
+def test_the_known_figures_are_those_of_the_table_of_the_protocol():
+    text = (RESULTS / "tspulse-mission2-protocolo.md").read_text("utf8")
+    names = {"**Todos**": "all", "Otras 7 clases": "other"}
+    names |= {f"Clase {n}": f"class_{n}" for n in (19, 30, 20, 18)}
+    seen = {}
+    for line in text.splitlines():
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if line.startswith("|") and cells[0] in names and len(cells) == 4:
+            values = [cell.strip("*").replace(",", ".").split("/") for cell in cells[1:]]
+            hits = [float(value) for value, _ in values]
+            seen[names[cells[0]]] = [int(values[0][1]), *hits]
+    assert seen == {name: script.EXPECTED[name] for name in names.values()}
+    assert "| **Averías con solo casos normales** | 13/13 | 6/13 | 10,22/13 |" in text
+    ends = ["faults", "recent_only_normal", "any_only_normal", "chance_only_normal"]
+    assert [script.EXPECTED[name] for name in ends] == [13, 13, 6, 10.22]
+    assert (script.EXPECTED["rares"], script.EXPECTED["rare_alerts"]) == (160, 157)
 
 
-@pytest.mark.parametrize("name", list(script.EXPECTED))
+NAMES = ["rares", "rare_alerts", "faults", "recent_only_normal", "any_only_normal"]
+
+
+@pytest.mark.parametrize("name", [*NAMES, "chance_only_normal", "all", "other"])
 def test_a_control_that_does_not_match_stops_before_looking_at_tspulse(name, capsys):
     case = shared_alert()
     expected = script.known_figures(script.controls(case))
     assert expected["rare_alerts"] == 2 and expected["rares"] == 3
-    expected[name] += 1
+    assert expected["all"][:3] == expected["other"][:3]
+    if name in ("all", "other"):
+        expected[name][1] += 1
+    else:
+        expected[name] += 1
 
     def forbidden(*_):
         pytest.fail("It looked at the vectors")
 
     with pytest.raises(ValueError, match=f"{name}: "):
-        script.run([case], forbidden, expected=expected, repeats=1)
+        script.run([case], forbidden, expected=expected, reserve=forbidden, repeats=1)
     assert capsys.readouterr().out == ""
+
+
+def test_the_measurement_is_reserved_before_looking_at_the_vectors():
+    case = shared_alert()
+
+    def reserve():
+        raise FileExistsError
+
+    with pytest.raises(FileExistsError):
+        script.run(
+            [case],
+            lambda *_: pytest.fail("It looked at the vectors"),
+            expected=script.known_figures(script.controls(case)),
+            reserve=reserve,
+            repeats=1,
+        )
 
 
 # Every step of Mission2, one after another, with a made-up model.
@@ -283,7 +314,7 @@ def dataset(tmp_path_factory):
     return data
 
 
-FIGURES = {"rares": 2, "rare_alerts": 2, "faults": 2, "recent_hit": 2, "any_hit": 2}
+FIGURES = {"rares": 2, "rare_alerts": 2, "faults": 2, "any_only_normal": 0}
 
 
 @pytest.fixture
@@ -333,9 +364,10 @@ def test_every_step_runs_in_order(steps, tmp_path, monkeypatch, capsys):
 
     capsys.readouterr()
     with monkeypatch.context() as patch:
-        patch.setattr(script, "EXPECTED", FIGURES | {"recent_hit": 1})
-        with pytest.raises(ValueError, match="recent_hit"):
+        patch.setattr(script, "EXPECTED", FIGURES | {"any_only_normal": 1})
+        with pytest.raises(ValueError, match="any_only_normal"):
             go("medir", "--out", str(out))
+    assert not (folder / "medida.json").exists()  # Nothing was seen: it can be measured.
     assert capsys.readouterr().out == ""
     assert not list(tmp_path.glob("out*"))
 
@@ -354,8 +386,12 @@ def test_every_step_runs_in_order(steps, tmp_path, monkeypatch, capsys):
     assert note["origins"][window]["smed_note"]["commit"] == "abc"
 
     before = {path: path.read_bytes() for path in out.iterdir()}
-    with pytest.raises(SystemExit):
-        go("medir", "--out", str(out))
+    for name in ("out", "another"):  # Another name does not give a second chance.
+        with pytest.raises(SystemExit):
+            go("medir", "--out", str(tmp_path / name))
+        assert "already measured" in capsys.readouterr().err
+    assert not (tmp_path / "another").exists()
+    assert "invented" not in pd.read_csv(out / "eventos.csv")
     assert {path: path.read_bytes() for path in out.iterdir()} == before
 
 
@@ -382,11 +418,25 @@ def test_the_rehearsal_runs_without_telemetry_and_says_so(steps, tmp_path, datas
     go("medir", "--out", str(tmp_path / "out"))
     assert capsys.readouterr().out.startswith("REHEARSAL")
     assert json.loads((tmp_path / "out" / "run.json").read_text("utf8"))["invented"]
+    assert all(pd.read_csv(path).invented.all() for path in (tmp_path / "out").glob("*.csv"))
     summary = pd.read_csv(tmp_path / "out" / "resumen.csv").set_index("variant")
     # One alert and one example of each window. The controls do not notice.
     lost = summary[["alerts_without_descriptor", "examples_without_descriptor"]]
     assert (lost == 2).all(axis=None)
     assert (summary[["recent_hit", "any_hit"]] == 2).all(axis=None)
+
+
+def test_a_grid_that_does_not_say_whether_it_is_real_is_refused(steps, tmp_path):
+    go, folder = steps
+    go("preparar")
+    go("encode")
+    go("encode", "--check")
+    path = folder / "rejilla" / "run.json"
+    note = json.loads(path.read_text("utf8"))
+    assert note.pop("invented") is False
+    path.write_text(json.dumps(note), "utf8")
+    with pytest.raises(ValueError, match="whether it is real"):
+        go("medir", "--out", str(tmp_path / "out"))
 
 
 def test_the_grid_of_the_other_mission_is_refused(steps):

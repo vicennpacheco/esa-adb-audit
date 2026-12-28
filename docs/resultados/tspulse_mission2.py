@@ -31,7 +31,21 @@ from esa_audit.precedents import (
 from esa_audit.training import MISSIONS, git
 
 # What the rehearsal without telemetry already found. Anything else means that there is an error.
-EXPECTED = {"rares": 160, "rare_alerts": 157, "faults": 13, "recent_hit": 117, "any_hit": 114}
+EXPECTED = {
+    "rares": 160,
+    "rare_alerts": 157,
+    "faults": 13,
+    "recent_only_normal": 13,
+    "any_only_normal": 6,
+    "chance_only_normal": 10.22,
+    # Rares, hits of the calendar, hits of any kind and hits by chance.
+    "all": [160, 117, 114, 79.75],
+    "class_19": [94, 85, 84, 54.21],
+    "class_30": [27, 8, 6, 6.2],
+    "class_20": [22, 18, 18, 13.05],
+    "class_18": [9, 4, 4, 6.05],
+    "other": [8, 2, 2, 0.24],
+}
 ENOUGH_HITS = 133  # Condition a: ten points more than the calendar, 117 + 16.
 MOST_ONLY_NORMAL = 1  # Condition b: 15 % of 13 anomalies.
 MAIN_CLASS = "class_19"
@@ -74,25 +88,31 @@ def scored_rares(events: pd.DataFrame) -> pd.DataFrame:
     return events[(events.category == "rare") & events.clear.astype(bool)]
 
 
-def known_figures(events: pd.DataFrame) -> dict[str, int]:
-    """Count what does not depend on the signal."""
-    rares = scored_rares(events)
-    return {
+def known_figures(events: pd.DataFrame) -> dict[str, object]:
+    """Count what does not depend on the signal: the table of the protocol."""
+    rares, faults = scored_rares(events), events[events.category == "anomaly"]
+    figures = {
         "rares": len(rares),
         "rare_alerts": len(rares.drop_duplicates(ALERT)),
-        "faults": int((events.category == "anomaly").sum()),
-        "recent_hit": int(rares.recent_hit.sum()),
-        "any_hit": int(rares.any_hit.sum()),
+        "faults": len(faults),
+        "recent_only_normal": int(faults.recent_only_normal.sum()),
+        "any_only_normal": int(faults.any_only_normal.sum()),
+        "chance_only_normal": round(float(faults.chance_only_normal.sum()), 2),
     }
+    named = rares.event_class.where(rares.event_class.isin(list(EXPECTED)), "other")
+    for name, own in [("all", rares), *rares.groupby(named)]:
+        hits = [int(own.recent_hit.sum()), int(own.any_hit.sum())]
+        figures[name] = [len(own), *hits, round(float(own.chance_hit.sum()), 2)]
+    return figures
 
 
-def check_figures(events: pd.DataFrame, expected: Mapping[str, int]) -> None:
+def check_figures(events: pd.DataFrame, expected: Mapping[str, object]) -> None:
     """Stop if the controls do not give the figures of the protocol."""
     found = known_figures(events)
     wrong = [
-        f"{name}: {found[name]}, not {expected[name]}"
+        f"{name}: {found.get(name)}, not {expected[name]}"
         for name in expected
-        if found[name] != expected[name]
+        if found.get(name) != expected[name]
     ]
     if wrong:
         raise ValueError(f"There is an error, so TSPulse was not scored. {'; '.join(wrong)}")
@@ -239,12 +259,17 @@ def run(
     cases: Sequence[Case],
     vectors_of: Callable[[Case, str], Shapes],
     *,
-    expected: Mapping[str, int],
+    expected: Mapping[str, object],
+    reserve: Callable[[], None] = lambda: None,
     repeats: int = REPEATS,
 ) -> dict[str, pd.DataFrame]:
-    """Check the controls and only then score TSPulse and, just to describe it, A."""
+    """Check the controls and only then score TSPulse and, just to describe it, A.
+
+    `reserve` notes that the only measurement has begun, before anything is scored.
+    """
     known = {case.name: controls(case) for case in cases}
     check_figures(pd.concat(known.values()), expected)
+    reserve()
 
     events, panels, seen, rows = [], [], [], []
     for variant in ("TSPulse", "A"):
@@ -301,7 +326,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     final = steps.add_parser("medir", help="measure once")
     final.add_argument("--out", type=Path, required=True, help="new folder for the tables")
     args = parser.parse_args(argv)
+    mark = args.folder / "medida.json"
     if args.step == "medir":
+        if mark.exists():
+            parser.error(f"These descriptors were already measured: see {mark}")
         partial = args.out.with_name(args.out.name + ".partial")
         if args.out.exists() or partial.exists():
             parser.error(f"There is already a measurement in {args.out} or in {partial}")
@@ -320,10 +348,19 @@ def main(argv: Sequence[str] | None = None) -> None:
         return shapes[case.name] if variant == "TSPulse" else case.vectors("A")
 
     grid = json.loads((args.folder / "rejilla" / "run.json").read_text(encoding="utf8"))
-    invented = grid.get("invented", False)  # ensayo_descriptores_mission2.py says so.
+    if "invented" not in grid:
+        raise ValueError("The grid does not say whether it is real. Prepare it again")
+    invented = grid["invented"]  # ensayo_descriptores_mission2.py invents them.
     if invented:
         print("REHEARSAL: these vectors are invented")
-    tables = run(cases, vectors_of, expected=EXPECTED)
+
+    def reserve() -> None:
+        with mark.open("x", encoding="utf8") as file:  # It fails if it already exists.
+            json.dump({"commit": commit, "out": str(args.out), "invented": invented}, file)
+
+    tables = run(cases, vectors_of, expected=EXPECTED, reserve=reserve)
+    if invented:
+        tables = {name: table.assign(invented=True) for name, table in tables.items()}
     # The folder gets its name at the end: one that has it is always complete.
     partial.mkdir(parents=True)
     for name in ("paneles", "casos"):  # Too long to print, which is what `save` does.

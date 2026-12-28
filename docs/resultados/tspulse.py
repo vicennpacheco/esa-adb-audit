@@ -85,7 +85,7 @@ def build_grid(source: Path, channels: list[str], folder: Path, name: str = "mis
         hashes=hashes,
     )
     note = {"parameters": grid_parameters(channels, name), "channels_sha256": hashes}
-    note["grid_sha256"] = sha256_file(folder / "grid.npy")
+    note |= {"grid_sha256": sha256_file(folder / "grid.npy"), "invented": False}
     (folder / "run.json").write_text(json.dumps(note, indent=2), encoding="utf8")
 
 

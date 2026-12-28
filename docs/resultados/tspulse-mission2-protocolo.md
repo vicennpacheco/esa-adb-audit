@@ -126,3 +126,11 @@ Escritas después de programar y antes de medir. Tampoco cambian ningún listón
 - **La tolerancia de 1e-9 solo sirve para poner antes la avería.** Entre dos casos del mismo tipo va antes el más cercano, aunque sea por menos de 1e-9; si la distancia es idéntica, el que entró antes en la memoria. Se publica en cuántos avisos el tercer caso y el cuarto quedan a 1e-9 o menos, porque ahí el empate decide.
 - **La rejilla empieza el 2000-01-01,** el día en que empieza la telemetría de Mission2, así que no deja nada fuera. Como en Mission1, si falta una muestra se mantiene el último valor conocido del canal.
 - **El [recuento del director](recuento-tspulse-mission2.py)** no usa el código del proyecto. Con señales inventadas da los mismos casos, en el mismo orden, que el [programa principal](tspulse_mission2.py) en los 173 eventos (160 raros y 13 averías). Se comprobó con todos los descriptores, quitando 5 avisos y 5 casos por ventana, y con señales de solo cuatro valores para provocar empates.
+
+### Protecciones añadidas tras la revisión del código
+Astra revisó los dos programas y calculó el resultado por su cuenta con señales inventadas: coincidieron los tres. Pidió proteger mejor la medición única:
+
+- **Se comprueba la tabla entera** de «Qué sabemos ya», también por clase, con el azar y las averías. Si cambia una sola cifra, los dos programas se paran antes de contar TSPulse.
+- **Solo se mide una vez por carpeta de vectores.** El programa deja una marca, `medida.json`, después de comprobar los controles y antes de contar. Cambiar el nombre del resultado no permite repetir.
+- **Lo inventado se dice siempre:** en pantalla, en `run.json` y en cada tabla. Si una carpeta no dice si es real, no se mide.
+- **El recuento del director vuelve a deducir los avisos y los casos pasados** a partir de las alarmas y las etiquetas, y se para si los vectores describen otros. Con señales reales no cuenta TSPulse hasta que exista la medición.

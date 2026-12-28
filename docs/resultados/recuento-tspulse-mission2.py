@@ -1,7 +1,9 @@
 """Independent count for tspulse-mission2-protocolo.md, written before measuring.
 
 It never imports esa_audit. It works from the labels, the SMED alarms and the saved vectors, with
-its own loops. With --grid it also cuts every crop again and compares it with the saved one.
+its own loops: it also works out which alerts and past crops those vectors must describe. With
+--grid it cuts every crop again and compares it with the saved one. Before the measurement it only
+checks; it counts TSPulse once `tspulse_mission2.py medir` has left its mark.
 """
 
 import argparse
@@ -18,6 +20,17 @@ START, END = pd.Timestamp("2000-01-01"), pd.Timestamp("2001-10-01")
 EDGES = ["2000-04-01", "2000-10-01", "2001-04-01", "2001-10-01"]
 WINDOWS = [f"{left}_{right}" for left, right in pairwise(EDGES)]
 MAIN = "class_19"
+LAGS = [6, 8, 30, 78, 174]  # Hours from the start of a past event to the end of each crop.
+# The table of the protocol: rares, calendar, any kind and chance.
+CONTROLS = {
+    "all": (160, 117, 114, 79.75),
+    "class_19": (94, 85, 84, 54.21),
+    "class_30": (27, 8, 6, 6.2),
+    "class_20": (22, 18, 18, 13.05),
+    "class_18": (9, 4, 4, 6.05),
+    "other": (8, 2, 2, 0.24),
+    "faults": (13, 13, 6, 10.22),
+}
 
 
 class Labels:
@@ -53,21 +66,66 @@ class Labels:
         return result
 
 
+def cut_alerts(active):
+    """Return the episode, the opening and the decision of each alert, from the alarms.
+
+    An alert waits 6 hours. While its episode goes on, there is another one 24 hours later, or as
+    soon as an alarm is active again after that.
+    """
+    episodes = []
+    for span in active.itertuples():
+        if not episodes or span.start - max(end for _, end in episodes[-1]) > HOUR:
+            episodes.append([])
+        episodes[-1].append((span.start, span.end))
+    alerts = []
+    for number, spans in enumerate(episodes):
+        opening = spans[0][0]
+        while opening is not None:
+            alerts.append((number, opening, opening + 6 * HOUR))
+            later = opening + 24 * HOUR
+            opening = min((max(start, later) for start, end in spans if end > later), default=None)
+    return alerts
+
+
+def past_crops(labels, before):
+    """Return the crops of the events already over: each one sees 9 hours, some of them annotated.
+
+    A rare that overlaps a fault is left out.
+    """
+    past = [i for i in labels.start.index if labels.end[i] < before]
+    faults = labels.spans[labels.spans.ID.isin([i for i in past if labels.kind[i] == "Anomaly"])]
+    crops = []
+    for i in past:
+        own = labels.spans[labels.spans.ID == i]
+        fault = labels.kind[i] == "Anomaly"
+        mixed = any(((faults.s <= r.e) & (faults.e >= r.s)).any() for r in own.itertuples())
+        if not fault and (labels.kind[i] != "Rare Event" or mixed):
+            continue
+        for lag in LAGS:
+            time = labels.start[i] + lag * HOUR
+            if time < before and ((own.s <= time) & (own.e > time - 9 * HOUR)).any():
+                crops.append((f"{i}@{lag}h", time - 6 * HOUR, "anomaly" if fault else "normal"))
+    return crops
+
+
 def read_window(mission, folder, window, labels):
     """Return the alerts, with what they touch and what the operator answers, and the archive."""
     active = pd.read_parquet(mission / "smed" / f"{window}.parquet").sort_values(["start", "end"])
-    starts, last = [], None
-    for span in active.itertuples():
-        if last is None or span.start - last > HOUR:
-            starts.append(span.start)
-        last = span.end if last is None else max(last, span.end)
-
     with np.load(folder / window / "tspulse.npz") as saved:
         origin = json.loads(str(saved["origin"]))
         vectors, past = saved["alerts"].astype(float), saved["examples"].astype(float)
+    cut = cut_alerts(active)
+    said = [(pd.Timestamp(opening), pd.Timestamp(end)) for _, opening, end in origin["alerts"]]
+    if [number for number, *_ in origin["alerts"]] != list(range(len(cut))):
+        raise SystemExit(f"{window}: the alerts are not in order")
+    if said != [(opening, decision) for _, opening, decision in cut]:
+        raise SystemExit(f"{window}: the vectors describe other alerts")
+    saved_crops = [(key, pd.Timestamp(time), label) for key, time, label in origin["examples"]]
+    if sorted(saved_crops) != sorted(past_crops(labels, pd.Timestamp(window.split("_")[0]))):
+        raise SystemExit(f"{window}: the vectors describe other past events")
+
     alerts = []
-    for (number, opening, decision), vector in zip(origin["alerts"], vectors, strict=True):
-        opening, decision = pd.Timestamp(opening), pd.Timestamp(decision)
+    for number, ((episode, opening, decision), vector) in enumerate(zip(cut, vectors, strict=True)):
         touched = set()
         for span in active.itertuples():
             left, right = max(span.start, opening), min(span.end, decision)
@@ -82,7 +140,7 @@ def read_window(mission, folder, window, labels):
                 "id": number,
                 "decision": decision,
                 "vector": vector if np.isfinite(vector).all() else None,
-                "episode": f"episode:{sum(s <= opening for s in starts) - 1}",
+                "episode": f"episode:{episode}",
                 "touched": touched,
                 "rare": rare,
                 "answered": max([decision, *(labels.end[i] for i in touched)]) if touched else None,
@@ -197,30 +255,47 @@ def check_crops(mission, folder, grid):
     assert worst < 1e-6
 
 
+def check_controls(table):
+    """Stop unless every figure that does not depend on TSPulse is the one of the protocol."""
+    rares, faults = table[~table.fault], table[table.fault]
+    named = rares["class"].where(rares["class"].isin(list(CONTROLS)), "other")
+    found = {
+        name: (len(own), int(own.calendar_hit.sum()), int(own.any_hit.sum()), own.chance_hit.sum())
+        for name, own in [("all", rares), *rares.groupby(named)]
+    }
+    calm = int(faults.calendar_calm.sum()), int(faults.any_calm.sum()), faults.chance_calm.sum()
+    found["faults"] = (len(faults), *calm)
+    found = {name: (*row[:3], round(float(row[3]), 2)) for name, row in found.items()}
+    for name, row in found.items():
+        print(f"{name}: {row[0]} events, calendar {row[1]}, any kind {row[2]}, chance {row[3]}")
+    alerts = len(rares.drop_duplicates(["window", "alert"]))
+    print("Alerts with rares:", alerts)
+    if found != CONTROLS or alerts != 157:
+        raise SystemExit("These are not the controls of the protocol. TSPulse is not counted")
+
+
 def main():
-    """Print the controls first, and TSPulse only if they are the ones of the protocol."""
+    """Print the controls first, and TSPulse only if they are right and it was measured."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mission", type=Path, required=True, help="data/mission2")
     parser.add_argument("--folder", type=Path, required=True, help="folder with the three windows")
     parser.add_argument("--grid", type=Path, help="grid.npy, to cut the crops again")
     parser.add_argument("--out", type=Path, help="CSV with one row for each event")
     args = parser.parse_args()
+    note = json.loads((args.folder.parent / "rejilla" / "run.json").read_text("utf8"))
+    invented = note["invented"]
+    print("REHEARSAL: these vectors are invented" if invented else "Real vectors")
     if args.grid:
         check_crops(args.mission, args.folder, args.grid)
-    table = count(args.mission, args.folder)
-    rares, faults = table[~table.fault], table[table.fault]
-    rest = rares[rares["class"] != MAIN]
-    sizes = [len(rares), rares.groupby("window").alert.nunique().sum(), len(rest), len(faults)]
-    controls = [int(t[f"{way}_hit"].sum()) for t in (rares, rest) for way in ("calendar", "any")]
-    print("Rares, alerts, rares without the main class, faults:", sizes)
-    print("Calendar and any kind, all and without the main class:", controls)
-    print("Faults with only normals, any kind:", int(faults.any_calm.sum()))
-    print(f"Chance: {rares.chance_hit.sum():.4f} hits, {faults.chance_calm.sum():.4f} only normals")
-    if sizes != [160, 157, 66, 13] or controls != [117, 114, 32, 30]:
-        raise SystemExit("These are not the controls of the protocol. TSPulse is not counted")
+    table = count(args.mission, args.folder).assign(invented=invented)
+    check_controls(table)
+    if not invented and not (args.folder.parent / "medida.json").exists():
+        raise SystemExit("All right so far. TSPulse is not counted before the measurement")
     if args.out:
         table.to_csv(args.out, index=False)
 
+    rares, faults = table[~table.fault], table[table.fault]
+    rest = rares[rares["class"] != MAIN]
     hits, calm = int(rares.tspulse_hit.sum()), int(faults.tspulse_calm.sum())
     pairs = rares.drop_duplicates(["window", "alert"])
     won = int((pairs.tspulse_hit & ~pairs.calendar_hit).sum())
