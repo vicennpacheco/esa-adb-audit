@@ -1,7 +1,11 @@
 """End-to-end check of the training measurement on small synthetic telemetry."""
 
+import hashlib
 import json
+import os
 import shutil
+import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
@@ -503,3 +507,96 @@ def test_an_anomaly_silenced_across_the_edge_is_reported():
     assert edge_silenced([before, after], emitted) == set()
     silenced = [emitted[0], emitted[1].assign(emitted=False)]
     assert edge_silenced([before, after], silenced) == {"fault"}
+
+
+def _sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _strings_in(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for key, value in obj.items():
+            yield from _strings_in(key)
+            yield from _strings_in(value)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _strings_in(item)
+
+
+def test_run_json_records_hashes_legacy_smed_and_no_absolute_paths(results):
+    root, _ = results
+    data = root / "mission1"
+    out = root / "out"
+    metadata = json.loads((out / "run.json").read_text(encoding="utf-8"))
+
+    assert "data_dir" not in metadata
+    for text in _strings_in(metadata):
+        assert not training.Path(text).is_absolute(), f"Absolute path leaked in run.json: {text!r}"
+        assert root.name not in text
+
+    assert metadata["labels_sha256"] == {
+        name: _sha256(data / name) for name in ("labels.csv", "anomaly_types.csv", "channels.csv")
+    }
+    assert metadata["channels_sha256"] == {
+        f"{name}.parquet": _sha256(data / "channels" / f"{name}.parquet") for name in CHANNELS
+    }
+    smed_parquets = sorted((data / "smed").glob("*.parquet"))
+    assert metadata["smed_sha256"] == {p.name: _sha256(p) for p in smed_parquets}
+    assert metadata["smed_json_sha256"] == {
+        p.with_suffix(".json").name: "origin not recorded" for p in smed_parquets
+    }
+    expected_outputs = {
+        p.name: _sha256(p) for p in out.iterdir() if p.name not in ("run.json", "grid.npy")
+    }
+    assert "summary.csv" in expected_outputs
+    assert metadata["outputs_sha256"] == expected_outputs
+
+
+def test_run_json_records_smed_json_hash_when_present(tmp_path):
+    data = write_dataset(tmp_path / "mission1")
+    parquets = sorted((data / "smed").glob("*.parquet"))
+    sidecar = parquets[0].with_suffix(".json")
+    sidecar.write_text('{"mission": "mission1"}\n', encoding="utf-8")
+
+    out = tmp_path / "out"
+    run(data, out, "--configs", TRANSFERRED[0])
+    metadata = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    assert metadata["smed_json_sha256"] == {
+        sidecar.name: _sha256(sidecar),
+        parquets[1].with_suffix(".json").name: "origin not recorded",
+    }
+
+
+def _link_dir(link, target):
+    if sys.platform == "win32":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True)
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def test_linked_data_root_works_but_linked_subfolders_are_rejected(tmp_path):
+    real_data = tmp_path / "real_data"
+    write_dataset(real_data / "mission1")
+
+    # Linking the entire data/ folder (worktree layout) resolves consistently inside mission1.
+    worktree_data = tmp_path / "worktree" / "data"
+    worktree_data.parent.mkdir()
+    _link_dir(worktree_data, real_data)
+    tables = run(worktree_data / "mission1", tmp_path / "out_ok", "--configs", TRANSFERRED[0])
+    assert not tables["summary.csv"].empty
+
+    # Linking only channels/ (even into another mission1 folder) resolves outside work_m1.
+    work_m1 = write_dataset(tmp_path / "scratch" / "mission1")
+    shutil.rmtree(work_m1 / "channels")
+    _link_dir(work_m1 / "channels", real_data / "mission1" / "channels")
+    with pytest.raises(SystemExit):
+        run(work_m1, tmp_path / "out_bad_ch", "--configs", TRANSFERRED[0])
+
+    # Linking only smed/ outside the mission folder is also rejected.
+    work_m1_smed = write_dataset(tmp_path / "scratch2" / "mission1")
+    shutil.rmtree(work_m1_smed / "smed")
+    _link_dir(work_m1_smed / "smed", real_data / "mission1" / "smed")
+    with pytest.raises(SystemExit):
+        run(work_m1_smed, tmp_path / "out_bad_smed", "--configs", TRANSFERRED[0])

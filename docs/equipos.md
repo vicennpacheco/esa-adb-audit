@@ -1,4 +1,4 @@
-# Trabajar en el portátil y en el PC
+# Trabajar con varios equipos
 
 ## Preparar un equipo
 1. Instalar [Git](https://git-scm.com/downloads/win), [uv](https://docs.astral.sh/uv/getting-started/installation/) y [GitHub CLI](https://cli.github.com/).
@@ -40,7 +40,15 @@ uv run pytest -rs
 
 Sin esos ficheros es normal que salgan 4 pruebas omitidas (`skipped`).
 
-| Equipo | RAM | Para qué |
-|---|---|---|
-| Portátil | 14 GB | Código, tests y pruebas pequeñas |
-| PC | 32 GB | Ejecuciones completas |
+## Quién hace qué
+
+| Equipo | RAM | Para qué | Estado el 28 de diciembre de 2026 |
+|---|---|---|---|
+| PC | 32 GB | Mediciones completas y modelos | Montado, con los datos oficiales |
+| Portátil de repuesto | 16 GB | Base siempre encendida, desde la que trabajan los agentes | Pendiente de montar |
+| Portátil y móvil | 14 GB el portátil | Dirigir con T3 Code, código y pruebas pequeñas | En uso |
+
+- **La base y el PC se dejan enchufados, con la sesión iniciada y bloqueados con Win + L.** Si se cierra la sesión, T3 Code se para.
+- **Los equipos se ven entre sí con Tailscale,** una red privada. El PC se llama `pc` y el portátil, `portatil`. `tailscale status` dice cuáles están conectados.
+- **Para enviar un archivo a otro equipo:** `tailscale file cp archivo pc:`. En Windows llega a Descargas. Comprueba su huella en los dos equipos con `Get-FileHash archivo` antes de usarlo.
+- **Las mediciones se lanzan desde un commit y sin cambios pendientes.** El commit queda anotado junto al resultado.

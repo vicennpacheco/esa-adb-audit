@@ -91,7 +91,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", marker = "extra == 'tool'", specifier = ">=0.115" },
+    { name = "fastapi", marker = "extra == 'tool'", specifier = ">=0.164.0" },
     { name = "inflate64", specifier = ">=1.1.1" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pandas", specifier = ">=3.1.2" },

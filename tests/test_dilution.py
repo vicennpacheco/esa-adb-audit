@@ -79,3 +79,61 @@ def test_it_waits_for_the_measurement_of_f(tmp_path):
     folders = [str(tmp_path / "focus_False")] * 2
     with pytest.raises(SystemExit):
         main(["--data", "x", "--run", folders[0], "--focus-run", folders[1], "--out", "x.csv"])
+
+
+def test_dilution_rejects_wrong_mission_and_nonmonotonic_boundaries(tmp_path):
+    run_a = tmp_path / "run_a"
+    run_f = tmp_path / "run_f"
+    run_a.mkdir()
+    run_f.mkdir()
+    (run_f / "run.json").write_text(json.dumps({"parameters": {"focus": True}}), encoding="utf8")
+
+    # Wrong mission in run.json.
+    meta_m2 = {
+        "parameters": {
+            "mission": "mission2",
+            "focus": False,
+            "history_start": "2000-01-01",
+            "boundaries": ["2000-04-01", "2000-10-01"],
+            "channels": ["channel_1"],
+        },
+        "chosen": {"gap1h-wait6h": "gap1h-wait6h-ref24h-t1-contrast"},
+    }
+    (run_a / "run.json").write_text(json.dumps(meta_m2), encoding="utf8")
+    with pytest.raises(SystemExit):
+        main(
+            [
+                "--data",
+                str(tmp_path / "mission1"),
+                "--run",
+                str(run_a),
+                "--focus-run",
+                str(run_f),
+                "--out",
+                str(tmp_path / "out.csv"),
+            ]
+        )
+
+    # Non-monotonic boundaries rejected before reading any files.
+    meta_bad_dates = {
+        **meta_m2,
+        "parameters": {
+            **meta_m2["parameters"],
+            "mission": "mission1",
+            "boundaries": ["2006-11-01", "2006-12-01", "2006-11-15"],
+        },
+    }
+    (run_a / "run.json").write_text(json.dumps(meta_bad_dates), encoding="utf8")
+    with pytest.raises(ValueError, match="increasing"):
+        main(
+            [
+                "--data",
+                str(tmp_path / "mission1"),
+                "--run",
+                str(run_a),
+                "--focus-run",
+                str(run_f),
+                "--out",
+                str(tmp_path / "out.csv"),
+            ]
+        )

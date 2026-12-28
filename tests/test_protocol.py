@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from esa_audit import protocol as protocol_mod
 from esa_audit.manifest import TEST_START
 from esa_audit.protocol import (
     FrozenProtocol,
@@ -47,7 +48,9 @@ def run_git(repo: Path, *args: str) -> str:
     return res.stdout.strip()
 
 
-def init_repo(tmp_path: Path, *, commit: bool = True) -> tuple[Path, Path]:
+def init_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, commit: bool = True
+) -> tuple[Path, Path]:
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     run_git(repo, "init")
@@ -64,6 +67,7 @@ def init_repo(tmp_path: Path, *, commit: bool = True) -> tuple[Path, Path]:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(body, encoding="utf-8")
     protocol_path = write_protocol(repo / "protocol/frozen.json")
+    monkeypatch.setattr(protocol_mod, "__file__", str(repo / "src/esa_audit/protocol.py"))
 
     if commit:
         run_git(repo, "add", "src", "tools", "pyproject.toml", "uv.lock", "protocol/frozen.json")
@@ -135,18 +139,22 @@ def test_load_frozen_rejects_silent_bad_values(tmp_path: Path, overrides: dict[s
         load_frozen(path)
 
 
-def test_require_frozen_accepts_committed_clean_repo(tmp_path: Path):
-    repo, protocol_path = init_repo(tmp_path)
+def test_require_frozen_accepts_committed_clean_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo, protocol_path = init_repo(tmp_path, monkeypatch)
     (repo / "notes.txt").write_text("unrelated\n", encoding="utf-8")
     assert require_frozen(protocol_path) == run_git(repo, "rev-parse", "HEAD")
 
 
-def test_require_frozen_rejects_uncommitted_ignored_or_modified_protocol(tmp_path: Path):
+def test_require_frozen_rejects_uncommitted_ignored_or_modified_protocol(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     with pytest.raises(RuntimeError):
         require_frozen(write_protocol(tmp_path / "outside.json"))
 
     # Untracked, staged without commit, and gitignored files are not in HEAD.
-    repo, protocol_path = init_repo(tmp_path / "uncommitted", commit=False)
+    repo, protocol_path = init_repo(tmp_path / "uncommitted", monkeypatch, commit=False)
     with pytest.raises(RuntimeError):
         require_frozen(protocol_path)
     (repo / ".gitignore").write_text("protocol/\n", encoding="utf-8")
@@ -159,7 +167,7 @@ def test_require_frozen_rejects_uncommitted_ignored_or_modified_protocol(tmp_pat
         require_frozen(protocol_path)
 
     # Unstaged edit, staged edit, or removal from index are all rejected.
-    repo2, protocol_path2 = init_repo(tmp_path / "modified")
+    repo2, protocol_path2 = init_repo(tmp_path / "modified", monkeypatch)
     write_protocol(protocol_path2, {**VALID_PROTOCOL, "threshold": 0.9})
     with pytest.raises(RuntimeError, match="Uncommitted"):
         require_frozen(protocol_path2)
@@ -182,13 +190,73 @@ def test_require_frozen_rejects_uncommitted_ignored_or_modified_protocol(tmp_pat
         "uv.lock",
     ],
 )
-def test_require_frozen_rejects_dirty_protected_paths(tmp_path: Path, relative_path: str):
-    repo, protocol_path = init_repo(tmp_path)
+def test_require_frozen_rejects_dirty_protected_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative_path: str
+):
+    repo, protocol_path = init_repo(tmp_path, monkeypatch)
     target = repo / relative_path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("CHANGED = True\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="Uncommitted"):
         require_frozen(protocol_path)
+
+
+def test_require_frozen_rejects_non_git_package_and_missing_protected_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo, protocol_path = init_repo(tmp_path, monkeypatch)
+
+    # Package outside any Git repository must be rejected.
+    outside_pkg = tmp_path / "site_packages" / "esa_audit"
+    outside_pkg.mkdir(parents=True)
+    monkeypatch.setattr(protocol_mod, "__file__", str(outside_pkg / "protocol.py"))
+    with pytest.raises(RuntimeError):
+        require_frozen(protocol_path)
+
+    # Package installed inside .venv within the repo (outside src/) must be rejected.
+    venv_pkg = repo / ".venv" / "site-packages" / "esa_audit"
+    venv_pkg.mkdir(parents=True)
+    monkeypatch.setattr(protocol_mod, "__file__", str(venv_pkg / "protocol.py"))
+    with pytest.raises(RuntimeError):
+        require_frozen(protocol_path)
+
+    # Missing any PROTECTED_PATHS entry in HEAD must be rejected even in the same repo.
+    monkeypatch.setattr(protocol_mod, "__file__", str(repo / "src/esa_audit/protocol.py"))
+    run_git(repo, "rm", "uv.lock")
+    run_git(repo, "commit", "-m", "Remove uv.lock")
+    with pytest.raises(RuntimeError):
+        require_frozen(protocol_path)
+
+
+def test_require_frozen_rejects_gitignored_code_but_allows_standard_caches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo, protocol_path = init_repo(tmp_path, monkeypatch)
+    (repo / ".gitignore").write_text(
+        "__pycache__/\n.venv/\n.pytest_cache/\nsrc/esa_audit/secret.py\ntools/smed/extra.py\n",
+        encoding="utf-8",
+    )
+    run_git(repo, "add", ".gitignore")
+    run_git(repo, "commit", "-m", "Add gitignore")
+
+    # Runtime caches inside src/ and tools/<tool>/ stay allowed.
+    for cache_file in (
+        "src/esa_audit/__pycache__/module.cpython-312.pyc",
+        "tools/smed/.venv/pyvenv.cfg",
+        "tools/smed/.pytest_cache/README.md",
+    ):
+        target = repo / cache_file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("cache\n", encoding="utf-8")
+    assert require_frozen(protocol_path) == run_git(repo, "rev-parse", "HEAD")
+
+    # Gitignored Python files under src/ or tools/ must be rejected.
+    for hidden in ("src/esa_audit/secret.py", "tools/smed/extra.py"):
+        target = repo / hidden
+        target.write_text("HIDDEN = True\n", encoding="utf-8")
+        with pytest.raises(RuntimeError, match="Uncommitted"):
+            require_frozen(protocol_path)
+        target.unlink()
 
 
 def test_claim_run_derives_name_rejects_duplicate_and_preserves_retries(tmp_path: Path):
@@ -252,8 +320,10 @@ def test_check_period_rejects_invalid_dates_and_unlisted_mission(tmp_path: Path)
         )
 
 
-def test_authorize_run_allows_training_and_blocks_unlisted_or_dirty_test(tmp_path: Path):
-    repo, protocol_path = init_repo(tmp_path)
+def test_authorize_run_allows_training_and_blocks_unlisted_or_dirty_test(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo, protocol_path = init_repo(tmp_path, monkeypatch)
     results_dir = tmp_path / "results"
 
     # Training runs do not require a clean repo or frozen protocol.
@@ -293,8 +363,10 @@ def test_authorize_run_allows_training_and_blocks_unlisted_or_dirty_test(tmp_pat
     assert not results_dir.exists()
 
 
-def test_authorize_run_blocks_rerun_after_threshold_change_commit_without_reason(tmp_path: Path):
-    repo, protocol_path = init_repo(tmp_path)
+def test_authorize_run_blocks_rerun_after_threshold_change_commit_without_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo, protocol_path = init_repo(tmp_path, monkeypatch)
     first_commit = run_git(repo, "rev-parse", "HEAD")
     results_dir = repo / "results"
 

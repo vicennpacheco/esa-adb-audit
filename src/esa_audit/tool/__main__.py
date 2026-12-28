@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from esa_audit.manifest import TEST_START
-from esa_audit.tool.session import Session, verify_database
+from esa_audit.tool.session import Session, read_tips, tips_path, verify_database
 from esa_audit.tool.sources import demo_source, mission1_source
 
 HOST = "127.0.0.1"
@@ -33,23 +33,39 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--db", type=Path, default=Path("data/tool.sqlite"), help="saved answers")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument(
+        "--recommend",
+        action="store_true",
+        help="never hold back alerts; show each one next to the closest past case",
+    )
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
     return parser.parse_args(argv)
+
+
+def warn_unchecked(database: Path, runs: list[int]) -> None:
+    for run in runs:
+        print(
+            f"Warning: cannot tell whether the last entries of run {run} were removed, "
+            f"because {tips_path(database)} does not mention it.",
+            file=sys.stderr,
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
     if args.verify:
         try:
+            remembered = read_tips(args.db)
             with closing(sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)) as db:
                 db.execute("BEGIN")
-                runs = verify_database(db)
+                runs = verify_database(db, remembered)
             if not runs:
                 raise ValueError("No saved runs.")
             for run, (count, digest) in runs.items():
                 print(f"Run {run}, {count} entries, SHA-256 {digest}")
+            warn_unchecked(args.db, sorted(runs.keys() - remembered.keys()))
             return 0
-        except (ValueError, sqlite3.Error) as error:
+        except (OSError, ValueError, sqlite3.Error) as error:
             print(f"Cannot verify {args.db}: {error}", file=sys.stderr)
             return 1
     try:
@@ -80,13 +96,15 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         args.db.parent.mkdir(parents=True, exist_ok=True)
         try:
-            session = Session(source, args.db)
-        except (ValueError, sqlite3.Error) as error:
+            session = Session(source, args.db, recommend=args.recommend)
+        except (OSError, ValueError, sqlite3.Error) as error:
             print(f"Cannot open {args.db}: {error}", file=sys.stderr)
             return 1
+        warn_unchecked(args.db, session.unchecked)
 
         url = f"http://{HOST}:{args.port}"
-        print(f"{source.name} ready at {url}", flush=True)
+        mode = " (recommend only)" if args.recommend else ""
+        print(f"{source.name}{mode} ready at {url}", flush=True)
         print(f"Answers are saved in {args.db}. Press Ctrl+C to stop.", flush=True)
         if not args.no_browser:
             threading.Timer(0.5, webbrowser.open, [url]).start()

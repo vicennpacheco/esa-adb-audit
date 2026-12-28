@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 450" font-family="sans-serif">
+<rect width="640" height="450" fill="white"/>
+<defs><marker id="tip" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#888"/></marker></defs>
+<text x="90" y="26" font-size="16" font-weight="bold">Mission1, entrenamiento: aciertos y confusiones</text>
+<path d="M90 60V390" stroke="#ddd"/><text x="90" y="410" font-size="12" text-anchor="middle">0</text>
+<path d="M210 60V390" stroke="#ddd"/><text x="210" y="410" font-size="12" text-anchor="middle">4</text>
+<path d="M330 60V390" stroke="#ddd"/><text x="330" y="410" font-size="12" text-anchor="middle">8</text>
+<path d="M450 60V390" stroke="#ddd"/><text x="450" y="410" font-size="12" text-anchor="middle">12</text>
+<path d="M570 60V390" stroke="#ddd"/><text x="570" y="410" font-size="12" text-anchor="middle">16</text>
+<path d="M90 390H600" stroke="#ddd"/><text x="80" y="394" font-size="12" text-anchor="end">0</text>
+<path d="M90 330H600" stroke="#ddd"/><text x="80" y="334" font-size="12" text-anchor="end">2</text>
+<path d="M90 270H600" stroke="#ddd"/><text x="80" y="274" font-size="12" text-anchor="end">4</text>
+<path d="M90 210H600" stroke="#ddd"/><text x="80" y="214" font-size="12" text-anchor="end">6</text>
+<path d="M90 150H600" stroke="#ddd"/><text x="80" y="154" font-size="12" text-anchor="end">8</text>
+<path d="M90 90H600" stroke="#ddd"/><text x="80" y="94" font-size="12" text-anchor="end">10</text>
+<text x="345" y="436" font-size="13" text-anchor="middle">C: averías cuyo vecino es un raro, de 48 (menos es mejor)</text><text transform="translate(40 225) rotate(-90)" font-size="13" text-anchor="middle">R: raros reconocidos, de 24 (más es mejor)</text>
+<path d="M480.0 191.0L480.0 259.0" stroke="#888" stroke-width="1.5" marker-end="url(#tip)"/>
+<path d="M469.6 273.5L400.4 296.5" stroke="#888" stroke-width="1.5" marker-end="url(#tip)"/>
+<path d="M470.8 173.9L399.2 126.1" stroke="#888" stroke-width="1.5" marker-end="url(#tip)"/>
+<path d="M251.0 240.0L289.0 240.0" stroke="#888" stroke-width="1.5" marker-end="url(#tip)"/>
+<path d="M469.3 177.3L250.7 122.7" stroke="#888" stroke-width="1.5" marker-end="url(#tip)"/>
+<circle cx="480" cy="180" r="7" fill="#c2410c"/><text x="491" y="171" font-size="14" font-weight="bold">A</text>
+<circle cx="480" cy="270" r="7" fill="#1d4ed8"/><text x="491" y="261" font-size="14" font-weight="bold">H</text>
+<circle cx="390" cy="300" r="7" fill="#1d4ed8"/><text x="401" y="291" font-size="14" font-weight="bold">U</text>
+<circle cx="390" cy="120" r="7" fill="#1d4ed8"/><text x="401" y="111" font-size="14" font-weight="bold">A24</text>
+<circle cx="240" cy="240" r="7" fill="#1d4ed8"/><text x="251" y="231" font-size="14" font-weight="bold">S</text>
+<circle cx="300" cy="240" r="7" fill="#1d4ed8"/><text x="311" y="231" font-size="14" font-weight="bold">O</text>
+<circle cx="240" cy="120" r="7" fill="#1d4ed8"/><text x="251" y="111" font-size="14" font-weight="bold">M</text>
+<path d="M520.2 331.3l12 12m0 -12l-12 12" stroke="#555" stroke-width="2"/><text x="537.2" y="342.3" font-size="13">azar</text></svg>

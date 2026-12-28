@@ -1,3 +1,5 @@
+import asyncio
+import json
 import re
 import sqlite3
 from contextlib import closing
@@ -10,7 +12,7 @@ pytest.importorskip("fastapi", reason="needs `uv sync --extra tool`")
 from fastapi.testclient import TestClient
 
 from esa_audit.tool.__main__ import main, parse
-from esa_audit.tool.app import create_app
+from esa_audit.tool.app import MAX_BODY, create_app
 from esa_audit.tool.session import Session
 from esa_audit.tool.sources import demo_source
 
@@ -96,22 +98,149 @@ def test_an_edit_while_running_blocks_the_next_decision(client, tmp_path):
         assert db.execute("SELECT count(*) FROM decisions").fetchone() == (1,)
 
 
+def test_altered_answers_are_not_shown(client, tmp_path):
+    client.post("/api/advance", json={})
+    client.post("/api/alerts/0/answer", json={"label": "anomaly"})
+    with closing(sqlite3.connect(tmp_path / "api.sqlite")) as db, db:
+        db.execute("UPDATE answers SET label = 'normal'")
+    for path in ("/api/state", "/api/alerts/0"):
+        reply = client.get(path)
+        assert reply.status_code == 409
+        assert "Broken chain" in reply.json()["detail"]
+
+
+def test_unknown_fields_are_refused(client):
+    before = client.post("/api/advance", json={}).json()
+    for path in ("/api/alerts/0/answer", "/api/advance", "/api/restart"):
+        assert client.post(path, json={"label": "normal", "x": 1}).status_code == 422
+    assert client.post("/api/advance", json={"label": "normal"}).status_code == 422
+    assert client.get("/api/state").json() == before
+
+
+def in_pieces(body):
+    """Send the body without Content-Length, in chunks smaller than the limit."""
+    for start in range(0, len(body), 100):
+        yield body[start : start + 100]
+
+
+@pytest.mark.parametrize("send", [bytes, in_pieces])
+def test_large_bodies_are_refused(client, send):
+    before = client.post("/api/advance", json={}).json()
+    kind = {"Content-Type": "application/json"}
+    padding = b" " * MAX_BODY
+    for path, body in (
+        ("/api/alerts/0/answer", b'{"label": "normal"}'),
+        ("/api/advance", b"{}"),
+        ("/api/restart", b"{}"),
+    ):
+        reply = client.post(path, content=send(body + padding), headers=kind)
+        assert reply.status_code == 413
+        assert client.get("/api/state").json() == before
+
+    fits = b'{"label": "normal"}'.ljust(MAX_BODY)
+    reply = client.post("/api/alerts/0/answer", content=send(fits), headers=kind)
+    assert reply.status_code == 200
+
+
+def test_a_large_body_is_not_read_to_the_end(client):
+    sent = []
+
+    def endless():
+        while len(sent) < 100:
+            sent.append(MAX_BODY)
+            yield b" " * MAX_BODY
+
+    async def receive():
+        return {"type": "http.request", "body": next(chunks), "more_body": True}
+
+    async def send(message):
+        replies.append(message)
+
+    chunks, replies = endless(), []
+    headers = {"host": "127.0.0.1:8000", "origin": ORIGIN, "content-type": "application/json"}
+    scope = {
+        "type": "http",
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/advance",
+        "query_string": b"",
+        "headers": [(name.encode(), value.encode()) for name, value in headers.items()],
+    }
+    asyncio.run(client.app(scope, receive, send))
+    assert replies[0]["status"] == 413
+    assert len(sent) <= 3
+
+
 def test_the_page_loads_nothing_from_outside(client):
     page = client.get("/")
     assert page.headers["content-security-policy"].startswith("default-src 'self'")
     assert client.get("/docs").status_code == 404  # FastAPI's page loads scripts from a CDN.
     static = files("esa_audit.tool") / "static"
-    for name in ("index.html", "style.css", "app.js"):
-        text = (static / name).read_text(encoding="utf-8")
-        assert not re.search(
-            r"""(src=|@import|url\(|<link[^>]*href=|fetch\()\s*["']?https?:""", text
+    for entry in static.iterdir():
+        if entry.name.endswith((".html", ".css", ".js", ".json")):
+            text = entry.read_text(encoding="utf-8")
+            assert not re.search(
+                r"""(src=|@import|url\(|<link[^>]*href=|fetch\()\s*["']?https?:""", text
+            )
+            assert "innerHTML" not in text  # Text from the data must never become markup.
+
+
+def test_recommend_mode_through_the_api(tmp_path):
+    session = Session(demo_source(), tmp_path / "rec.sqlite", recommend=True)
+    try:
+        with TestClient(create_app(session), base_url=ORIGIN, headers={"Origin": ORIGIN}) as api:
+            assert api.get("/api/state").json()["recommend"] is True
+            api.post("/api/advance", json={})
+            api.post("/api/alerts/0/answer", json={"label": "normal"})
+            state = api.post("/api/advance", json={}).json()
+            assert [a["held_back"] for a in state["alerts"]] == [False, False]
+            assert [a["would_hold"] for a in state["alerts"]] == [False, True]
+            detail = api.get("/api/alerts/1").json()
+            assert detail["comparison"]["id"] == 0
+            assert detail["comparison"]["label_then"] == "normal"
+    finally:
+        session.close()
+
+
+def test_translations_have_identical_keys_and_placeholders(client):
+    reply = client.get("/static/texts.json")
+    assert reply.status_code == 200
+    assert reply.headers["content-security-policy"].startswith("default-src 'self'")
+
+    static = files("esa_audit.tool") / "static"
+    texts = json.loads((static / "texts.json").read_text(encoding="utf-8"))
+    assert set(texts) == {"en", "es"}
+    en, es = texts["en"], texts["es"]
+    assert set(en) == set(es)
+    assert len(en) > 0
+    for key in en:
+        assert isinstance(en[key], str) and en[key].strip(), f"Empty en[{key!r}]"
+        assert isinstance(es[key], str) and es[key].strip(), f"Empty es[{key!r}]"
+        assert set(re.findall(r"\{(\w+)\}", en[key])) == set(re.findall(r"\{(\w+)\}", es[key])), (
+            f"Mismatched placeholders for {key!r}"
         )
-        assert "innerHTML" not in text  # Text from the data must never become markup.
+
+    html = (static / "index.html").read_text(encoding="utf-8")
+    js = (static / "app.js").read_text(encoding="utf-8")
+    used = set(re.findall(r'data-i18n(?:-aria)?="([a-z0-9_]+)"', html))
+    used |= set(re.findall(r"""\b(?:t|tNodes|say)\(\s*["']([a-z0-9_]+)["']""", js))
+    missing = used - set(en)
+    assert not missing, f"Missing translation keys: {sorted(missing)}"
 
 
 def test_command_line(capsys):
     assert parse(["--demo"]).demo
+    assert parse(["--demo"]).recommend is False
+    assert parse(["--demo", "--recommend"]).recommend is True
     with pytest.raises(SystemExit):
         parse([])
     assert main(["--data", "nowhere", "--end", "2008-01-01", "--port", "0"]) == 1
     assert "2007-01-01" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("body", ['{"x": 1e400}', '{"x": NaN}', '{"x": "\\ud800"}', '{"x": 1}'])
+def test_odd_values_get_a_plain_refusal(client, body):
+    reply = client.post("/api/advance", content=body, headers={"Content-Type": "application/json"})
+    assert (reply.status_code, reply.json()) == (422, {"detail": "Invalid request."})
+    assert client.get("/api/state").json()["alerts"] == []

@@ -29,6 +29,9 @@ _DEFLATE64_CHUNK_SIZE = 32  # Small slices bound Deflate64 expansion (~64 KiB/sy
 # ESA-Mission2.zip is 4.1 GB total vs 3.8 GB). 512 MiB gives ~5x headroom while
 # capping memory against decompression bombs.
 MAX_MEMBER_SIZE = 512 * 1024 * 1024  # 512 MiB
+# The pickle inside a channel ZIP. 2 GiB holds 134 million samples of 16 bytes (time and
+# value). Deflate can expand 512 MiB about a thousand times, so it needs its own limit.
+MAX_PICKLE_SIZE = 2 * 1024 * 1024 * 1024  # 2 GiB
 
 
 class ArchiveError(Exception):
@@ -281,7 +284,19 @@ def extract_labels(zip_path: Path, out_dir: Path) -> list[Path]:
 
 def _load_channel_dataframe(inner_zip_bytes: bytes, channel_name: str) -> pd.DataFrame:
     try:
-        raw = pd.read_pickle(io.BytesIO(inner_zip_bytes), compression="zip")
+        with zipfile.ZipFile(io.BytesIO(inner_zip_bytes)) as inner:
+            [info] = inner.infolist()
+            if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise ArchiveError(f"Unsupported compression in channel {channel_name!r}")
+            if info.file_size > MAX_PICKLE_SIZE:
+                raise ArchiveError(
+                    f"Pickle in channel {channel_name!r} exceeds maximum allowed size "
+                    f"({info.file_size} > {MAX_PICKLE_SIZE} bytes)"
+                )
+            # Asking for a number of bytes makes zipfile stop expanding there.
+            with inner.open(info) as file:
+                content = file.read(info.file_size)
+        raw = pd.read_pickle(io.BytesIO(content), compression=None)
     except (
         OSError,
         EOFError,

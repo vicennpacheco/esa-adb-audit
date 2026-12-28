@@ -71,7 +71,40 @@ On training data the memory does **not** meet its goal yet. The goal is to avoid
 | [Mission1, second](docs/resultados/descriptor-v2.md) | Only channels that stand out | 11/25 | 4/48 | 0/2,000 |
 | [Mission2, transferred](docs/resultados/mission2.md) | All channels | 2/183 | 0/13 | 1,271/2,000 |
 
-A memory that knew the true class of each event would avoid 173/183 repeats on Mission2 and lose 0/13 faults. The [next phase](docs/superpowers/specs/2026-12-27-parecido-aprendido.md) looks for a better measure of similarity. The reports are in Spanish.
+A memory that knew the true class of each event would avoid 173/183 repeats on Mission2 and lose 0/13 faults.
+
+### What a looser threshold costs
+
+The threshold says how alike two alerts must be for the memory to hold one back. A looser one avoids more repeats and loses more faults. This is the first memory on Mission1 training data (SMED, 1 h gap, 6 h wait, seven days of reference), with the check against known faults:
+
+![Repeats avoided and faults lost at each threshold](docs/resultados/umbrales.svg)
+
+| Threshold | Alerts held back | Repeats avoided | Faults lost |
+|---:|---:|---:|---:|
+| 0.125 | 0/135 | 0/25 | 0/48 |
+| 0.25 | 2/135 | 0/25 | 1/48 |
+| 0.5 | 17/135 | 5/25 | 2/48 |
+| 1 | 55/135 | 13/25 | 9/48 |
+
+No threshold avoids 13/25 repeats and loses at most 1/48 faults. The figures come from the [published table](docs/resultados/entrenamiento-configuraciones.csv), measured before a [small fix to one SMED alarm](docs/resultados/sensibilidad.md), so they count 135 alerts instead of 134.
+
+### Other ways to compare signals
+
+On Mission1 training data, neither [learned weights](docs/resultados/pesos.md) nor [TSPulse](docs/resultados/tspulse.md) met the selection criteria. TSPulse alone recognised 10/24 known rare events, up from 7/24, but avoided 0/25 repeats at both preset thresholds.
+
+### Showing past cases instead of silencing
+
+The fallback plan never silences. It shows up to three similar past cases beside each alert, with the operator's answers. It does **not** meet its rules either ([report](docs/resultados/precedentes.md), Mission1 training data, measured once):
+
+| Panel | Known rare events with a useful case | Faults shown only harmless cases |
+|---|---:|---:|
+| Required | at least 12/24 | at most 7/48 |
+| **First memory, with a similarity limit** | **3/24** | **2/48** |
+| TSPulse, no limit (exploratory) | 16/24 | 3/48 |
+
+The exploratory row does not change the verdict. It was included after seeing related results on the same data. Showing the three most recent harmless cases, without looking at the signal, also reaches 16/24. But it would show only harmless cases in 45/48 faults.
+
+The reports are in Spanish.
 
 ## Code layout
 

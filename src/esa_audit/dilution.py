@@ -25,6 +25,7 @@ from esa_audit.training import (
     MISSIONS,
     Case,
     Period,
+    check_mission_folder,
     configurations,
     load_manifest,
     prepare,
@@ -133,9 +134,28 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     if run["parameters"].get("focus", False) or not focus_run["parameters"].get("focus", False):
         parser.error("Expected the run of A in --run and the finished run of F in --focus-run")
+    if (
+        run["parameters"].get("mission") != MISSION.name
+        or focus_run["parameters"].get("mission", MISSION.name) != MISSION.name
+    ):
+        parser.error(f"Expected {MISSION.name} in run.json")
 
     start = pd.Timestamp(run["parameters"]["history_start"])
-    boundaries = pd.to_datetime(run["parameters"]["boundaries"])
+    boundaries = list(pd.to_datetime(run["parameters"]["boundaries"]))
+    windows = temporal_windows(boundaries, test_start=MISSION.test_start)
+    if pd.isna(start) or start.tzinfo is not None or not start < windows[0][0]:
+        parser.error(f"Expected history_start before {windows[0][0]}, found {start}")
+    try:
+        check_mission_folder(
+            args.data,
+            MISSION.name,
+            channels=run["parameters"]["channels"],
+            smed=[f"{window_name(*w)}.parquet" for w in windows],
+            require_smed=True,
+        )
+    except ValueError as error:
+        parser.error(str(error))
+
     config = configurations()[run["chosen"][PAIR]]
     manifest = load_manifest(args.data, MISSION.name, before=boundaries[-1])
     starts = manifest.events.set_index("event_id")["start"]
@@ -144,7 +164,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     grid = pd.DataFrame(values, index=index, columns=run["parameters"]["channels"], copy=False)
 
     tables = []
-    for begin, end in temporal_windows(list(boundaries), test_start=MISSION.test_start):
+    for begin, end in windows:
         wanted: dict[str, list[str]] = {}
         for target in args.targets:
             detector, event = target.split(":")

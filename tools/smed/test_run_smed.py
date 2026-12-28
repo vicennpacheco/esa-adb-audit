@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -302,7 +305,10 @@ def test_alarm_starts_when_its_window_is_complete_and_stops_at_a_gap() -> None:
     merged = run_smed.merge_spans(spans)
 
     assert merged["start"].tolist() == [times[104], times[114]]
-    assert merged["end"].tolist() == [times[111], times[114] + 5 * minute - pd.Timedelta("1us")]
+    assert merged["end"].tolist() == [
+        times[111] + pd.Timedelta("10min"),
+        times[114] + 5 * minute - pd.Timedelta("1us"),
+    ]
 
 
 def test_end_to_end_telemetry_gap_does_not_bridge_gap(tmp_path: Path) -> None:
@@ -337,11 +343,12 @@ def test_end_to_end_telemetry_gap_does_not_bridge_gap(tmp_path: Path) -> None:
     labels_path = tmp_path / "labels.csv"
     _write_labels_csv(labels_path, [])
 
+    max_gap = pd.Timedelta("10min")
     active = run_smed.run_smed_channels(
         channels_dir=channels_dir,
         channels=["channel_41"],
         mission="mission1",
-        max_gap=pd.Timedelta("10min"),
+        max_gap=max_gap,
         warmup_start=warmup_start,
         score_start=score_start,
         score_end=score_end,
@@ -350,13 +357,13 @@ def test_end_to_end_telemetry_gap_does_not_bridge_gap(tmp_path: Path) -> None:
     )
 
     assert not active.empty
-    # No span may bridge the gap (start <= last_before_gap and end > last_before_gap).
-    bridging = (active["start"] <= last_before_gap) & (active["end"] > last_before_gap)
+    # No span may bridge the gap to first_after_gap.
+    bridging = (active["start"] <= last_before_gap) & (active["end"] >= first_after_gap)
     assert not bridging.any()
-    # At least one span occurs before the gap and ends at or before last_before_gap.
+    # Any span active into the gap closes causally at last_before_gap + max_gap.
     before = active[active["start"] <= last_before_gap]
     assert not before.empty
-    assert (before["end"] <= last_before_gap).all()
+    assert (before["end"] <= last_before_gap + max_gap).all()
 
 
 def test_warmup_excludes_labeled_windows(tmp_path: Path) -> None:
@@ -577,3 +584,277 @@ def test_only_allowed_tsadbench_imports() -> None:
 
     assert ("tsadbench.detectors.smed.core", "run_algorithm") in imported_tsadbench
     assert ("tsadbench.detectors.smed.distance", "best_match") in imported_tsadbench
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_provenance_json_records_metadata_and_sha256(tmp_path: Path) -> None:
+    """Running SMED writes an accompanying JSON with config, git state and SHA-256 digests."""
+    warmup_start = pd.Timestamp("2006-06-01 00:00:00")
+    n_warmup, n_score = 1_300, 1_500
+    df1 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=10, seed=51)
+    df2 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=10, seed=52)
+    df1.loc[n_warmup + 950 : n_warmup + 1_000, "value"] += np.float32(8.0)
+
+    score_start = df1["timestamp"].iloc[n_warmup]
+    score_end = df1["timestamp"].iloc[-1]
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    ch1 = channels_dir / "channel_41.parquet"
+    ch2 = channels_dir / "channel_42.parquet"
+    df1.to_parquet(ch1, index=False)
+    df2.to_parquet(ch2, index=False)
+
+    labels_path = tmp_path / "labels.csv"
+    _write_labels_csv(labels_path, [])
+
+    out_path = tmp_path / "2006-06-01_2006-06-02.parquet"
+    run_smed.run_smed_channels(
+        channels_dir=channels_dir,
+        channels=["channel_41", "channel_42"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=labels_path,
+        out_path=out_path,
+    )
+
+    json_path = out_path.with_suffix(".json")
+    assert json_path.is_file()
+    assert not list(tmp_path.glob("*.tmp"))
+
+    meta = json.loads(json_path.read_text(encoding="utf-8"))
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=Path(run_smed.__file__).parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert meta["commit"] == head
+    assert isinstance(meta["uncommitted_changes"], bool)
+    assert meta["mission"] == "mission1"
+    assert meta["dates"] == {
+        "warmup_start": warmup_start.isoformat(),
+        "score_start": score_start.isoformat(),
+        "score_end": score_end.isoformat(),
+    }
+    assert meta["channels"] == ["channel_41", "channel_42"]
+    assert meta["parameters"] == {
+        "max_gap": str(pd.Timedelta("10min")),
+        "query_length": run_smed.QUERY_LENGTH,
+        "reference_length": run_smed.REFERENCE_LENGTH,
+        "slide_length": run_smed.SLIDE_LENGTH,
+        "tukey_k": run_smed.TUKEY_K,
+        "tukey_p": run_smed.TUKEY_P,
+    }
+    assert {"python", "numpy", "pandas", "pyarrow", "tsadbench"} <= set(meta["versions"])
+    assert meta["labels_sha256"] == {"labels.csv": _sha256(labels_path)}
+    assert meta["channels_sha256"] == {
+        "channel_41.parquet": _sha256(ch1),
+        "channel_42.parquet": _sha256(ch2),
+    }
+    assert meta["output_sha256"] == {out_path.name: _sha256(out_path)}
+
+
+def test_provenance_changes_no_alarms(tmp_path: Path) -> None:
+    """Provenance recording produces the exact same alarm spans as before on synthetic data."""
+    warmup_start = pd.Timestamp("2006-06-01 00:00:00")
+    n_warmup, n_score = 1_400, 1_800
+    df1 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=10, seed=101)
+    df2 = _make_periodic_channel(warmup_start, n_warmup + n_score, step_seconds=10, seed=202)
+    df1.loc[900:960, "value"] += np.float32(50.0)
+    df1.loc[n_warmup + 950 : n_warmup + 1_010, "value"] += np.float32(8.0)
+    df2.loc[n_warmup + 970 : n_warmup + 1_030, "value"] += np.float32(8.0)
+    df2.loc[n_warmup + 1_400 : n_warmup + 1_450, "value"] += np.float32(7.0)
+    df1.loc[n_warmup + 1_200 :, "timestamp"] += pd.Timedelta("30min")
+
+    score_start = df2["timestamp"].iloc[n_warmup]
+    score_end = df2["timestamp"].iloc[-1]
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    df1.to_parquet(channels_dir / "channel_41.parquet", index=False)
+    df2.to_parquet(channels_dir / "channel_42.parquet", index=False)
+
+    labels_path = tmp_path / "labels.csv"
+    _write_labels_csv(
+        labels_path,
+        [
+            {
+                "ID": "wu1",
+                "Channel": "channel_41",
+                "StartTime": df1["timestamp"].iloc[900].isoformat(),
+                "EndTime": df1["timestamp"].iloc[960].isoformat(),
+            }
+        ],
+    )
+
+    # Golden spans recorded from the unmodified runner before adding provenance.
+    expected_before = pd.DataFrame(
+        {
+            "start": pd.to_datetime(["2006-06-01T06:32:20", "2006-06-01T07:47:20"]),
+            "end": pd.to_datetime(["2006-06-01T07:02:19.999999", "2006-06-01T08:12:19.999999"]),
+        },
+        dtype="datetime64[us]",
+    )
+
+    out_path = tmp_path / "active.parquet"
+    active = run_smed.run_smed_channels(
+        channels_dir=channels_dir,
+        channels=["channel_41", "channel_42"],
+        mission="mission1",
+        max_gap=pd.Timedelta("10min"),
+        warmup_start=warmup_start,
+        score_start=score_start,
+        score_end=score_end,
+        labels_path=labels_path,
+        out_path=out_path,
+    )
+    saved = pd.read_parquet(out_path)
+    pd.testing.assert_frame_equal(active, expected_before)
+    pd.testing.assert_frame_equal(saved, expected_before)
+
+
+@pytest.mark.parametrize("bad_value", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("where", ["warm-up", "scoring"])
+def test_nonfinite_values_raise_value_error_with_channel_name(
+    tmp_path: Path, bad_value: float, where: str
+) -> None:
+    """Any NaN or Inf in warm-up or scoring fails loudly with the channel name."""
+    warmup_start = pd.Timestamp("2006-01-01 00:00:00")
+    df = _make_periodic_channel(warmup_start, 2_600, step_seconds=10, seed=9)
+    idx = 900 if where == "warm-up" else 2_000
+    df.loc[idx, "value"] = np.float32(bad_value)
+
+    channels_dir = tmp_path / "channels"
+    channels_dir.mkdir()
+    df.to_parquet(channels_dir / "channel_41.parquet", index=False)
+    labels_path = tmp_path / "labels.csv"
+    _write_labels_csv(labels_path, [])
+
+    with pytest.raises(ValueError, match="channel_41"):
+        run_smed.run_smed_channels(
+            channels_dir=channels_dir,
+            channels=["channel_41"],
+            mission="mission1",
+            max_gap=pd.Timedelta("1h"),
+            warmup_start=df["timestamp"].iloc[0],
+            score_start=df["timestamp"].iloc[1_300],
+            score_end=df["timestamp"].iloc[-1],
+            labels_path=labels_path,
+            out_path=tmp_path / "active.parquet",
+        )
+
+
+def test_validate_test_guard_rejects_nat_tz_and_unknown_mission() -> None:
+    """validate_test_guard rejects NaT, timezone-aware dates, and unknown missions."""
+    with pytest.raises(ValueError):
+        run_smed.validate_test_guard("mission1", pd.NaT)
+    with pytest.raises(ValueError):
+        run_smed.validate_test_guard("mission1", pd.Timestamp("2006-01-01", tz="UTC"))
+    with pytest.raises(ValueError):
+        run_smed.validate_test_guard("mission99", pd.Timestamp("2006-01-01"))
+
+
+def _clip_spans_up_to(spans: pd.DataFrame, cutoff: pd.Timestamp) -> pd.DataFrame:
+    """Restrict closed spans to (-inf, cutoff]."""
+    kept = spans[spans["start"] <= cutoff].copy()
+    kept["end"] = kept["end"].clip(upper=cutoff)
+    return kept.reset_index(drop=True)
+
+
+def test_windows_to_spans_truncation_causality_and_score_end_clip() -> None:
+    """Truncating telemetry at any T must not alter spans clipped to (-inf, T]."""
+    max_gap = pd.Timedelta("10min")
+    tick = pd.Timedelta("1us")
+    warmup_start = pd.Timestamp("2006-05-01 00:00:00")
+    df = _make_periodic_channel(warmup_start, 2_800, step_seconds=10, seed=13)
+    warmup = df.iloc[:1_200].reset_index(drop=True)
+    scored = df.iloc[1_200:].copy().reset_index(drop=True)
+
+    # Inject alarms across a short gap (<= max_gap), exact == max_gap, long gap (> max_gap),
+    # and right up to the final sample near score_end.
+    scored.loc[890:940, "value"] += np.float32(10.0)
+    scored.loc[1_040:1_090, "value"] += np.float32(10.0)
+    scored.loc[1_200:1_260, "value"] += np.float32(10.0)
+    scored.loc[1_560:, "value"] += np.float32(10.0)
+
+    scored.loc[915:, "timestamp"] += pd.Timedelta("5min")  # <= max_gap
+    scored.loc[1_065:, "timestamp"] += max_gap - pd.Timedelta("10s")  # exact == max_gap
+    scored.loc[1_225:, "timestamp"] += pd.Timedelta("30min")  # > max_gap
+
+    score_end = scored["timestamp"].iloc[-1] + pd.Timedelta("20s")
+    threshold = run_smed.learn_threshold(warmup, pd.DataFrame(columns=["StartTime", "EndTime"]))
+    alarms, first, _ = run_smed.run_windows(scored["value"], threshold)
+    full_spans = run_smed.merge_spans(
+        run_smed.windows_to_spans(
+            scored["timestamp"], first, alarms, max_gap=max_gap, score_end=score_end
+        )
+    )
+    assert not full_spans.empty
+    assert (full_spans["end"] < score_end).all()
+    assert full_spans["end"].iloc[-1] == score_end - tick
+
+    # Probe exact boundary instants around every gap plus evenly spaced instants.
+    ts = scored["timestamp"]
+    probe_times: list[pd.Timestamp] = [score_end - pd.Timedelta("5s"), score_end - tick]
+    for gap_idx in (914, 1_064, 1_224):
+        t_before, t_after = ts.iloc[gap_idx], ts.iloc[gap_idx + 1]
+        probe_times.extend(
+            [
+                t_before,
+                t_before + tick,
+                t_before + max_gap - tick,
+                t_before + max_gap,
+                t_before + max_gap + tick,
+                t_after - tick,
+                t_after,
+            ]
+        )
+    probe_times.extend(ts.iloc[range(850, len(ts), 40)].tolist())
+
+    for cutoff in probe_times:
+        if cutoff >= score_end:
+            continue
+        truncated = scored[scored["timestamp"] <= cutoff].reset_index(drop=True)
+        if len(truncated) < run_smed.REFERENCE_LENGTH + run_smed.QUERY_LENGTH + 1:
+            trunc_spans = pd.DataFrame(columns=["start", "end"], dtype="datetime64[us]")
+        else:
+            t_alarms, t_first, _ = run_smed.run_windows(truncated["value"], threshold)
+            trunc_spans = run_smed.merge_spans(
+                run_smed.windows_to_spans(
+                    truncated["timestamp"],
+                    t_first,
+                    t_alarms,
+                    max_gap=max_gap,
+                    score_end=score_end,
+                )
+            )
+        pd.testing.assert_frame_equal(
+            _clip_spans_up_to(full_spans, cutoff), _clip_spans_up_to(trunc_spans, cutoff)
+        )
+
+
+def test_learn_threshold_uses_inclusive_query_end_index() -> None:
+    """A label right after the last sample of a query window does not exclude that window."""
+    times = pd.date_range("2006-01-01", periods=1_200, freq="10s")
+    values = np.sin(np.arange(1_200) * 0.1).astype(np.float32)
+    # Last window is first=1095 (samples 1095..1194); spike in 1190..1194 hits only that window.
+    values[1_190:1_195] += np.float32(50.0)
+    warmup = pd.DataFrame({"timestamp": times, "value": values})
+    empty = pd.DataFrame(columns=["ID", "Channel", "StartTime", "EndTime"])
+    just_after = pd.DataFrame(
+        [{"ID": "e1", "Channel": "c", "StartTime": times[1_195], "EndTime": times[1_195]}]
+    )
+    at_end = pd.DataFrame(
+        [{"ID": "e1", "Channel": "c", "StartTime": times[1_194], "EndTime": times[1_194]}]
+    )
+    th_empty = run_smed.learn_threshold(warmup, empty)
+    assert run_smed.learn_threshold(warmup, just_after) == pytest.approx(th_empty)
+    assert run_smed.learn_threshold(warmup, at_end) < th_empty / 10.0
