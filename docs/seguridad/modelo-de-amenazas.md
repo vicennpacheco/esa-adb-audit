@@ -28,7 +28,8 @@ Fecha: 2026-12-27 · Rama base: `fase4/integracion` · Referencia: [#35](https:/
   - Límite propio para el ZIP interior de cada canal: un solo miembro, sin comprimir o con Deflate, de `MAX_PICKLE_SIZE = 2 GiB` como máximo, y descompresión cortada en el tamaño declarado (`src/esa_audit/archive.py:32-34,285-299`). No se ha comprobado con los canales reales: si alguno lo supera, la conversión se para con un mensaje y no escribe ese canal. Solo acota la memoria. Un pickle puede ejecutar código, y contra eso la defensa es el MD5.
   - Escritura atómica en archivo temporal y `os.replace` (`src/esa_audit/archive.py:203-238`).
   - Exclusión de `data/`, `*.zip`, `*.parquet`, `*.pkl` y límite de 1 MB por archivo en Git (`.gitignore:1-12`; `tests/repo_hygiene.py:4-18`).
-- **Qué falta:** migrar a SHA-256 si Zenodo lo publica (MD5 no resiste colisiones elegidas), comprobar hash al ingerir predicciones de Telemanom (`src/esa_audit/telemanom.py`) y repasar el historial de Git en busca de correos o datos personales (#28).
+  - `read_scores` (`src/esa_audit/telemanom.py`) exige el SHA-256 esperado del CSV de Telemanom y lo comprueba antes de pasar el mismo archivo a pandas. Los [enlaces de los autores](https://github.com/kplabs-pl/ESA-ADB/blob/main/results/README.md) no indican huellas. Al obtener cada CSV por primera vez, hay que guardar su huella por separado. Solo detecta cambios posteriores y no acredita el origen de la primera copia.
+- **Qué falta:** migrar a SHA-256 si Zenodo lo publica (MD5 no resiste colisiones elegidas) y repasar el historial de Git en busca de correos o datos personales (#28).
 
 ### 3.2 Pickles y modelos preentrenados
 
