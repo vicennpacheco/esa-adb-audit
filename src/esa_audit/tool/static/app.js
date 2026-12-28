@@ -158,7 +158,16 @@ async function request(path, body) {
   }
   const content = await reply.json().catch(() => null);
   if (!reply.ok) {
-    const reason = typeof content?.detail === "string" ? content.detail : `HTTP ${reply.status}`;
+    const reasonKey = {
+      400: "err_bad_host",
+      403: "err_origin",
+      404: "err_not_arrived",
+      409: "err_broken_chain",
+      413: "err_too_large",
+      415: "err_json_required",
+      422: "err_invalid_request",
+    }[reply.status];
+    const reason = t(reasonKey ?? "err_http", { status: reply.status });
     throw new Error(t("err_request", { reason }));
   }
   return content;
