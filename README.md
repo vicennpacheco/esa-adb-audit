@@ -41,6 +41,7 @@ flowchart LR
 - The memory is compared with silencing the same number of alerts at random, with a simple cooldown, and with a perfect memory that knows the true class.
 - A simulated operator answers only alerts that were shown, and only once the events end. Changing the future must not change a past decision; a test checks this.
 - Thresholds, gaps, waits and descriptors are chosen on training data only. The test period (Mission1 from 2007-01-01, Mission2 from 2001-10-01) stays closed until the protocol is frozen in a commit.
+- The [protocol register](docs/protocol/README.md) links each training protocol to its result and records whether Git can prove their order.
 - There are two exceptions so far. The number and classes of test events have been inspected, and the official GlobalSTD replica ran on the test period to check our data preparation. Only its aggregate figures were looked at.
 - A guard refuses a test run whose configuration is not the frozen one. The main test runs once. If a bug appears, both results are kept.
 
@@ -61,9 +62,19 @@ The official GlobalSTD replica on Mission1 light detects 7 of 29 anomalies, the 
 
 ## Results
 
+![Training comparison of repeated alerts avoided and fault alerts lost in Mission1 and Mission2](docs/resultados/figura-principal.svg)
+
+Each point shows the share of known-rare repetitions avoided and alerted faults lost, with both counts beside it; the hatched area is the goal of avoiding at least half the repetitions while losing no more than one fault. Neither memory reaches that goal, and the perfect-class memory also loses faults in Mission1.
+
+Regenerate the figure from the summary CSVs with `uv run python -m esa_audit.training_figure`.
+
+The plot uses the one-day cooldown because it is the shortest fixed interval tested and a simple 24-hour baseline, not because of its result. Mission1 has no alert fatigue in this detector setup, so its 48 alerted faults make it mainly a test of the risk of hiding faults; Mission2 is where repetitions matter, but SMED alerted only 13 faults.
+
+One of the 15 secondary transferred comparisons in Mission2 did meet all three criteria: F with GlobalSTD and a 6 h gap and wait avoided 56/104 repetitions, lost 1/12 alerted faults, and no random allocation matched it (0/2,000). This does not change the conclusion: the preregistered primary comparison failed, F had already been abandoned in Mission1, this was one result among 32 Mission2 comparisons (16 evaluable), and losing 1/12 faults is still compatible with a true loss rate up to 33.9% (the exact upper bound from 1/12).
+
 There are no test results yet. They will appear here after the single test run.
 
-On training data the memory does **not** meet its goal yet. The goal is to avoid at least half of the repeated alerts, lose at most one fault, and be matched by fewer than 5 % of random silences. These are the main comparison of each round (SMED detector, 1 h gap, 6 h wait):
+On training data the memory does **not** meet its goal yet. The goal is to avoid at least half of the repeated alerts, lose at most one fault, and be matched by fewer than 100/2,000 random silences. These are the main comparison of each round (SMED detector, 1 h gap, 6 h wait):
 
 | Round | Memory | Repeats avoided | Faults lost | Random silences as good |
 |---|---|---:|---:|---:|
