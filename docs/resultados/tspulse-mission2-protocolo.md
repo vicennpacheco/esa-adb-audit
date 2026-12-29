@@ -138,7 +138,7 @@ Astra revisó los dos programas y calculó el resultado por su cuenta con señal
 ### Arreglo del recuento propio, antes de medir
 Astra metió 25 errores a propósito en los programas, con datos inventados, y encontró un fallo de verdad en el recuento del director. **No cambia ningún listón ni el programa principal.**
 
-- **El fallo.** Entre dos casos a distancia idéntica va antes el que entró antes en la memoria. El recuento los ordenaba por la hora del aviso, y no por la de la respuesta. También colocaba mal un episodio cuyo primer aviso no tiene descriptor. El programa principal lo hacía bien.
+- **El fallo.** Entre dos casos del mismo tipo a distancia idéntica va antes el que entró antes en la memoria. El recuento los ordenaba por la hora del aviso, y no por la de la respuesta. También colocaba mal un episodio cuyo primer aviso no tiene descriptor. El programa principal lo hacía bien.
 - **Aquí no podía cambiar nada.** Con las alarmas y etiquetas de Mission2, los dos órdenes coinciden en las 296 decisiones de las tres ventanas (167, 71 y 58), y ninguna respuesta de un episodio llega después de las del siguiente. Se comprobó sin mirar ningún descriptor. Se corrige igual, porque el recuento tiene que cumplir la regla escrita.
 - **Pruebas nuevas:** ese orden, que el veredicto sale de la fila de TSPulse y no de la de A, y que los dos programas aplican los mismos listones.
 - **No se cambia** que dos mediciones puedan estar en marcha a la vez. Solo se admite con el mismo commit y los mismos vectores, así que darían el mismo resultado: no es una segunda oportunidad.
