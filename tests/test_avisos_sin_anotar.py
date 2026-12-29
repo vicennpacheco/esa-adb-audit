@@ -244,3 +244,76 @@ def test_invented_outputs_and_random_budget(monkeypatch, tmp_path):
     assert total.loc[["draw_0", "draw_1", "draw_2"], "volume"].eq(total.loc["A+", "volume"]).all()
     assert not notes.loc[notes.policy == "A", "source_unannotated"].any()
     assert notes.loc[notes.policy == "A+", "source_unannotated"].any()
+
+
+# One test for each deliberate error that the tests above did not notice.
+
+
+def test_an_annotated_fault_is_never_answered_as_normal():
+    t = pd.Timestamp("2000-01-01")
+    notes = pd.DataFrame({"notification_id": [0, 1], "decision_time": [t, t + 2 * audit.HOUR]})
+    events = pd.DataFrame({"event_id": ["a"], "category": ["anomaly"], "end": [t + audit.HOUR]})
+    matches = pd.DataFrame({"notification_id": [0], "event_id": ["a"]})
+    w = Window(notes, matches, events, set(), set(), 24, 0)
+    vectors = {0: np.zeros(1), 1: np.zeros(1)}
+    assert audit.plus(Case("global_std", "w", w, vectors, [])).emitted.all()
+
+
+def test_only_visible_unannotated_alerts_are_counted():
+    t = pd.Timestamp("2000-01-01")
+    notes = pd.DataFrame({"notification_id": [0, 1, 2], "decision_time": t})
+    matches = pd.DataFrame({"notification_id": [2], "event_id": ["r"]})
+    events = pd.DataFrame({"event_id": ["r"], "category": ["rare"], "split": ["test"]})
+    score = audit.scorer(Window(notes, matches, events, set(), set(), 24, 0))
+    found = [score(ids) for ids in ({0, 1, 2}, {0, 2}, {2}, set())]
+    assert [row.unannotated for row in found] == [2, 1, 0, 0]
+
+
+def test_the_rate_of_unannotated_alerts_leaves_the_others_out():
+    row = audit.summarize(audit.Score(10, 2, 500, {}), {}, set())
+    assert row["unannotated_per_1000h"] == 4
+
+
+def test_every_method_is_compared_with_a_plus():
+    t = pd.Timestamp("2000-01-01")
+    scores = {
+        5.0: audit.Score(10, 8, 24, {"a": t, "b": t}),
+        "A": audit.Score(8, 6, 24, {"a": t, "b": t}),
+        "A+": audit.Score(5, 3, 24, {"a": t}),
+        "selected": audit.Score(4, 2, 24, {"a": t}),
+    }
+    rows = {row["method"]: row for row in audit.report("m", "w", scores, 6.0)}
+    found = {name: (row["difference"], row["comparison"]) for name, row in rows.items()}
+    assert found == {
+        5.0: (5, "unresolved"),
+        "A": (3, "unresolved"),
+        "A+": (0, "tie"),
+        "selected": (-1, "control"),
+    }
+
+
+def test_the_cooldowns_last_days(monkeypatch):
+    t = pd.Timestamp("2000-01-01")
+    mission = audit.tr.Mission("mission1", audit.tr.STEP, (t, t + 8 * audit.tr.DAY))
+    times = t + pd.to_timedelta([0, 12, 48, 120], unit="h")
+    notes = pd.DataFrame({"notification_id": range(4), "decision_time": times})
+    matches = pd.DataFrame(columns=["notification_id", "event_id"])
+    events = pd.DataFrame(columns=["event_id", "category", "end", "split"])
+    w = Window(notes, matches, events, set(), set(), 192, 0)
+    case = Case("global_std", "w", w, {i: np.array([10.0 * i]) for i in range(4)}, [])
+    original = pd.DataFrame({"notification_id": range(4), "emitted": True, "reason": None})
+    monkeypatch.setattr(audit, "DRAWS", 0)
+    monkeypatch.setattr(audit, "LEVELS", np.array([5.0]))
+    scores, _ = audit.window_scores(mission, 0, ({}, case, original, None, None), [])
+    assert [scores[f"cooldown_{days}d"].volume for days in (1, 3, 7)] == [3, 2, 1]
+
+
+def test_an_event_still_open_at_the_start_does_not_clean_the_past():
+    index = pd.date_range("2000-01-01", periods=5, freq="h")
+    grid = pd.DataFrame({"x": [0.0, 0.0, 100.0, 6.0, 0.0]}, index=index)
+    # It ends at the very start of the window, so nobody has confirmed it yet.
+    spans = pd.DataFrame(
+        {"channel": ["x"], "event_id": ["e"], "start": [index[2]], "end": [index[3]]}
+    )
+    _, scales = audit.levels(grid, spans, index[3], index[-1] + audit.HOUR)
+    assert scales["x"] == pytest.approx(np.std([0, 0, 100]))
