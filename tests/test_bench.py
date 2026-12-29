@@ -432,3 +432,10 @@ def test_the_saved_grid_must_belong_to_the_mission(tmp_path):
     save_run(tmp_path / "bad", 2880)  # One day at 30 s.
     with pytest.raises(ValueError, match="Shape"):
         open_grid(tmp_path / "bad", "mission2")
+
+
+def test_ambiguous_queries_do_not_take_part_in_the_shuffles():
+    table = small_bench({0: np.array([1.0]), 1: np.array([19.0])}).reset_index()
+    classes = pd.Series({"n1": "x", "n2": "x"})  # Every shuffle would hit.
+    hits = permuted_hits([(table.assign(clear=False), classes)], repeats=1, seed=0)
+    assert hits.tolist() == [0]

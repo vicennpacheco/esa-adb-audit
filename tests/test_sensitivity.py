@@ -19,6 +19,7 @@ from esa_audit.replay import Decision, FeedbackLabel
 from esa_audit.sensitivity import (
     apply_margin,
     compare_mask_scales,
+    evaluate_margin_sensitivity,
     extended_mask,
     main,
     match_diagnostics,
@@ -1027,3 +1028,49 @@ def test_compare_mask_scales_handles_empty_intervals():
     assert row["extra_masked_cells"] == 0
     assert row["scale_exact"] == pytest.approx(1.0)
     assert row["scale_extended"] == pytest.approx(1.0)
+
+
+def test_the_shift_of_the_mean_is_measured_in_exact_scales() -> None:
+    times = pd.date_range("2000", periods=5, freq=STEP_M1)
+    grid = pd.DataFrame({"x": [0.0, 2.0, 4.0, 0.0, 0.0]}, index=times)
+    point = times[2] - pd.Timedelta("1s")  # Only the margin takes the 4 out.
+    intervals = pd.DataFrame({"event_id": ["a"], "channel": "x", "start": point, "end": point})
+    result = compare_mask_scales(
+        grid,
+        intervals,
+        [(times[3], times[4])],
+        mission="mission1",
+        step=STEP_M1,
+        test_start=times[4] + STEP_M1,
+    )
+    assert result.mean_shift_in_scales.iloc[0] == pytest.approx(-1 / np.std([0, 2, 4]))
+
+
+def test_equal_decisions_and_rares_without_alert_change_nothing() -> None:
+    manifest = make_manifest(
+        [
+            ("old", "rare", "a", "x", "2000-01-01 01:00", "2000-01-01 02:00"),
+            ("missed", "rare", "a", "x", "2000-01-01 09:00", "2000-01-01 09:01"),
+        ]
+    )
+    start, end = pd.Timestamp("2000-01-01 08:00"), pd.Timestamp("2000-01-01 16:00")
+    alarm = start + 3 * HOUR
+    active = pd.DataFrame({"start": [alarm], "end": [alarm + STEP_M1]})
+    period = training.Period(start, end, {"smed": active}, pd.Series({"x": 1.0}))
+    window = prepare_window(active, manifest, BASE_CONFIG, start=start, end=end, test_start=end)
+    rows = evaluate_margin_sensitivity(
+        [training.Case("smed", period.name, window, {0: np.zeros(3)}, [])],
+        {period.name: period},
+        manifest.intervals,
+        BASE_CONFIG,
+        mission="mission1",
+        memory_name="A",
+        config_id="synthetic",
+        step=STEP_M1,
+        repeats=2,
+        seed=0,
+    )
+    assert (rows.notifications == 1).all() and (rows.changed_decisions == 0).all()
+    # The detector never saw the rare, so the memory did not avoid it.
+    assert (rows.known_rares == 1).all() and (rows.baseline_known_rares == 0).all()
+    assert (rows.avoided_known_rares == 0).all()

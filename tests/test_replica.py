@@ -236,6 +236,18 @@ def test_corrected_event_wise_hand_calculated_basic() -> None:
     )
 
 
+def test_an_event_in_two_channels_takes_its_time_once() -> None:
+    # 240 s in total. The event covers the same 60 s in both channels, so 180 s are nominal.
+    timestamps = pd.date_range("2020-01-01", periods=5, freq="1min")
+    y_true = pd.DataFrame(
+        {"ID": "id_1", "StartTime": timestamps[1], "EndTime": timestamps[2], "Category": "Anomaly"},
+        index=range(2),
+    )
+    score = corrected_event_wise(y_true, timestamps, np.array([0, 1, 0, 1, 0], dtype=np.uint8))
+    assert (score.tp, score.fp) == (1, 1)
+    assert score.precision == pytest.approx(0.5 * (1 - 60 / 180))
+
+
 def test_corrected_event_wise_half_open_boundary_vs_closed_end() -> None:
     timestamps = pd.date_range("2020-01-01 00:00:00", periods=5, freq="1min")
     y_true = pd.DataFrame(
