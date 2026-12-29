@@ -4,7 +4,7 @@
 
 Satellite operators get alerts about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alert again. This project adds a **memory** after the anomaly detector: when an operator marks an alert as normal, later alerts that look like it are held back. Then it measures what that costs, on years of real telemetry from the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121).
 
-**The answer so far is no.** On training data, no main comparison met the goal set before measuring: avoid at least half of the repeats, lose at most one fault, and do clearly better than silencing alerts at random. Three of the 48 comparisons did meet it, but all three are [secondary runs](docs/training-results.md) with a detector that misses many faults on its own. The value of the project is an evaluation strict enough to reject its own idea.
+**The answer so far is no.** On training data, no main comparison met the goal set before measuring: avoid at least half of the repeats, lose at most one fault, and do clearly better than silencing alerts at random. The final test has not been run. Of the 48 comparisons, 32 had enough events to judge. Three of those did meet the goal, but all three are [secondary runs](docs/training-results.md) with a detector that misses many faults on its own. The value of the project is an evaluation strict enough to reject its own idea.
 
 | Main comparison, training data | Repeats avoided | Faults lost | Random trials as good |
 |---|---:|---:|---:|
@@ -39,7 +39,7 @@ flowchart LR
     O -->|normal or fault| M
 ```
 
-- **Detector.** It flags unusual telemetry. Nearby flags form one episode, which gets one decision after a fixed wait.
+- **Detector.** It flags unusual telemetry. Flags at most 1 h apart form one episode. It gets a decision after a fixed wait, and another every 24 h while it lasts.
 - **Memory.** It summarises the signal up to that moment and looks for the nearest past case. It holds the alert back only if a normal case is close enough and every known fault is further away.
 - **Operator.** Their answer becomes a new case. Held-back alerts are never deleted, and each one shows the case that explains it.
 

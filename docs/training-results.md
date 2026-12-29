@@ -6,7 +6,7 @@ The [README](../README.md#results) gives the main comparisons. This page holds t
 
 ## Three comparisons met the goal, and why they do not count
 
-Across two memories, two detectors, four timing settings and, on Mission2, both transferred and re-tuned versions, we made 48 comparisons. Three met the goal, none of them a main one. All use F with GlobalSTD and a 6 h gap: two in [Mission1](resultados/descriptor-v2.md) and one in [Mission2](resultados/mission2.md). That detector alerted on only 21/53, 28/53 and 12/23 faults. Picking the best of many attempts afterwards would not be a fair test.
+Across two memories, two detectors, four timing settings and, on Mission2, both transferred and re-tuned versions, we made 48 comparisons. In 32 of them the detector alerted on at least 10 faults and 10 known rare events, the minimum we set to judge a result. Three met the goal, none of them a main one. All use F with GlobalSTD and a 6 h gap: two in [Mission1](resultados/descriptor-v2.md) and one in [Mission2](resultados/mission2.md). That detector alerted on only 21/53, 28/53 and 12/23 faults. Picking the best of many attempts afterwards would not be a fair test.
 
 ## What a looser threshold costs
 
