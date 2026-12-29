@@ -298,6 +298,13 @@ def test_protocol_is_read_once_and_as_committed(tmp_path, monkeypatch, autocrlf)
     assert opened == [path]
 
 
+def test_a_protocol_edited_after_the_commit_is_not_read(tmp_path, monkeypatch):
+    _, path = init_repo(tmp_path, monkeypatch)
+    write_protocol(path, VALID_PROTOCOL | {"threshold": 0.9})
+    with pytest.raises(RuntimeError, match="Uncommitted changes in protocol"):
+        committed_protocol(path)
+
+
 PLAN = {"commit": "a", "protocol_sha256": "b", "invented": True, "out": "first", "smed": {}}
 
 

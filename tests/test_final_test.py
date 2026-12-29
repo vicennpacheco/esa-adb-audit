@@ -214,6 +214,21 @@ def test_the_configuration_comes_from_the_protocol(invented):
     assert final_test.config_of(rules) == configurations()[MAIN]
 
 
+def test_the_random_control_uses_the_frozen_seed(tmp_path, monkeypatch, invented):
+    data, frozen = invented
+    repo = make_repo(tmp_path / "repo", frozen | {"seed": 7})
+    study, used = use_repo(monkeypatch, repo, data, tmp_path / "out"), []
+    judge = final_test.judge
+
+    def note(*args, **options):
+        used.append(options)
+        return judge(*args, **options)
+
+    monkeypatch.setattr(final_test, "judge", note)
+    final_test.run(**study, smed=FalseSmed())
+    assert used == [{"repeats": 200, "seed": 7}] * 2
+
+
 @pytest.mark.parametrize(
     "file", ["labels.csv", "anomaly_types.csv", "channels.csv", "channels/channel_2.parquet"]
 )
@@ -225,6 +240,20 @@ def test_check_rejects_any_changed_input(study, tmp_path, file):
     with pytest.raises(ValueError, match="mission2"):
         final_test.run(**study | {"data": data}, smed=FalseSmed())
     assert read_claim(claims_folder(study["protocol_path"].parent)) is None
+
+
+def test_an_input_changed_after_the_check_is_rejected(study, tmp_path):
+    data = tmp_path / "data"
+    shutil.copytree(study["data"], data)
+
+    def smed(root: Path, plan: dict, folder: Path, out: Path) -> None:
+        FalseSmed()(root, plan, folder, out)
+        path = folder / "anomaly_types.csv"
+        path.write_text(path.read_text("utf8").replace("class_fault", "class_rare"), "utf8")
+
+    with pytest.raises(ValueError, match="changed after the check"):
+        final_test.run(**study | {"data": data}, smed=smed)
+    assert not study["out"].exists()
 
 
 def test_check_rejects_swapped_missions(study, tmp_path):
