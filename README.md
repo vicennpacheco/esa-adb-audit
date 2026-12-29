@@ -2,7 +2,7 @@
 
 **Can a satellite alert system learn when to stay quiet, without hiding a real fault?**
 
-Satellite operators get alerts about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alert again. This project adds a **memory** after the anomaly detector: when an operator marks an alert as normal, later alerts that look like it are held back. Then it measures what that costs, on years of real telemetry from the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121).
+Satellite operators get alerts about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alert again. This project adds a **memory** after the anomaly detector: when an operator marks an alert as normal, later alerts that look like it are held back. Then it measures what that costs, on years of real telemetry from two satellites, published by the European Space Agency (ESA) in its [Anomaly Detection Benchmark](https://zenodo.org/records/15237121) (ESA-ADB). This is an independent student project, not an ESA one.
 
 **The answer is no, by one fault.** The goal was set before measuring: avoid at least half of the repeats, lose at most one fault, and do clearly better than silencing alerts at random. In the final test, run once on seven years that were not used to design it, the memory avoided 13 of 17 repeats, and none of 2,000 random trials did as well. But it hid 2 of 36 faults, so it failed. The value of the project is an evaluation strict enough to reject its own idea.
 
