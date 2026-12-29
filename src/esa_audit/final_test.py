@@ -147,6 +147,11 @@ def check(
     protocol = parse_frozen(contents)
     if head != commit:
         raise RuntimeError(f"HEAD is {head}, not the approved commit {commit}")
+    # SMED refuses a dirty repository: find it now, not after claiming the only attempt.
+    if git(["status", "--porcelain"], root):
+        raise RuntimeError("Uncommitted or untracked files in the repository")
+    if out.resolve().is_relative_to(root):
+        raise ValueError("The output must be outside the repository")
     remotes = git(["remote"], root)
     if protocol.invented and remotes:
         raise RuntimeError("Invented data only runs in a separate clone without remotes")
@@ -267,7 +272,7 @@ def score(
     keys = ["event_id", "category", "event_class"]
     events = seen.groupby(keys)["decision_time"].min().rename("without_memory").reset_index()
     first = seen[seen.emitted].groupby("event_id")["decision_time"].min()
-    events["with_memory"] = events["event_id"].map(first)
+    events["with_memory"] = first.reindex(events["event_id"]).to_numpy()
     events["delay_hours"] = (events.with_memory - events.without_memory) / pd.Timedelta("1h")
     tables = (pd.DataFrame(rows), decisions, events)
     return *(table.assign(mission=name) for table in tables), verdict
