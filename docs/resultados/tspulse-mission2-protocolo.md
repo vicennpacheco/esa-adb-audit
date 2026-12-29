@@ -134,3 +134,11 @@ Astra revisó los dos programas y calculó el resultado por su cuenta con señal
 - **Solo se mide una vez por carpeta de vectores.** El programa deja una marca, `medida.json`, después de comprobar los controles y antes de contar. Cambiar el nombre del resultado no permite repetir. Solo si se corta a mitad, por ejemplo por un apagón, se puede volver a lanzar, y con el mismo commit y los mismos vectores: el resultado sale idéntico. El recuento independiente tampoco cuenta sin esa marca terminada, y comprueba que sus huellas son las de los vectores que va a contar.
 - **Lo inventado se dice siempre:** en pantalla, en `run.json` y en cada tabla. Si una carpeta no dice si es real, no se mide.
 - **El recuento del director vuelve a deducir los avisos y los casos pasados** a partir de las alarmas y las etiquetas, y se para si los vectores describen otros. Con señales reales no calcula ninguna distancia hasta que la medición esté terminada.
+
+### Arreglo del recuento propio, antes de medir
+Astra metió 25 errores a propósito en los programas, con datos inventados, y encontró un fallo de verdad en el recuento del director. **No cambia ningún listón ni el programa principal.**
+
+- **El fallo.** Entre dos casos a distancia idéntica va antes el que entró antes en la memoria. El recuento los ordenaba por la hora del aviso, y no por la de la respuesta. También colocaba mal un episodio cuyo primer aviso no tiene descriptor. El programa principal lo hacía bien.
+- **Aquí no podía cambiar nada.** Con las alarmas y etiquetas de Mission2, los dos órdenes coinciden en las 296 decisiones de las tres ventanas (167, 71 y 58), y ninguna respuesta de un episodio llega después de las del siguiente. Se comprobó sin mirar ningún descriptor. Se corrige igual, porque el recuento tiene que cumplir la regla escrita.
+- **Pruebas nuevas:** ese orden, que el veredicto sale de la fila de TSPulse y no de la de A, y que los dos programas aplican los mismos listones.
+- **No se cambia** que dos mediciones puedan estar en marcha a la vez. Solo se admite con el mismo commit y los mismos vectores, así que darían el mismo resultado: no es una segunda oportunidad.

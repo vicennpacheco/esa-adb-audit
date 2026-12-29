@@ -18,7 +18,8 @@ from test_training import CHANNELS, START_2, write_dataset
 from esa_audit import training
 from esa_audit.bench import first_alerts
 from esa_audit.experiment import HOUR
-from esa_audit.memory import Example
+from esa_audit.memory import Example, NearestMemory
+from esa_audit.precedents import Shelf
 from esa_audit.provenance import sha256_file
 
 
@@ -240,6 +241,28 @@ def test_each_condition_has_its_own_limit(hit, only_normal, passes):
         [hit, 160, 133],
         [only_normal, 13, 1],
     ]
+
+
+def test_the_verdict_is_that_of_tspulse_and_not_that_of_a():
+    case = SmallCase(
+        ("old", "rare", "x", -90, -89),
+        *[(f"n{n}", "rare", "z", -50 + n, -49.5 + n) for n in range(3)],
+        ("f", "anomaly", "y", -20, -19),
+        ("r", "rare", "x", 1, 2),
+        ("g", "anomaly", "y", 40, 41),
+    )
+    # Only TSPulse finds `old`, and only A finds `f`.
+    signals = {
+        "TSPulse": case.signal(n0=5, n1=5, n2=6, f=9),
+        "A": case.signal(old=9, n0=5, n1=5, n2=6),
+    }
+    expected = script.known_figures(script.controls(case))
+    tables = script.run(
+        [case], lambda case, variant: signals[variant], expected=expected, repeats=1
+    )
+    rows = tables["resumen"].set_index("variant")[["hit", "only_normal"]]
+    assert rows.to_numpy().tolist() == [[1, 1], [0, 0]]
+    assert tables["criterios"]["count"].tolist() == rows.loc["TSPulse"].tolist()
 
 
 def test_the_known_figures_are_those_of_the_table_of_the_protocol():
@@ -519,3 +542,48 @@ def test_the_count_needs_the_mark_of_these_same_vectors(tmp_path, broken):
         return
     with pytest.raises(SystemExit, match="not counted"):
         recount.check_mark(tmp_path / "mission2")
+
+
+# The independent count, which must agree with the program.
+
+
+def answered_alert(number: int, episode: int, decision: float, answered: float, **more) -> dict:
+    """Return an alert as the count reads it. Hours, and a distance of 1 to the next question."""
+    alert = {"id": number, "episode": f"episode:{episode}", "vector": np.ones(1), "fault": False}
+    times = {"decision": START + decision * HOUR, "answered": START + answered * HOUR}
+    return alert | times | {"class": "y"} | more
+
+
+@pytest.mark.parametrize("late", ["the answer", "the descriptor"])
+def test_the_count_puts_first_the_case_that_entered_the_memory_first(late):
+    recount = load_script("recuento-tspulse-mission2")
+    if late == "the answer":  # Episode 0 is decided first and answered last.
+        alerts = [answered_alert(0, 0, 7, 23), answered_alert(1, 1, 16, 16)]
+    else:  # The first alert of episode 0 cannot be compared, so it does not enter with it.
+        alerts = [
+            answered_alert(0, 0, 7, 7, vector=None),
+            answered_alert(1, 1, 16, 16),
+            answered_alert(2, 0, 31, 31),
+        ]
+    question = answered_alert(3, 2, 37, 38, vector=np.zeros(1))
+    cases = recount.cases_at(question, [*alerts, question], {})
+    shown = recount.choose(question, cases, measured=True)["tspulse"]
+
+    notes = {alert["id"]: (int(alert["episode"][-1]), "y") for alert in [*alerts, question]}
+    vectors = {
+        alert["id"]: np.full(1, np.nan) if alert["vector"] is None else alert["vector"]
+        for alert in [*alerts, question]
+    }
+    shelf = Shelf(NearestMemory(vectors, threshold=np.inf, contrast=True), {}, {}, notes)
+    for alert in sorted(alerts, key=lambda alert: alert["answered"]):
+        shelf.learn(alert["id"], "normal", alert["answered"])
+    shelf.decide(3, question["decision"])
+    assert shown == shelf.tables[0].unit.tolist() == ["episode:1", "episode:0"]
+
+
+@pytest.mark.parametrize("hits", [132, 133])
+@pytest.mark.parametrize("calm", [1, 2])
+def test_the_count_and_the_program_apply_the_same_conditions(hits, calm):
+    recount = load_script("recuento-tspulse-mission2")
+    row = {"hit": hits, "rares": 160, "only_normal": calm, "faults": 13}
+    assert list(recount.conditions(hits, calm)) == script.judge(row).passes.tolist()
