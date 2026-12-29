@@ -192,3 +192,12 @@ def test_python_m_esa_audit_provenance_cli(sample_run: tuple[Path, Path]) -> Non
     )
     assert proc.returncode == 0
     assert "0 changed, 0 missing, 0 unrecorded" in proc.stdout
+
+
+def test_the_filter_leaves_the_test_period_out(tmp_path: Path) -> None:
+    path, boundary = tmp_path / "channel.parquet", pd.Timestamp("2007-01-01")
+    times = [boundary - pd.Timedelta("1s"), boundary]
+    pd.DataFrame({"timestamp": times, "value": [1.0, 2.0]}).to_parquet(path)
+    table, digest = provenance.read_parquet_hashed(path, filters=[("timestamp", "<", boundary)])
+    assert table.value.tolist() == [1.0]
+    assert digest == _sha256(path)  # The hash is that of the whole file.

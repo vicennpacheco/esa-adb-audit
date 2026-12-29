@@ -336,6 +336,16 @@ def test_convert_channels_numeric_and_categorical_preserves_values(tmp_path: Pat
     assert out_42["timestamp"].iloc[0] == pd.Timestamp("2007-01-01 00:00:00")
 
 
+def test_convert_channels_turns_other_time_zones_into_utc(tmp_path: Path) -> None:
+    index = pd.DatetimeIndex(["2007-01-01 02:00:00+02:00"])
+    channel = _make_channel_zip_bytes(pd.DataFrame({"channel_41": [1.0]}, index=index))
+    zip_bytes = _build_zip([("ESA-Mission1/channels/channel_41.zip", channel, 9)])
+    zip_path = tmp_path / "ESA-Mission1.zip"
+    zip_path.write_bytes(zip_bytes)
+    [path] = convert_channels(zip_path, tmp_path / "out", expected_md5=_md5_bytes(zip_bytes))
+    assert pd.read_parquet(path).timestamp.tolist() == [pd.Timestamp("2007-01-01")]
+
+
 def test_convert_channels_subset_and_skips_existing(tmp_path: Path) -> None:
     idx = pd.date_range("2007-01-01", periods=2, freq="s")
     df_41 = pd.DataFrame({"channel_41": [1.0, 2.0]}, index=idx)
