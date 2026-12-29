@@ -217,6 +217,11 @@ const select = (id) => {
 const advance = () =>
   run(async () => {
     if (state.finished) return;
+    const pending = tourActive ? tourPending() : undefined;
+    if (pending) {
+      say("tour_off_track", tourRequest(pending));
+      return open(pending.id);
+    }
     const known = state.alerts.length;
     state = await request("/api/advance", {});
     const arrived = state.alerts[known];
@@ -403,7 +408,19 @@ function renderWelcome() {
 
 // --- 1-minute guided demo tour -----------------------------------------------------------
 
-const TOUR_EXPECTED = { 0: "normal", 2: "anomaly", 4: "anomaly", 5: "anomaly" };
+// The answers that make the guided texts true, one per alert.
+const TOUR_EXPECTED = ["normal", "normal", "anomaly", "normal", "anomaly", "anomaly", "normal"];
+// The memory recognizes these on its own, so the story goes on without an answer.
+const TOUR_OPTIONAL = [1, 3, 6];
+
+/** The first alert whose answer does not fit the guided story yet. */
+function tourPending() {
+  return state.alerts.find(({ id, answer }) =>
+    TOUR_OPTIONAL.includes(id) ? answer === "anomaly" : answer !== TOUR_EXPECTED[id],
+  );
+}
+
+const tourRequest = ({ id }) => ({ n: id + 1, expected: labelWord(TOUR_EXPECTED[id]) });
 
 function renderTour() {
   const region = $("tour-region");
@@ -416,58 +433,37 @@ function renderTour() {
   const total = 7;
   const step = Math.min(state.alerts.length, total);
   const currentId = step - 1;
-  const current = state.alerts[currentId];
-  const expected = TOUR_EXPECTED[currentId] ?? null;
+  const pending = tourPending();
+  // A wrong answer, or one taken back on an earlier alert, breaks the story.
+  const offTrack = pending && (pending.answer || pending.id !== currentId);
+  const target = pending?.id ?? currentId;
   const rec = state.recommend;
   const completed = step === total;
 
   let textKey;
-  let readyForNext = false;
-  let offTrack = false;
-
-  if (step === 1) {
-    readyForNext = current.answer === "normal";
-    offTrack = current.answer === "anomaly";
-    textKey = readyForNext ? "tour_1_done" : "tour_1_ask";
-  } else if (step === 2) {
-    readyForNext = true;
-    textKey = rec ? "tour_2_recommend" : "tour_2_silence";
-  } else if (step === 3) {
-    readyForNext = current.answer === "anomaly";
-    offTrack = current.answer === "normal";
-    textKey = readyForNext ? "tour_3_done" : "tour_3_ask";
-  } else if (step === 4) {
-    readyForNext = true;
-    textKey = rec ? "tour_4_recommend" : "tour_4_silence";
+  if (step === 2 || step === 4 || step === 7) {
+    textKey = `tour_${step}_${rec ? "recommend" : "silence"}`;
+  } else if (!pending) {
+    textKey = `tour_${step}_done`;
   } else if (step === 5) {
-    readyForNext = current.answer === "anomaly";
-    offTrack = current.answer === "normal";
-    textKey = readyForNext
-      ? "tour_5_done"
-      : rec
-        ? "tour_5_recommend_ask"
-        : "tour_5_silence_ask";
-  } else if (step === 6) {
-    readyForNext = current.answer === "anomaly";
-    offTrack = current.answer === "normal";
-    textKey = readyForNext ? "tour_6_done" : "tour_6_ask";
+    textKey = rec ? "tour_5_recommend_ask" : "tour_5_silence_ask";
   } else {
-    textKey = rec ? "tour_7_recommend" : "tour_7_silence";
+    textKey = `tour_${step}_ask`;
   }
 
   const fill = el("div", { class: "tour-bar-fill" });
   fill.style.width = `${Math.round((step / total) * 100)}%`;
 
   const actions = [];
-  if (selected !== currentId) {
+  if (selected !== target) {
     actions.push(
       el(
         "button",
-        { type: "button", class: "accent", onclick: () => select(currentId) },
-        t("tour_back_to_step", { n: currentId + 1 }),
+        { type: "button", class: "accent", onclick: () => select(target) },
+        t("tour_back_to_step", { n: target + 1 }),
       ),
     );
-  } else if (readyForNext && !completed && !state.finished) {
+  } else if (!pending && !completed && !state.finished) {
     actions.push(
       el(
         "button",
@@ -526,14 +522,13 @@ function renderTour() {
         el("div", { class: "tour-actions" }, ...actions),
       ),
       el("p", { class: "tour-text" }, t(textKey)),
-      completed && el("p", { class: "quiet tour-text" }, t("tour_done_body")),
-      offTrack &&
-        expected &&
+      completed &&
         el(
           "p",
-          { class: "tour-warn" },
-          t("tour_off_track", { n: currentId + 1, expected: labelWord(expected) }),
+          { class: "quiet tour-text" },
+          t(rec ? "tour_done_body_recommend" : "tour_done_body"),
         ),
+      offTrack && el("p", { class: "tour-warn" }, t("tour_off_track", tourRequest(pending))),
     ),
   );
 }

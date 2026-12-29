@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from math import isfinite
 from typing import Literal
 
 import numpy as np
@@ -97,9 +98,45 @@ def random_silence_reports(
     ]
 
 
-def evaluate_verdict(baseline: Report, policy: Report, random_reports: Sequence[Report]) -> Verdict:
+def _check_report(report: Report) -> None:
+    for rate in (
+        report.anomaly_recall,
+        report.repetition,
+        report.novel_rare_alerted,
+        report.overlapping_rare_alerted,
+    ):
+        if not (pd.api.types.is_integer(rate.hits) and pd.api.types.is_integer(rate.total)):
+            raise ValueError(f"Expected integer event counts, got {rate}")
+        if not 0 <= rate.hits <= rate.total:
+            raise ValueError(f"Expected 0 <= hits <= total, got {rate}")
+    if report.anomaly_recall.hits != len(report.alerted_anomaly_ids):
+        raise ValueError("Anomaly hits do not match alerted anomaly IDs")
+    if report.repetition.hits != len(report.alerted_known_rare_ids):
+        raise ValueError("Repetition hits do not match alerted known rare IDs")
+    if report.alerted_anomaly_ids & report.alerted_known_rare_ids:
+        raise ValueError("An event cannot be both an anomaly and a known rare event")
+    count = report.unannotated_notifications
+    if not pd.api.types.is_integer(count) or count < 0:
+        raise ValueError("Expected a non-negative integer count of unannotated notifications")
+    for value in (report.alarm_hours, report.alarm_fraction, report.unannotated_per_1000h):
+        if value is not None and not (isfinite(value) and value >= 0):
+            raise ValueError("Expected finite, non-negative alarm and notification metrics")
+
+
+def evaluate_verdict(
+    baseline: Report,
+    policy: Report,
+    random_reports: Sequence[Report],
+    *,
+    expected_repeats: int | None = None,
+) -> Verdict:
     """Apply the pre-registered criteria to baseline, memory, and random-silence reports."""
+    n = len(random_reports)
+    if expected_repeats is not None and n != expected_repeats:
+        raise ValueError(f"Expected {expected_repeats} random draws, got {n}")
+    _check_report(baseline)
     for report in (policy, *random_reports):
+        _check_report(report)
         if (
             report.anomaly_recall.total != baseline.anomaly_recall.total
             or report.repetition.total != baseline.repetition.total
@@ -120,7 +157,6 @@ def evaluate_verdict(baseline: Report, policy: Report, random_reports: Sequence[
     passes_a = base_r > 0 and round(1 / MIN_REPETITION_REDUCTION) * avoided >= base_r
     passes_b = lost <= MAX_LOST_ANOMALIES
 
-    n = len(random_reports)
     rand_lost = np.array([len(compare(baseline, r).lost_anomaly_ids) for r in random_reports], int)
     rand_avoid = np.array([base_r - r.repetition.hits for r in random_reports], int)
     k = int(np.sum((rand_avoid >= avoided) & (rand_lost <= lost)))

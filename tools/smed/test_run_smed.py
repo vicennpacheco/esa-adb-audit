@@ -859,3 +859,81 @@ def test_learn_threshold_uses_inclusive_query_end_index() -> None:
     th_empty = run_smed.learn_threshold(warmup, empty)
     assert run_smed.learn_threshold(warmup, just_after) == pytest.approx(th_empty)
     assert run_smed.learn_threshold(warmup, at_end) < th_empty / 10.0
+
+
+def _claimed_repository(tmp_path: Path, monkeypatch) -> tuple[Path, Path, dict[str, object]]:
+    """Create a repository with an open claim and make the runner believe it lives there."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True)
+        return done.stdout.strip()
+
+    git("init", "--quiet")
+    who = ("-c", "user.name=Test", "-c", "user.email=test@example.com")
+    git(*who, "commit", "--quiet", "--allow-empty", "-m", "Freeze")
+    monkeypatch.setattr(run_smed, "git", git)
+    plan = {
+        "mission": "mission1",
+        "warmup_start": "2006-12-01T00:00:00",
+        "score_start": "2007-01-01T00:00:00",
+        "score_end": "2007-02-01T00:00:00",
+        "channels": ["channel_41"],
+        "max_gap": "0 days 01:00:00",
+    }
+    claim = {"commit": git("rev-parse", "HEAD"), "state": "started", "smed": {"mission1": plan}}
+    path = repo / ".git" / "test-runs" / "final.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps(claim), encoding="utf-8")
+    return repo, path, plan
+
+
+def test_the_test_period_opens_only_with_the_exact_claim(tmp_path: Path, monkeypatch) -> None:
+    repo, path, plan = _claimed_repository(tmp_path, monkeypatch)
+    run_smed.validate_claim(path, plan)
+    for change in (
+        {"mission": "mission2"},
+        {"score_end": "2007-03-01T00:00:00"},
+        {"warmup_start": "2006-11-01T00:00:00"},
+        {"channels": ["channel_42"]},
+        {"max_gap": "0 days 02:00:00"},
+    ):
+        with pytest.raises(ValueError, match="differ from the claim"):
+            run_smed.validate_claim(path, plan | change)
+
+    copy = tmp_path / "final.json"
+    copy.write_bytes(path.read_bytes())
+    with pytest.raises(ValueError, match="claim of this repository"):
+        run_smed.validate_claim(copy, plan)
+
+    (repo / "new.py").write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="Uncommitted"):
+        run_smed.validate_claim(path, plan)
+    (repo / "new.py").unlink()
+
+    claim = json.loads(path.read_text(encoding="utf-8"))
+    for change in ({"state": "measured"}, {"state": "published"}, {"commit": "0" * 40}):
+        path.write_text(json.dumps(claim | change), encoding="utf-8")
+        with pytest.raises(ValueError, match="not open"):
+            run_smed.validate_claim(path, plan)
+
+
+def test_a_claim_is_compared_before_reading_data(tmp_path: Path, monkeypatch) -> None:
+    """The folder has no data: a wrong request must fail because of the claim."""
+    _, path, plan = _claimed_repository(tmp_path, monkeypatch)
+    dates = {key: pd.Timestamp(plan[key]) for key in ("warmup_start", "score_start", "score_end")}
+    options = dates | {
+        "channels_dir": tmp_path / "channels",
+        "labels_path": tmp_path / "labels.csv",
+        "channels": ["channel_41"],
+        "mission": "mission1",
+        "max_gap": pd.Timedelta("1h"),
+        "out_path": tmp_path / "out.parquet",
+    }
+    with pytest.raises(ValueError, match="differ from the claim"):
+        run_smed.run_smed_channels(**options | {"channels": ["channel_42"]}, claim=path)
+    with pytest.raises(ValueError):  # Without the claim, the test period stays closed.
+        run_smed.run_smed_channels(**options)
+    with pytest.raises(FileNotFoundError):  # With it, the runner reaches the data.
+        run_smed.run_smed_channels(**options, claim=path)

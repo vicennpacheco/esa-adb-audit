@@ -293,6 +293,7 @@ def write_training_figure(results_dir: Path, output_path: Path) -> None:
     output_path.write_text(
         render_training_figure(load_training_panels(results_dir)),
         encoding="utf-8",
+        newline="\n",
     )
 
 
