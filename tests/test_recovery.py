@@ -247,3 +247,33 @@ def test_events_without_any_annotated_cell(mission):
 def test_the_test_period_cannot_be_measured(mission):
     with pytest.raises(ValueError, match="test"):
         measure(mission, pd.to_datetime(["2000-01-02", "2007-01-02"]))
+
+
+def test_only_the_official_variant_recovers_samples_when_fitting(tmp_path):
+    """Ten cells of history, 2 and -2 in turns, and four spikes that the grid does not see."""
+    root = tmp_path / "mission1"
+    (root / "channels").mkdir(parents=True)
+    grid = pd.date_range(DAY, periods=20, freq=STEP)
+    values = pd.Series(np.resize([2.0, -2.0], 20), index=grid)
+    values[grid[14]] = -8
+    spikes = grid[[0, 2, 4, 6]] + pd.Timedelta("10s")
+    normal = pd.Series(2.0, index=spikes + pd.Timedelta("10s"))
+    values = pd.concat([values, pd.Series(50.0, index=spikes), normal]).sort_index()
+    table = pd.DataFrame({"timestamp": values.index, "value": values.to_numpy()})
+    table.to_parquet(root / "channels" / "channel_41.parquet")
+    starts = [*spikes, grid[10]]  # The last event starts with the window.
+    names = [f"id_{i}" for i in range(5)]
+    labels = pd.DataFrame({"ID": names, "Channel": "channel_41", "StartTime": starts})
+    labels.assign(EndTime=starts).to_csv(root / "labels.csv", index=False)
+    types = pd.DataFrame({"ID": names, "Category": "Anomaly", "Class": "class_1"})
+    types.assign(Subclass="", Length="Point").to_csv(root / "anomaly_types.csv", index=False)
+    channels = pd.DataFrame({"Channel": ["channel_41"], "Target": "YES"})
+    channels.to_csv(root / "channels.csv", index=False)
+
+    result = measure(root, [grid[10], grid[-1] + STEP])
+    [row] = result.channels.itertuples()
+    # The spikes take the place of four cells with -2. The mean goes from 0 to 4/3 and the
+    # deviation, from 2 to 1.49: -8 was 4 deviations away and now it is more than 5.
+    assert row.largest_shift == pytest.approx(4 / 3 / 2)
+    assert (row.changed_scoring, row.changed_official) == (0, 1)
+    assert set(result.events.event_id) == {"id_4"}
