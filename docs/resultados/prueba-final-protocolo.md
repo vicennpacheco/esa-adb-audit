@@ -1,6 +1,6 @@
 # Protocolo de la prueba final
 
-> Se guarda en `main` **antes** de ejecutar ningún detector propio ni memoria sobre el test. El usuario autorizó abrirlo el 29 de diciembre de 2026. Se mide **una sola vez** y se publica lo que salga.
+> Se guarda en `main` **antes** de ejecutar SMED o cualquier memoria sobre el test. El usuario autorizó abrirlo el 29 de diciembre de 2026. Se mide **una sola vez** y se publica lo que salga.
 
 ## La pregunta
 
@@ -48,9 +48,10 @@ Pase lo que pase, **no se cambia nada para volver a medir**: ni umbral, ni hueco
 
 - Cuántos eventos hay, de qué clase, cuánto duran y cuántos se solapan.
 - El total de la réplica oficial de GlobalSTD en Mission1 light, que es parte de este test: 7 de 29 averías.
+- Los autores del benchmark publican resultados de sus detectores en este periodo. No se han usado para elegir nada.
 - Para escribir el JSON se han leído la última fecha de cada canal, las etiquetas y las huellas. Ningún evento cruza el corte.
 
-Ningún detector propio ni memoria ha pasado por este periodo. Este registro es nuestro: no es un prerregistro público con fecha certificada.
+Aparte de esa réplica, no hemos pasado ningún detector ni memoria por este periodo. Este registro es nuestro: no es un prerregistro público con fecha certificada.
 
 ## Diferencias con lo que se hizo o se planeó
 
