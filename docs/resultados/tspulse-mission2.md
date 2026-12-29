@@ -83,7 +83,7 @@ La herramienta sigue igual, como visor de avisos y registro de respuestas.
 - Los raros llegan en rachas, así que 160 no son 160 pruebas independientes.
 
 ## Cómo se comprobó
-- **Tres revisiones antes de medir.** Astra revisó los programas, una persona de fuera del proyecto revisó el protocolo, y Astra revisó los cambios que salieron de ahí. La persona de fuera encontró que perder un descriptor ayudaba a cumplir b; se corrigió antes.
+- **Tres revisiones antes de medir.** Astra revisó los programas, hubo una revisión independiente del protocolo, y Astra revisó los cambios que salieron de ahí. Esa revisión encontró que perder un descriptor ayudaba a cumplir b; se corrigió antes.
 - **Los vectores se extrajeron dos veces,** en dos procesos, y salieron idénticos.
 - **Un [recuento independiente](recuento-tspulse-mission2.py),** sin código del proyecto y escrito antes de medir. Coincide en los casos enseñados y en los aciertos de los 173 eventos, 160 raros y 13 averías.
 - Ningún aviso tuvo un empate entre el tercer caso y el cuarto.

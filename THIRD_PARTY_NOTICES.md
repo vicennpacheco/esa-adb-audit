@@ -120,7 +120,7 @@ SOFTWARE.
 The telemetry and the original label files are **not** in this repository. The results are **derived from the dataset and modified**. This is what they take from it:
 
 - Event identifiers (`id_...`), classes, subclasses and length labels, and channel names.
-- Event start and end times, in `pesos-eventos.csv`, `precedentes-eventos.csv` and `tspulse-eventos.csv`.
+- Event start and end times, in `pesos-eventos.csv`, `precedentes-eventos.csv` and `tspulse-eventos.csv`. `retraso-eventos.csv` and `descriptor-v2-dilucion.csv` hold the times of our alerts and decisions for some events.
 
 These are the changes:
 
@@ -129,7 +129,7 @@ These are the changes:
 - Only some events are kept, depending on each table.
 - Our own columns are added: alerts, decisions, distances, counts and summary statistics.
 
-These tables in `docs/resultados/` name events or classes:
+These tables in `docs/resultados/` name events, classes or channels:
 
 - [`descriptor-v2-configuraciones.csv`](docs/resultados/descriptor-v2-configuraciones.csv)
 - [`descriptor-v2-dilucion.csv`](docs/resultados/descriptor-v2-dilucion.csv)
@@ -151,10 +151,12 @@ These tables in `docs/resultados/` name events or classes:
 - [`precedentes-eventos.csv`](docs/resultados/precedentes-eventos.csv)
 - [`precedentes-paneles.csv`](docs/resultados/precedentes-paneles.csv)
 - [`precedentes-resumen.csv`](docs/resultados/precedentes-resumen.csv)
+- [`recuperacion-canales.csv`](docs/resultados/recuperacion-canales.csv)
 - [`recuperacion-eventos.csv`](docs/resultados/recuperacion-eventos.csv)
 - [`retraso-clases.csv`](docs/resultados/retraso-clases.csv)
 - [`retraso-eventos.csv`](docs/resultados/retraso-eventos.csv)
 - [`sensibilidad-corte.csv`](docs/resultados/sensibilidad-corte.csv)
+- [`sensibilidad-escala.csv`](docs/resultados/sensibilidad-escala.csv), with the mean and spread of each channel
 - [`sensibilidad-margen.csv`](docs/resultados/sensibilidad-margen.csv)
 - [`tspulse-cambios.csv`](docs/resultados/tspulse-cambios.csv)
 - [`tspulse-clases.csv`](docs/resultados/tspulse-clases.csv)

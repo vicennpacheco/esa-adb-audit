@@ -147,8 +147,8 @@ Astra metió 25 errores a propósito en los programas, con datos inventados, y e
 - **Pruebas nuevas:** ese orden, que el veredicto sale de la fila de TSPulse y no de la de A, y que los dos programas aplican los mismos listones.
 - **No se cambia** que dos mediciones puedan estar en marcha a la vez. Solo se admite con el mismo commit y los mismos vectores, así que darían el mismo resultado: no es una segunda oportunidad.
 
-### Cambios tras la revisión externa, antes de medir
-El 29 de diciembre lo revisó una persona de fuera del proyecto. Seguimos sin haber medido nada, y **los números 133/160 y 1/13 son los mismos**. No encontró información del futuro.
+### Cambios tras una revisión independiente, antes de medir
+El 29 de diciembre se hizo una revisión independiente. Seguimos sin haber medido nada, y **los números 133/160 y 1/13 son los mismos**. No encontró información del futuro.
 
 | Cambio | Por qué | ¿Hace más fácil cumplir? |
 |---|---|---|

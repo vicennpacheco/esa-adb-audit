@@ -1,7 +1,27 @@
 import subprocess
 from pathlib import Path
 
-FORBIDDEN_EXTENSIONS = {".zip", ".parquet", ".pkl", ".pickle", ".htm"}
+FORBIDDEN_EXTENSIONS = {
+    # Data
+    ".zip",
+    ".parquet",
+    ".pkl",
+    ".pickle",
+    ".htm",
+    ".npy",
+    ".npz",
+    # Models
+    ".safetensors",
+    ".pt",
+    ".onnx",
+    # Operator databases and logs
+    ".sqlite",
+    ".db",
+    ".log",
+    # Keys
+    ".pem",
+    ".key",
+}
 MAX_SIZE = 1_000_000
 
 
