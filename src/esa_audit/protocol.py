@@ -148,7 +148,7 @@ def require_frozen(path: Path | str) -> str:
 
 
 def claim_run(
-    results_dir: Path | str,
+    claims_dir: Path | str,
     mission: str,
     subset: str,
     detector: str,
@@ -163,7 +163,7 @@ def claim_run(
     if reason == "":
         raise ValueError("retry_reason must be a non-empty written explanation")
     name = f"{mission}-{subset}-{detector}"
-    first = Path(results_dir) / f"{name}.json"
+    first = Path(claims_dir) / f"{name}.json"
     if reason is not None and not first.exists():
         raise FileNotFoundError(f"Cannot retry {name!r}: {first} does not exist")
     first.parent.mkdir(parents=True, exist_ok=True)
@@ -213,7 +213,6 @@ def authorize_run(
     subset: str,
     detector: str,
     frozen_path: Path | str | None = None,
-    results_dir: Path | str | None = None,
     retry_reason: str | None = None,
 ) -> RunAuthorization | None:
     """Single entry point enforcing period cutoff, planned runs, Git freeze, and one-shot claims."""
@@ -223,9 +222,13 @@ def authorize_run(
         return None
     if frozen_path is None or protocol is None or run not in protocol.runs:
         raise ValueError(f"Run {mission}-{subset}-{detector} is not listed in frozen protocol")
-    if results_dir is None:
-        raise ValueError("results_dir is required on the test period")
     commit = require_frozen(frozen_path)
     digest = hashlib.sha256(Path(frozen_path).read_text(encoding="utf-8").encode()).hexdigest()
-    claim = claim_run(results_dir, *run, digest, commit, retry_reason=retry_reason)
+    common_dir = Path(
+        _git(
+            ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+            Path(frozen_path).resolve().parent,
+        )
+    )
+    claim = claim_run(common_dir / "test-runs", *run, digest, commit, retry_reason=retry_reason)
     return RunAuthorization(protocol, commit, digest, claim)
