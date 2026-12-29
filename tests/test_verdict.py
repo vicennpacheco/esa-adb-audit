@@ -171,12 +171,13 @@ def test_random_control_joint_dominance_and_ties():
         _report(10, 10, 4, 10),  # fewer losses, same reduction -> counts
         _report(9, 10, 3, 10),  # more reduction, same losses -> counts
         _report(8, 10, 2, 10),  # more reduction, MORE losses -> does not count
+        _report(7, 10, 4, 10),  # same reduction, MORE losses -> does not count
         _report(10, 10, 5, 10),  # fewer losses, LESS reduction -> does not count
     ]
     result = evaluate_verdict(base, mem, runs)
 
-    assert result.random_matches == Rate(3, 5)
-    assert result.random_control == Criterion(False, Rate(4, 6))
+    assert result.random_matches == Rate(3, 6)
+    assert result.random_control == Criterion(False, Rate(4, 7))
     assert result.status == "not_useful"
 
 
@@ -254,6 +255,11 @@ def test_evaluate_verdict_rejects_mismatched_reports():
         evaluate_verdict(base, _report(10, 15, 5, 12), [])
     with pytest.raises(ValueError, match="subset"):
         evaluate_verdict(base, _report(11, 12, 5, 12), [])
+    with pytest.raises(ValueError, match="totals"):
+        evaluate_verdict(base, _report(10, 12, 5, 15), [])
+    # The random runs are checked too, not only the memory.
+    with pytest.raises(ValueError, match="totals"):
+        evaluate_verdict(base, _report(10, 12, 5, 12), [_report(10, 15, 5, 12)])
 
 
 def test_format_markdown_ratios_synthetic_banner_and_zero_denominators():
