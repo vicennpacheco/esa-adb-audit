@@ -1,14 +1,20 @@
-"""Guard against accidental test runs in one clone. These checks assume cooperative users."""
+"""Guard against accidental or repeated runs on the test split.
 
-import hashlib
+The guard assumes cooperative users. It cannot stop someone who can read the data directly.
+"""
+
 import json
 import math
-import re
+import os
+import sqlite3
 import subprocess
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import Any
 
 import pandas as pd
 
@@ -17,11 +23,32 @@ from esa_audit.manifest import TEST_START
 PROTECTED_PATHS = ("src", "tools", "pyproject.toml", "uv.lock")
 
 
+FIXED = {"detector": "smed", "subset": "full", "descriptor": "simple"}
+CSV_FILES = {"labels.csv", "anomaly_types.csv", "channels.csv"}
+
+
+@dataclass(frozen=True)
+class FrozenMission:
+    """Dates and input files of one mission. The scored period starts at TEST_START."""
+
+    history_start: pd.Timestamp
+    end: pd.Timestamp  # Exclusive.
+    files: dict[str, str]  # SHA-256 of every input, by its path inside the mission folder.
+
+    @property
+    def channels(self) -> set[str]:
+        return {Path(name).stem for name in self.files if name not in CSV_FILES}
+
+
 @dataclass(frozen=True)
 class FrozenProtocol:
-    """Single frozen configuration shared across all planned test runs."""
+    """Everything the final test needs. Nothing scientific comes from the command line."""
 
-    runs: tuple[tuple[str, str, str], ...]
+    invented: bool
+    detector: str
+    subset: str
+    descriptor: str
+    smed_max_gap: pd.Timedelta
     gap: pd.Timedelta
     wait: pd.Timedelta
     max_duration: pd.Timedelta
@@ -29,30 +56,13 @@ class FrozenProtocol:
     reference: pd.Timedelta
     threshold: float
     contrast: bool
-    descriptor: str
+    cooldowns: tuple[pd.Timedelta, ...]
     seed: int
     random_repeats: int
+    missions: dict[str, FrozenMission]
 
 
-@dataclass(frozen=True)
-class RunAuthorization:
-    """Provenance and claim record returned for an authorized test run."""
-
-    protocol: FrozenProtocol
-    commit: str
-    protocol_hash: str
-    claim_path: Path
-
-
-def _validate_run(mission: str, subset: str, detector: str) -> tuple[str, str, str]:
-    if mission not in TEST_START or subset not in ("light", "full"):
-        raise ValueError(f"Unknown mission/subset: {mission!r}, {subset!r}")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", detector):
-        raise ValueError(f"Invalid detector name: {detector!r}")
-    return (mission, subset, detector)
-
-
-def _git(args: list[str], cwd: Path) -> str:
+def git(args: list[str], cwd: Path) -> str:
     res = subprocess.run(
         ["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=False
     )
@@ -61,50 +71,64 @@ def _git(args: list[str], cwd: Path) -> str:
     return res.stdout.rstrip("\r\n")
 
 
-def load_frozen(path: Path | str) -> FrozenProtocol:
-    """Read and validate a frozen protocol JSON file, rejecting missing or extra keys."""
-    return _parse_frozen(Path(path).read_bytes())
+def _duration(name: str, value: object) -> pd.Timedelta:
+    # Reject ints and bare numbers like "100", which pandas silently parses as nanoseconds.
+    if not isinstance(value, str) or not any(c.isalpha() or c == ":" for c in value):
+        raise ValueError(f"{name} must be a duration string with a unit like '1h', got {value!r}")
+    duration = pd.Timedelta(value)
+    if pd.isna(duration):
+        raise ValueError(f"{name} must not be NaT")
+    return duration
 
 
-def _parse_frozen(contents: bytes) -> FrozenProtocol:
+def _mission(name: str, raw: dict[str, Any]) -> FrozenMission:
+    if raw.keys() != {"history_start", "end", "files"}:
+        raise ValueError(f"{name}: expected history_start, end and files")
+    start, end = pd.Timestamp(raw["history_start"]), pd.Timestamp(raw["end"])
+    if start.tzinfo or end.tzinfo or not start < TEST_START[name] < end:
+        raise ValueError(f"{name}: expected history_start < test start < end, without time zone")
+    files = raw["files"]
+    others = files.keys() - CSV_FILES
+    if len(files) != len(others) + len(CSV_FILES) or not others:
+        raise ValueError(f"{name}: files must list the three CSV files and the channels")
+    if any(name != f"channels/{Path(name).stem}.parquet" for name in others):
+        raise ValueError(f"{name}: channels must be channels/NAME.parquet")
+    return FrozenMission(start, end, files)
+
+
+def parse_frozen(contents: bytes) -> FrozenProtocol:
+    """Read and validate a frozen protocol, rejecting missing or extra keys."""
     raw = json.loads(contents)
     required = {f.name for f in fields(FrozenProtocol)}
     if raw.keys() != required:
         raise ValueError(f"Expected keys {sorted(required)}, got {sorted(raw.keys())}")
+    if any(raw[key] != value for key, value in FIXED.items()):
+        raise ValueError(f"The final test only runs {FIXED}")
+    if any(not isinstance(raw[key], bool) for key in ("invented", "contrast")):
+        raise ValueError("invented and contrast must be booleans")
 
-    run_keys = {"mission", "subset", "detector"}
-    if not raw["runs"] or any(set(r) != run_keys for r in raw["runs"]):
-        raise ValueError(f"runs must be non-empty entries with keys {sorted(run_keys)}")
-    runs = tuple(_validate_run(r["mission"], r["subset"], r["detector"]) for r in raw["runs"])
-    if len(set(runs)) != len(runs):
-        raise ValueError("runs contains duplicate entries")
-
-    dur: dict[str, pd.Timedelta] = {}
-    for key in ("gap", "wait", "max_duration", "window", "reference"):
-        val = raw[key]
-        # Reject ints and bare numbers like "100", which pandas silently parses as nanoseconds.
-        if not isinstance(val, str) or not any(c.isalpha() or c == ":" for c in val):
-            raise ValueError(f"{key} must be a duration string with a unit like '1h', got {val!r}")
-        dur[key] = pd.Timedelta(val)
+    names = ("gap", "wait", "max_duration", "window", "reference", "smed_max_gap")
+    durations = {name: _duration(name, raw[name]) for name in names}
+    gap, wait, longest, window, reference, max_gap = durations.values()
     zero = pd.Timedelta(0)
-    gap, wait, max_dur, window, ref = dur.values()
-    if not (gap >= zero and wait > zero and max_dur > wait and window > zero and ref > zero):
-        raise ValueError("Durations must satisfy gap>=0, wait>0, max_duration>wait, window/ref>0")
+    if not (min(gap, max_gap) >= zero and longest > wait > zero and min(window, reference) > zero):
+        raise ValueError("Expected gaps >= 0, max_duration > wait > 0 and window, reference > 0")
+    cooldowns = tuple(_duration("cooldowns", value) for value in raw["cooldowns"])
+    if len(set(cooldowns)) != len(cooldowns) or any(value <= zero for value in cooldowns):
+        raise ValueError("cooldowns must be positive and different")
 
     threshold = raw["threshold"]
     if isinstance(threshold, bool) or not (math.isfinite(threshold) and threshold >= 0):
         raise ValueError(f"threshold must be finite and >= 0, got {threshold!r}")
-    if not isinstance(raw["contrast"], bool):
-        raise TypeError(f"contrast must be a boolean, got {raw['contrast']!r}")
-    if raw["descriptor"] not in ("simple", "tspulse", "combined"):
-        raise ValueError(f"Unknown descriptor: {raw['descriptor']!r}")
-    seed, repeats = raw["seed"], raw["random_repeats"]
-    if type(seed) is not int or seed < 0:
-        raise ValueError(f"seed must be a non-negative integer, got {seed!r}")
-    if type(repeats) is not int or repeats < 1:
-        raise ValueError(f"random_repeats must be a positive integer, got {repeats!r}")
-
-    return FrozenProtocol(**{**raw, "runs": runs, **dur, "threshold": float(threshold)})
+    if type(raw["seed"]) is not int or raw["seed"] < 0:
+        raise ValueError(f"seed must be a non-negative integer, got {raw['seed']!r}")
+    if type(raw["random_repeats"]) is not int or raw["random_repeats"] < 1:
+        raise ValueError("random_repeats must be a positive integer")
+    if raw["missions"].keys() != TEST_START.keys():
+        raise ValueError(f"missions must be {sorted(TEST_START)}")
+    missions = {name: _mission(name, value) for name, value in raw["missions"].items()}
+    changed = {"cooldowns": cooldowns, "threshold": float(threshold), "missions": missions}
+    return FrozenProtocol(**raw | durations | changed)
 
 
 def _is_allowed_ignored(line: str) -> bool:
@@ -125,19 +149,20 @@ def _is_allowed_ignored(line: str) -> bool:
     )
 
 
-def _committed_protocol(path: Path | str) -> tuple[Path, str, bytes]:
+def committed_protocol(path: Path | str) -> tuple[Path, str, bytes]:
+    """Return the repository, HEAD and the protocol exactly as committed there."""
     file_path = Path(path).resolve()
     if not file_path.is_file():
         raise FileNotFoundError(f"Frozen protocol not found: {path}")
     pkg_file = Path(__file__).resolve()
-    pkg_root = Path(_git(["rev-parse", "--show-toplevel"], pkg_file.parent)).resolve()
+    pkg_root = Path(git(["rev-parse", "--show-toplevel"], pkg_file.parent)).resolve()
     if not pkg_file.is_relative_to(pkg_root / "src"):
         raise RuntimeError(f"Package is not running from {pkg_root / 'src'}: {pkg_file}")
-    root = Path(_git(["rev-parse", "--show-toplevel"], file_path.parent)).resolve()
+    root = Path(git(["rev-parse", "--show-toplevel"], file_path.parent)).resolve()
     if root != pkg_root:
         raise RuntimeError(f"Protocol file is outside the running repository: {file_path}")
     rel = file_path.relative_to(root).as_posix()
-    commit = _git(["rev-parse", "--verify", "HEAD"], root)
+    commit = git(["rev-parse", "--verify", "HEAD"], root)
     blob = subprocess.run(
         ["git", "cat-file", "blob", f"{commit}:{rel}"], cwd=root, capture_output=True, check=False
     )
@@ -150,119 +175,83 @@ def _committed_protocol(path: Path | str) -> tuple[Path, str, bytes]:
     return root, commit, blob.stdout
 
 
-def _require_clean(root: Path, path: Path | str, commit: str) -> None:
+def require_clean(root: Path, path: Path | str, commit: str) -> None:
+    """Require that the protocol and the code match the commit."""
     rel = Path(path).resolve().relative_to(root).as_posix()
     for protected in PROTECTED_PATHS:
-        if _git(["cat-file", "-t", f"{commit}:{protected}"], root) not in ("blob", "tree"):
+        if git(["cat-file", "-t", f"{commit}:{protected}"], root) not in ("blob", "tree"):
             raise RuntimeError(f"Protected path is missing from HEAD: {protected}")
-    status = _git(
+    status = git(
         ["status", "--porcelain=v1", "--ignored=matching", "-uall", "--", rel, *PROTECTED_PATHS],
         root,
     )
     dirty = "\n".join(line for line in status.splitlines() if not _is_allowed_ignored(line))
     if dirty:
         raise RuntimeError(f"Uncommitted changes in protocol or protected files:\n{dirty}")
-    if _git(["rev-parse", "HEAD"], root) != commit:
+    if git(["rev-parse", "HEAD"], root) != commit:
         raise RuntimeError("HEAD changed while checking the frozen protocol")
 
 
-def require_frozen(path: Path | str) -> str:
-    """Verify the protocol file and protected paths are committed and clean, returning HEAD."""
-    root, commit, _ = _committed_protocol(path)
-    _require_clean(root, path, commit)
-    return commit
+def claims_folder(root: Path) -> Path:
+    """Return the folder of claims, shared by every worktree of this clone."""
+    return Path(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], root), "test-runs")
 
 
-def claim_run(
-    claims_dir: Path | str,
-    mission: str,
-    subset: str,
-    detector: str,
-    protocol_hash: str,
-    commit: str,
-    *,
-    retry_reason: str | None = None,
-) -> Path:
-    """Atomically record a one-shot run, or log a numbered retry with a written reason."""
-    _validate_run(mission, subset, detector)
-    reason = None if retry_reason is None else retry_reason.strip()
-    if reason == "":
-        raise ValueError("retry_reason must be a non-empty written explanation")
-    name = f"{mission}-{subset}-{detector}"
-    first = Path(claims_dir) / f"{name}.json"
-    if reason is not None and not first.exists():
-        raise FileNotFoundError(f"Cannot retry {name!r}: {first} does not exist")
-    first.parent.mkdir(parents=True, exist_ok=True)
-    attempt = 1 if reason is None else 2
-    while True:
-        path = first if attempt == 1 else first.with_name(f"{name}.attempt-{attempt}.json")
-        record = {
-            "run_name": name,
-            "attempt": attempt,
-            "protocol_hash": protocol_hash,
-            "commit": commit,
-            "started_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "retry_reason": reason,
-        }
+@contextmanager
+def study_lock(folder: Path) -> Iterator[None]:
+    """Allow one process at a time. The lock disappears if the process dies."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(folder / "final.lock", timeout=0, isolation_level=None)) as lock:
         try:
-            # Publish a complete file exclusively. A hard link never replaces an existing claim.
-            with NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=first.parent, delete_on_close=False
-            ) as fh:
-                fh.write(json.dumps(record, indent=2) + "\n")
-                fh.close()
-                path.hardlink_to(fh.name)
-            return path
-        except FileExistsError:
-            if reason is None:
-                raise
-            attempt += 1
-        except OSError as error:
-            raise OSError(
-                f"Could not record claim {path}: {error}. Check disk space and existing claims "
-                "before you retry. Preserve any existing records."
-            ) from error
+            lock.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as error:
+            raise RuntimeError("Another final test may be running") from error
+        yield
 
 
-def check_period(
-    start: pd.Timestamp, end: pd.Timestamp, mission: str, frozen: FrozenProtocol | None = None
-) -> bool:
-    """Return whether inclusive [start, end] touches the test split; require frozen if so."""
-    if mission not in TEST_START:
-        raise ValueError(f"Unknown mission: {mission!r}")
-    if pd.isna(start) or pd.isna(end) or start.tzinfo is not None or end.tzinfo is not None:
-        raise ValueError("start and end must be timezone-naive non-NaT UTC timestamps")
-    if start > end:
-        raise ValueError(f"Expected start <= end, got {start} > {end}")
-    if end < TEST_START[mission]:
-        return False
-    if not isinstance(frozen, FrozenProtocol) or not any(m == mission for m, _, _ in frozen.runs):
-        raise ValueError(f"Period [{start}, {end}] touches {mission} test; valid frozen required")
-    return True
+def read_claim(folder: Path) -> dict[str, Any] | None:
+    """Return the only claim of the study, if any."""
+    path = folder / "final.json"
+    return json.loads(path.read_text(encoding="utf8")) if path.exists() else None
 
 
-def authorize_run(
-    *,
-    start: pd.Timestamp,
-    end: pd.Timestamp,
-    mission: str,
-    subset: str,
-    detector: str,
-    frozen_path: Path | str | None = None,
-    retry_reason: str | None = None,
-) -> RunAuthorization | None:
-    """Single entry point enforcing period cutoff, planned runs, Git freeze, and one-shot claims."""
-    run = _validate_run(mission, subset, detector)
-    if frozen_path is None or (end.tzinfo is None and end < TEST_START[mission]):
-        check_period(start, end, mission)
-        return None
-    root, commit, contents = _committed_protocol(frozen_path)
-    protocol = _parse_frozen(contents)
-    check_period(start, end, mission, protocol)
-    if run not in protocol.runs:
-        raise ValueError(f"Run {mission}-{subset}-{detector} is not listed in frozen protocol")
-    _require_clean(root, frozen_path, commit)
-    digest = hashlib.sha256(contents).hexdigest()
-    common_dir = Path(_git(["rev-parse", "--path-format=absolute", "--git-common-dir"], root))
-    claim = claim_run(common_dir / "test-runs", *run, digest, commit, retry_reason=retry_reason)
-    return RunAuthorization(protocol, commit, digest, claim)
+def save_claim(folder: Path, claim: dict[str, Any]) -> None:
+    """Replace the claim with a complete file, never a partial one."""
+    with NamedTemporaryFile("w", encoding="utf8", dir=folder, delete=False) as file:
+        json.dump(claim, file, indent=2)
+        file.flush()
+        os.fsync(file.fileno())
+    Path(file.name).replace(folder / "final.json")
+
+
+def open_claim(
+    folder: Path, plan: dict[str, Any], *, correction: str | None = None
+) -> dict[str, Any]:
+    """Claim the only run of the study, continue an interrupted one or register a correction.
+
+    `plan` says what will run: commit, protocol hash, output and what SMED may read. The same
+    plan can continue until it is published. A different one needs a new commit, a new output
+    and a written reason, and the earlier claim is kept.
+    """
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    old = read_claim(folder)
+    if old is not None and all(old[key] == value for key, value in plan.items()):
+        if old["state"] == "published":
+            raise RuntimeError("The final test already ran and its result is published")
+        claim = old | {"started_at_utc": [*old["started_at_utc"], now]}
+    else:
+        reason = (correction or "").strip()
+        if old is None and reason:
+            raise RuntimeError("There is no earlier run to correct")
+        if old is not None:
+            if not reason:
+                raise RuntimeError("The final test was already claimed by a different run")
+            if old["commit"] == plan["commit"] or old["out"] == plan["out"]:
+                raise RuntimeError("A correction needs a new commit and a new output folder")
+            number = len(list(folder.glob("final.run-*.json"))) + 1
+            # Keep a copy first: a crash here must not leave the study without its claim.
+            with (folder / f"final.run-{number}.json").open("x", encoding="utf8") as file:
+                json.dump(old, file, indent=2)
+        claim = plan | {"state": "started", "correction": reason, "started_at_utc": [now]}
+    save_claim(folder, claim)
+    return claim
