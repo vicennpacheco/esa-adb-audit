@@ -118,7 +118,7 @@ The fallback plan never silences. It shows up to three similar past cases beside
 
 For this reason the tool's `--recommend` mode is marked as experimental.
 
-The exploratory row does not change the verdict. It was included after seeing related results on the same data. Showing the three most recent harmless cases, without looking at the signal, also reaches 16/24. But it would show only harmless cases in 45/48 faults.
+The exploratory row does not change the verdict. It was included after seeing related results on the same data. Showing the three most recent harmless cases, without looking at the signal, also reaches 16/24. But it would show only harmless cases in 48/48 faults.
 
 We tested that hint once more, on Mission2 training data, with rules fixed beforehand ([report](docs/resultados/tspulse-mission2.md)). It did not hold:
 

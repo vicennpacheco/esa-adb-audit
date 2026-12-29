@@ -2,7 +2,7 @@
 
 A planned manoeuvre can trigger the same warning every time. Can a detector remember that an operator marked it as normal and skip the next warning without hiding a fault?
 
-**No memory met the main criteria on training data.** We replayed alerts from the ESA Anomaly Detection Benchmark with a simulated operator. The goal was to avoid at least half the repeats while losing at most one fault and beating random suppression. On Mission1, the memory that focused on unusual sensor readings avoided 11/25 repeats but hid 4/48 detected faults. On Mission2, the memory chosen for transfer hid 0/13 faults but avoided just 2/183 repeats.
+**No memory met the main criteria on training data.** We used the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121): years of real telemetry from two satellites, called Mission1 and Mission2, with events labelled by experts. We replayed the alerts with a simulated operator. The goal was to avoid at least half the repeats while losing at most one fault and beating random suppression. On Mission1, the memory that focused on unusual sensor readings avoided 11/25 repeats but hid 4/48 detected faults. On Mission2, the memory chosen for transfer hid 0/13 faults but avoided just 2/183 repeats.
 
 We also kept every alert visible and showed similar past cases. On Mission2, TSPulse, a pretrained time series model, found a useful example for 109/160 rare events. The three most recent normal cases did better at 117/160. TSPulse showed only normal examples beside 11/13 faults.
 
@@ -28,6 +28,10 @@ The [rules](../resultados/mission2-protocolo.md#qué-se-considera-éxito) requir
 | [Mission1, F](../resultados/descriptor-v2-resumen.csv) | 11/25 | 4/48 | 0/2,000 |
 | [Mission2, A transferred unchanged](../resultados/mission2-resumen.csv) | 2/183 | 0/13 | 1,271/2,000 |
 | [Mission2, F transferred for comparison](../resultados/mission2.md#las-16-transferidas) | 97/183 | 4/13 | 515/2,000 |
+
+![Repeats avoided and faults lost by each memory, a one-day cooldown and random silence](../resultados/figura-principal.svg)
+
+*A and F are the two memories. R-A and R-F are the average of random trials of the same size, 1d stays silent for a day after each alert, and True class is an ideal memory that knows the class of every event.*
 
 F failed on Mission1, so the [transfer rule](../resultados/mission2-protocolo.md#qué-memoria-se-transfiere) made A the main comparison on Mission2. Of 48 comparisons of A and F, 32 had enough events to judge. Only three passed, all secondary runs with F and GlobalSTD. That detector caught just [21/53 and 28/53 faults on Mission1](../resultados/descriptor-v2.md#las-ocho-comparaciones) and [12/23 on Mission2](../resultados/mission2.md#las-16-transferidas). The protocols ruled out replacing the main comparison with a secondary one.
 
@@ -66,10 +70,9 @@ On [Mission1](../resultados/precedentes.md), A with a similarity limit found a u
 
 The [reproduction guide](../reproduce.md#1-recalculate-published-summary-and-threshold-tables-from-committed-csvs-no-download) shows how to check the main comparisons without telemetry. Repeats avoided are `(baseline_known_rares - alerted_known_rares) / baseline_known_rares`. Faults lost are `lost_anomalies / alerted_anomalies`. For Mission2 panels, compare the [summary](../resultados/tspulse-mission2-resumen.csv) with the [individual events](../resultados/tspulse-mission2-eventos.csv). Count `hit` for clear rare events and `only_normal` for faults, separately for each variant.
 
-### Two details to watch
+### One detail to watch
 
-- The table preserves the original Mission1 results. [Correcting an alarm that used future information](../resultados/sensibilidad-corte.csv) reduced the alert count from 135 to 134 and A's random matches from 25/2,000 to 23/2,000. Repeats and losses stayed the same.
-- The [Mission1 report](../resultados/precedentes.md) gives 45/48 faults for the recency control. The [event rows](../resultados/precedentes-eventos.csv) show that 45/48 had at least three normal cases available. The other three had one each. Under the [rule for nonempty panels](../resultados/precedentes-protocolo.md#qué-se-cuenta), choosing up to three normal cases would show only normal cases for 48/48 faults.
+The table preserves the original Mission1 results. [Correcting an alarm that used future information](../resultados/sensibilidad-corte.csv) reduced the alert count from 135 to 134 and A's random matches from 25/2,000 to 23/2,000. Repeats and losses stayed the same.
 
 ## Authorship
 
