@@ -130,10 +130,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"\nSummary: {counts['match']} matched, {counts['changed']} changed, "
         f"{counts['missing']} missing, {counts['unrecorded']} unrecorded"
     )
+    if counts["changed"] or counts["missing"]:
+        return 1
     if not counts["match"]:
         print("Nothing could be checked", file=sys.stderr)
         return 1
-    return 1 if counts["changed"] or counts["missing"] else 0
+    return 0
 
 
 if __name__ == "__main__":
