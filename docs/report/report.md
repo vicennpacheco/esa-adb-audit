@@ -57,11 +57,13 @@ We froze [memory A, the goal and every setting](../resultados/prueba-final-proto
 
 ![The memory against 2,000 random trials in the final test](../resultados/prueba-final/verdict.svg)
 
-*Final test, Mission1. Each circle counts random trials. To pass, the diamond had to be left of the vertical dashed line and above the horizontal one.*
+*Final test, Mission1. Each circle counts random trials. To pass, the diamond had to be on or left of the vertical dashed line, and on or above the horizontal one.*
 
 **It failed by one fault.** One of the two lasted an instant, inside a harmless event that the memory recognised. A single alert covered both. The other looked closer to a harmless event than to any known fault.
 
 **No random trial or cooldown did as well on Mission1, but the gain comes mostly from one kind of event.** The three cooldowns avoided at most 4/17. Class 14 accounts for 13 of the 17 repeats and 11 of the 13 avoided.
+
+**The Mission1 result comes from the archive, not from learning on the job.** Each held-back alert names the past case that justified it. On Mission1, 19/19 named a case from before the test. On Mission2, 17/21 named an alert answered during the test. We did not run the memory without learning here, so we cannot say what the new answers added.
 
 **Part of the gain over training is a different mix of events.** In training, 11 of the 25 repeats belonged to class 22, and A avoided none of them. The test had no class 22 repeats. But A also improved on class 14, from 4/11 to 11/13, and we have not tested why. The [full report](../resultados/prueba-final.md) has the details.
 

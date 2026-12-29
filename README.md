@@ -4,7 +4,7 @@
 
 Satellite operators get alerts about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alert again. This project adds a **memory** after the anomaly detector: when an operator marks an alert as normal, later alerts that look like it are held back. Then it measures what that costs, on years of real telemetry from two satellites, published by the European Space Agency (ESA) in its [Anomaly Detection Benchmark](https://zenodo.org/records/15237121) (ESA-ADB). This is an independent student project, not an ESA one.
 
-**The answer is no, by one fault.** The goal was set before measuring: avoid at least half of the repeats, lose at most one fault, and do clearly better than silencing alerts at random. In the final test, run once on seven years that were not used to design it, the memory avoided 13 of 17 repeats, and none of 2,000 random trials did as well. But it hid 2 of 36 faults, so it failed. The value of the project is an evaluation strict enough to reject its own idea.
+**Not this memory, by one fault.** The goal was set before measuring: avoid at least half of the repeats, lose at most one fault, and do clearly better than silencing alerts at random. In the final test, run once on seven years that were not used to design it, the memory avoided 13 of 17 repeats, and none of 2,000 random trials did as well. But it hid 2 of 36 faults, so it failed. The value of the project is an evaluation strict enough to reject its own idea.
 
 | Main comparison | Repeats avoided | Faults lost | Random trials as good |
 |---|---:|---:|---:|
@@ -15,7 +15,7 @@ Satellite operators get alerts about events that are unusual but harmless, such 
 | Mission1, memory of the channels that stand out | 11/25 | 4/48 | 0/2,000 |
 | Mission2, first memory without retuning | 2/183 | 0/13 | 1,271/2,000 |
 
-Do not read too much into 13/17: 11 of the 13 belong to one kind of event. On the second satellite, where the final test was only descriptive, the same memory avoided 8/343 repeats and lost 0/3 faults.
+Do not read too much into 13/17: 11 of the 13 belong to one kind of event. And all 19 alerts held back were judged by cases from before the test, so the result does not show that learning from new answers helps. On the second satellite, where the final test was only descriptive, the same memory avoided 8/343 repeats and lost 0/3 faults.
 
 ![An alert held back by mistake, compared with the case behind it](docs/tool/held-back.png)
 
@@ -61,13 +61,13 @@ Most of the work went into making the result hard to get wrong:
 - **Deliberate bugs.** We broke copies of the evaluator, the memory and the detectors on purpose to see whether the tests noticed, and added tests where they did not.
 - **One shot at the final test.** Its years stayed closed to the memory until the [rules](docs/resultados/prueba-final-protocolo.md) were frozen in a commit. The program ran once. [Another program](docs/resultados/recuento-prueba-final.py), finished before the result existed, recounted every decision and matched.
 
-Before the final test there were two looks at that period, neither with the memory: we counted its events by class, and we ran the official GlobalSTD replica to check our data preparation. It detects 7 of 29 anomalies on Mission1 light, the same as the published figure.
+The final test years were not completely unknown, and the [rules](docs/resultados/prueba-final-protocolo.md#qué-se-sabía-ya-del-test) list what we had seen: how many events there were, their classes and lengths, and some dates and published results for Mission2 events. We had also run the official GlobalSTD replica to check our data preparation. It detects 7 of 29 anomalies on Mission1 light, the same as the published figure. No memory had seen that period.
 
 ## Results
 
 ![Final test on Mission1: the memory against 2,000 random trials](docs/resultados/prueba-final/verdict.svg)
 
-*Final test, Mission1. Each circle counts random trials that hid as many alerts as the memory. To pass, the diamond had to be left of the vertical dashed line and above the horizontal one.*
+*Final test, Mission1. Each circle counts random trials that hid as many alerts as the memory. To pass, the diamond had to be on or left of the vertical dashed line, and on or above the horizontal one.*
 
 The [final test report](docs/resultados/prueba-final.md) (in Spanish) covers the two lost faults, the simple rivals and why the result is better than in training. One of the lost faults lasted an instant, in the middle of a normal event that the memory recognised. The rest of this section is about training data.
 

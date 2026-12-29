@@ -15,7 +15,7 @@ Del 1 de enero de 2007 al 31 de diciembre de 2013. SMED da 111 avisos, uno cada 
 
 ![Repeticiones evitadas y averías perdidas por la memoria y por 2.000 sorteos](prueba-final/verdict.svg)
 
-*Cada círculo cuenta sorteos con ese resultado. La memoria es el rombo. Para cumplir tenía que quedar a la izquierda de la línea vertical y por encima de la horizontal.*
+*Cada círculo cuenta sorteos con ese resultado. La memoria es el rombo. Para cumplir tenía que quedar sobre la línea vertical o a su izquierda, y sobre la horizontal o por encima.*
 
 Los controles, sobre los mismos avisos:
 
@@ -38,6 +38,11 @@ La segunda enseña un límite del método: **una avería breve puede quedar tapa
 
 ### Por qué no hay que sacar demasiado de ese 13/17
 **11 de las 13 repeticiones evitadas son de una sola clase**, la 14, que también es la de 13 de las 17 avisadas. De las otras cuatro clases evita 2/4. El resultado dice que reconoce bien *ese* tipo de evento, no que reconozca cualquiera.
+
+### El mérito es del archivo, no de aprender durante la prueba
+Cada aviso callado dice qué caso pasado lo justificó. En Mission1, **19/19 citan un caso anterior al test**. En Mission2, 17/21 citan un aviso respondido durante la prueba.
+
+Así que Mission1 enseña que un archivo de casos antiguos sirve para reconocer algunas rutinas. **No enseña que aprender de las respuestas nuevas ayude.** Esas respuestas también pudieron influir, porque una avería nueva puede impedir un silencio. Para saberlo haría falta repetir la prueba sin aprendizaje, y no estaba en el protocolo.
 
 ## Por qué sale mejor que en entrenamiento
 
@@ -72,7 +77,7 @@ Del 1 de octubre de 2001 al 30 de junio de 2003. SMED da 404 avisos, uno cada 1,
 ## Qué se concluye
 
 1. **La memoria no cumple en el test.** Tampoco cumplió en entrenamiento.
-2. **En Mission1 hace algo real:** ninguno de los 2.000 sorteos la iguala, y evita más repeticiones que los tres enfriamientos. El problema es la seguridad, no la utilidad.
+2. **En Mission1 hace algo real:** ninguno de los 2.000 sorteos la iguala, y evita más repeticiones que los tres enfriamientos. Falla por la seguridad. Cuánto trabajo ahorraría a un operador real no se ha medido.
 3. **No se generaliza.** Funciona con una clase de una misión, y en la otra apenas calla nada.
 
 No se cambia nada para volver a medir. Bajar el umbral habría sido fácil después de ver esto, y por eso mismo no valdría.
@@ -80,7 +85,7 @@ No se cambia nada para volver a medir. Bajar el umbral habría sido fácil despu
 ## Cómo se comprobó
 
 - **Ejecución:** commit [`0a39d8f`](https://github.com/vicennpacheco/esa-adb-audit/commit/0a39d8f), un solo intento, sin cortes ni errores. 59 minutos y 3,0 GB de memoria.
-- **Recuento independiente:** [otro programa](recuento-prueba-final.py), escrito por otra IA y terminado antes de que existiera el resultado. No importa código del proyecto, aunque su autor sí lo leyó para aclarar detalles que las reglas no decían. Parte de las alarmas de SMED. **Coincide en todo:** 14 filas del resumen, 3.090 decisiones, 399 eventos y 563 emparejamientos. No repite SMED.
+- **Recuento independiente:** [otro programa](recuento-prueba-final.py), escrito por otra IA y terminado antes de que existiera el resultado. No importa código del proyecto, aunque su autor sí lo leyó para aclarar detalles que las reglas no decían. Parte de las alarmas de SMED. **Coincide en todo:** 14 filas del resumen, 3.090 decisiones, 399 eventos y las 563 filas de emparejamientos (523 parejas de aviso y evento, y 40 eventos sin aviso). No repite SMED.
 - **Tablas:** [resumen](prueba-final/summary.csv), [decisiones](prueba-final/decisions.csv), [eventos](prueba-final/events.csv), [emparejamientos](prueba-final/matches.csv) y [huellas](prueba-final/run.json). Las alarmas de SMED no se publican, porque el repo no admite Parquet; su huella está en `run.json`.
 
 Las huellas de `run.json` son de los archivos originales, escritos en Windows con finales de línea CRLF. Git los guarda con LF, así que hay que deshacer ese cambio para que coincidan:
