@@ -45,24 +45,27 @@ SETTINGS = {
 }
 
 
-def invent_mission(folder: Path, name: str, *, seed: int = 0) -> dict[str, object]:
+def invent_mission(
+    folder: Path, name: str, *, fault: tuple[float, float, float] = (0, 0, -8)
+) -> dict[str, object]:
     """Write one invented mission and return its entry in the protocol.
 
-    Harmless events push two channels up. Faults push the third one down.
+    Harmless events push two channels up. By default, faults push the third one down.
     """
     (folder / "channels").mkdir(parents=True)
     cut = TEST_START[name]
     kinds = HISTORY + TEST_EVENTS[name]
     starts = [cut + (3 * i - 11) * DAY for i in range(4)]
-    starts += [cut + (3 * i + 2) * DAY for i in range(len(TEST_EVENTS[name]))]
+    # SMED needs 850 samples (71 h here) before its first alarm, so nothing happens until day 4.
+    starts += [cut + (3 * i + 4) * DAY for i in range(len(TEST_EVENTS[name]))]
     first, end = cut - 60 * DAY, starts[-1] + 5 * DAY
     times = pd.date_range(first, end, freq="5min", inclusive="left")
-    values = np.random.default_rng(seed).normal(0, 0.1, (len(times), 3))
+    values = np.random.default_rng(0).normal(0, 0.1, (len(times), 3))
     values += np.sin(((times - first) / DAY).to_numpy() * 2 * np.pi)[:, None]
     labels, types = [], []
     for i, (kind, start) in enumerate(zip(kinds, starts, strict=True)):
         stop = start + EVENT_LENGTH
-        values[(times >= start) & (times <= stop)] += (8, 8, 0) if kind == "rare" else (0, 0, -8)
+        values[(times >= start) & (times <= stop)] += (8, 8, 0) if kind == "rare" else fault
         category = "Rare Event" if kind == "rare" else "Anomaly"
         types.append((f"id_{i}", f"class_{kind}", "subclass_1", category))
         labels += [

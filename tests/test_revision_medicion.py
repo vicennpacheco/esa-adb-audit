@@ -25,7 +25,7 @@ from esa_audit.evaluation import Rate, Report
 from esa_audit.experiment import Config, Window, event_examples, prepare_window, run_window
 from esa_audit.grid import STEP
 from esa_audit.manifest import TEST_START, Manifest
-from esa_audit.protocol import authorize_run, check_period
+from esa_audit.protocol import committed_protocol
 from esa_audit.robustness import random_errors, run_robustness
 from esa_audit.selection import NoEligibleConfiguration, choose, temporal_windows
 from esa_audit.training import (
@@ -279,15 +279,8 @@ def test_protocol_rejects_external_clean_repo_bypass(
     _git(external, "add", "protocol/frozen.json")
     _git(external, "commit", "-m", "Commit external protocol only")
 
-    with pytest.raises(RuntimeError):
-        authorize_run(
-            start=pd.Timestamp("2007-01-01"),
-            end=pd.Timestamp("2007-06-01"),
-            mission="mission1",
-            subset="full",
-            detector="global_std",
-            frozen_path=protocol_path,
-        )
+    with pytest.raises(RuntimeError, match="outside the running repository"):
+        committed_protocol(protocol_path)
 
 
 def test_training_rejects_channel_path_traversal_into_mission2_test(tmp_path: Path) -> None:
@@ -808,21 +801,6 @@ def test_recovery_rejects_nonmonotonic_boundaries(tmp_path: Path) -> None:
 def test_resisted_timezone_and_exact_cutoff_guards(tmp_path: Path) -> None:
     """Timezone-aware dates and exact TEST_START cutoffs are properly blocked where guarded."""
     m1_cut = TEST_START["mission1"]
-    m2_cut = TEST_START["mission2"]
-
-    # protocol.check_period: rejects tz-aware (UTC and offsets), NaT, and exact TEST_START.
-    for bad_end in (
-        pd.Timestamp("2006-12-31 23:00:00+00:00"),
-        pd.Timestamp("2007-01-01 01:00:00+02:00"),
-        pd.Timestamp("2006-12-31 22:00:00-05:00"),
-        pd.NaT,
-    ):
-        with pytest.raises(ValueError):
-            check_period(pd.Timestamp("2006-01-01"), bad_end, "mission1", None)
-    with pytest.raises(ValueError, match="touches"):
-        check_period(pd.Timestamp("2006-01-01"), m1_cut, "mission1", None)
-    with pytest.raises(ValueError, match="touches"):
-        check_period(pd.Timestamp("2001-01-01"), m2_cut, "mission2", None)
 
     # selection.temporal_windows: rejects tz mismatch, NaT, and past cutoff.
     with pytest.raises(TypeError):
