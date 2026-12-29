@@ -162,13 +162,13 @@ def read_window(mission, folder, window, labels):
 
 
 def cases_at(alert, alerts, archive):
-    """Return every case known just before a decision, by its identifier."""
+    """Return every case known just before a decision, in the order they entered the memory."""
     cases = {name: dict(place) for name, place in archive.items()}
-    for other in alerts:
-        if other["answered"] is None or not other["answered"] < alert["decision"]:
-            continue
+    known = [a for a in alerts if a["answered"] is not None and a["answered"] < alert["decision"]]
+    for other in sorted(known, key=lambda a: (a["answered"], a["id"])):
+        name = other["episode"]
         case = cases.setdefault(
-            other["episode"],
+            name,
             {"fault": False, "class": other["class"], "since": other["answered"], "vectors": []},
         )
         case["fault"] |= other["fault"]
@@ -176,6 +176,8 @@ def cases_at(alert, alerts, archive):
             case["class"] = None
         case["since"] = max(case["since"], other["answered"])
         if other["vector"] is not None:
+            if not case["vectors"]:  # An episode enters with its first vector.
+                cases[name] = cases.pop(name)
             case["vectors"] = [*case["vectors"], other["vector"]]
     return cases
 
@@ -297,6 +299,11 @@ def check_mark(folder):
         raise SystemExit("The measurement was made with other vectors. TSPulse is not counted")
 
 
+def conditions(hits, calm):
+    """Return whether each condition of the protocol passes."""
+    return hits >= 133, calm <= 1
+
+
 def main():
     """Print the controls first, and TSPulse only if they are right and it was measured."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -331,7 +338,8 @@ def main():
     print(
         f"TSPulse, faults with only normals: {calm}/13", sorted(faults.event[faults.tspulse_calm])
     )
-    print("Condition a:", hits >= 133, "| condition b:", calm <= 1)
+    first, second = conditions(hits, calm)
+    print("Condition a:", first, "| condition b:", second)
 
 
 if __name__ == "__main__":
