@@ -43,16 +43,5 @@ Es normal que salgan pruebas omitidas (`skipped`). `-rs` dice el motivo de cada 
 - **1** si no se ha instalado la herramienta web (`uv sync --locked --extra tool`).
 - **6** de TSPulse, que solo se ejecutan en [su propio entorno](../tools/tspulse).
 
-## Quién hace qué
-
-| Equipo | RAM | Para qué | Estado el 28 de diciembre de 2026 |
-|---|---|---|---|
-| ESA-BASE (HP Victus 16) | 16 GB | Base siempre encendida, desde la que trabajan los agentes | Montado, con los datos oficiales |
-| PC | 32 GB | Mediciones completas y modelos | Montado, con los datos oficiales |
-| Portátil y móvil | 14 GB el portátil | Dirigir con T3 Code, código y pruebas pequeñas | En uso |
-
-- **La base y el PC se dejan enchufados, con la sesión iniciada y bloqueados con Win + L.** Si se cierra la sesión, T3 Code se para. ESA-BASE no se suspende mientras tenga corriente; con batería sí.
-- **Los equipos se ven entre sí con Tailscale,** una red privada. La base se llama `esa-base`; el PC, `pc`, y el portátil, `portatil`. `tailscale status` dice cuáles están conectados.
-- **Para enviar un archivo a otro equipo:** `tailscale file cp archivo pc:`. En Windows llega a Descargas. Comprueba su huella en los dos equipos con `Get-FileHash archivo` antes de usarlo.
-- **En ESA-BASE no se pueden crear carpetas en `C:\`.** El entorno de TSPulse está en la carpeta `entornos/tspulse` del usuario, y se indica con `UV_PROJECT_ENVIRONMENT`.
-- **Las mediciones se lanzan desde un commit y sin cambios pendientes.** El commit queda anotado junto al resultado.
+## Antes de medir
+Las mediciones se lanzan desde un commit y sin cambios pendientes. El commit queda anotado junto al resultado.
