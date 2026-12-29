@@ -101,7 +101,7 @@ def test_the_controls_do_not_need_descriptors():
     assert found == [1, 0, 0]
 
 
-def test_a_fault_without_descriptor_does_not_count_as_only_normal():
+def test_a_fault_without_descriptor_is_told_apart_but_fails_too():
     case = SmallCase(("old", "rare", "x", -50, -49), ("f", "anomaly", "y", 1, 2))
     [row] = tspulse(measure(case)["resumen"], "variant").itertuples()
     assert (row.only_normal, row.faults, row.faults_covered) == (1, 1, 1)
@@ -110,6 +110,10 @@ def test_a_fault_without_descriptor_does_not_count_as_only_normal():
     assert (row.only_normal, row.faults, row.faults_covered) == (0, 1, 0)
     assert (row.alerts, row.alerts_without_descriptor) == (1, 1)
     assert (row.chance_only_normal, row.chance_only_normal_available) == (1, 0)
+    # The verdict does count it, so a missing descriptor never helps.
+    for value in (0.0, np.nan):
+        verdict = measure(case, f=value)["criterios"].set_index("criterion")
+        assert verdict["count"]["b"] == 1
     [row] = tspulse(measure(case, old=np.nan)["resumen"], "variant").itertuples()
     assert (row.examples, row.examples_without_descriptor) == (1, 1)
 
@@ -226,20 +230,75 @@ def test_the_groups_add_up_and_leave_the_main_class_out():
         assert own["all but class_19"] == own["x"]
 
 
+def test_among_normals_alone_the_faults_take_no_place():
+    case = SmallCase(
+        ("old", "rare", "x", -90, -89),
+        *[(f"n{n}", "rare", "z", -70 + n, -69.5 + n) for n in range(3)],
+        *[(f"f{n}", "anomaly", "y", -50 + n, -49.5 + n) for n in range(3)],
+        ("r", "rare", "x", 1, 2),
+    )
+    # The three faults are the nearest cases, and then `old`.
+    tables = measure(case, old=1, n0=2, n1=3, n2=4)
+    events = tables["eventos"].set_index("variant")
+    assert events.shown_units["TSPulse"] == "f0 f1 f2"
+    assert events.shown_units["TSPulse, only normals"] == "old n0 n1"
+    assert events.recent_units.unique().tolist() == ["n2 n1 n0"]
+    assert events.hit.tolist() == [False, True, False]
+    # Chance draws three of the four normals there.
+    assert events.chance_hit_available["TSPulse, only normals"] == Fraction(3, 4)
+    signs = tables["signos"].set_index("variant")
+    assert signs.won.to_dict() == {"TSPulse": 0, "TSPulse, only normals": 1, "A": 0}
+    assert tables["criterios"]["count"].tolist() == [0, 0]  # It cannot change the verdict.
+
+
+def test_it_says_how_many_faults_were_known_and_where_the_cases_come_from():
+    case = SmallCase(
+        ("old", "rare", "x", -50, -49),
+        ("f", "anomaly", "y", -30, -29),
+        ("r1", "rare", "x", 1, 2),
+        ("g", "anomaly", "y", 40, 41),
+        ("r2", "rare", "x", 80, 81),
+    )
+    tables = measure(case, old=5)
+    events = tspulse(tables["eventos"])
+    assert events.known_faults.to_dict() == {"r1": 1, "g": 1, "r2": 2}
+    assert events.known_episodes.to_dict() == {"r1": 0, "g": 1, "r2": 2}
+    assert events.shown_units["r2"].split() == ["f", "episode:3", "episode:2"]
+    assert events.shown_episodes.to_dict() == {"r1": 0, "g": 1, "r2": 2}
+    row = tspulse(tables["resumen"], "variant").iloc[0]
+    assert row.shown_episodes == 3
+    assert row.chance_episodes == pytest.approx(0 + 3 * 1 / 3 + 3 * 2 / 4)
+
+
+@pytest.mark.parametrize(("end", "tied"), [(-49, True), (-48, False)])
+def test_it_says_when_the_identifier_decides_the_third_place(end, tied):
+    rows = [(name, "rare", "y", -50, end) for name in "bcd"]
+    case = SmallCase(("a", "rare", "x", -50, -49), *rows, ("r", "rare", "x", 1, 2))
+    assert script.controls(case).recent_tied.tolist() == [tied]
+
+
 # The two conditions, and when to stop.
 
 
 @pytest.mark.parametrize(
-    ("hit", "only_normal", "passes"),
-    [(133, 1, [True, True]), (132, 1, [False, True]), (133, 2, [True, False])],
+    ("hit", "only_normal", "covered", "passes"),
+    [
+        (133, 1, 13, [True, True]),
+        (132, 1, 13, [False, True]),
+        (133, 2, 13, [True, False]),
+        # An anomaly that shows nothing fails like one that shows only normals.
+        (133, 0, 12, [True, True]),
+        (133, 1, 12, [True, False]),
+        (133, 0, 11, [True, False]),
+    ],
 )
-def test_each_condition_has_its_own_limit(hit, only_normal, passes):
+def test_each_condition_has_its_own_limit(hit, only_normal, covered, passes):
     row = {"hit": hit, "rares": 160, "only_normal": only_normal, "faults": 13}
-    table = script.judge(row)
+    table = script.judge(row | {"faults_covered": covered})
     assert table.passes.tolist() == passes
     assert table[["count", "total", "limit"]].to_numpy().tolist() == [
         [hit, 160, 133],
-        [only_normal, 13, 1],
+        [only_normal + 13 - covered, 13, 1],
     ]
 
 
@@ -261,7 +320,7 @@ def test_the_verdict_is_that_of_tspulse_and_not_that_of_a():
         [case], lambda case, variant: signals[variant], expected=expected, repeats=1
     )
     rows = tables["resumen"].set_index("variant")[["hit", "only_normal"]]
-    assert rows.to_numpy().tolist() == [[1, 1], [0, 0]]
+    assert rows.loc[["TSPulse", "A"]].to_numpy().tolist() == [[1, 1], [0, 0]]
     assert tables["criterios"]["count"].tolist() == rows.loc["TSPulse"].tolist()
 
 
@@ -398,7 +457,7 @@ def test_every_step_runs_in_order(steps, tmp_path, monkeypatch, capsys):
     go("medir", "--out", str(out))
     assert not list(tmp_path.glob("*.partial"))
     summary = pd.read_csv(out / "resumen.csv").set_index("variant")
-    assert summary.index.tolist() == ["TSPulse", "A"]
+    assert summary.index.tolist() == ["TSPulse", "TSPulse, only normals", "A"]
     assert (summary[["rares", "faults", "recent_hit", "any_hit"]] == 2).all(axis=None)
     assert set(pd.read_csv(out / "criterios.csv").criterion) == {"a", "b"}
     note = json.loads((out / "run.json").read_text("utf8"))
@@ -582,8 +641,30 @@ def test_the_count_puts_first_the_case_that_entered_the_memory_first(late):
 
 
 @pytest.mark.parametrize("hits", [132, 133])
-@pytest.mark.parametrize("calm", [1, 2])
-def test_the_count_and_the_program_apply_the_same_conditions(hits, calm):
+@pytest.mark.parametrize("calm", [0, 1, 2])
+@pytest.mark.parametrize("empty", [0, 1, 2])
+def test_the_count_and_the_program_apply_the_same_conditions(hits, calm, empty):
     recount = load_script("recuento-tspulse-mission2")
     row = {"hit": hits, "rares": 160, "only_normal": calm, "faults": 13}
-    assert list(recount.conditions(hits, calm)) == script.judge(row).passes.tolist()
+    row["faults_covered"] = 13 - empty
+    assert list(recount.conditions(hits, calm, empty)) == script.judge(row).passes.tolist()
+
+
+def test_the_count_also_chooses_among_normals_alone():
+    recount = load_script("recuento-tspulse-mission2")
+    places = {
+        "n1": (1, False),
+        "f1": (0, True),
+        "n2": (3, False),
+        "f2": (0, True),
+        "n3": (2, False),
+    }
+    cases = {
+        name: {"fault": fault, "class": None, "since": START, "vectors": [np.full(1, float(far))]}
+        for name, (far, fault) in places.items()
+    }
+    chosen = recount.choose({"vector": np.zeros(1)}, cases, measured=True)
+    assert chosen["tspulse"] == ["f1", "f2", "n1"] and chosen["normals"] == ["n1", "n3", "n2"]
+    for way in ("tspulse", "normals"):  # Without measurement there are no distances.
+        assert recount.choose({"vector": np.zeros(1)}, cases, measured=False)[way] == []
+        assert recount.choose({"vector": None}, cases, measured=True)[way] == []

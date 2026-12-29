@@ -48,10 +48,14 @@ EXPECTED = {
     "other": [8, 2, 2, 0.24],
 }
 ENOUGH_HITS = 133  # Condition a: ten points more than the calendar, 117 + 16.
-MOST_ONLY_NORMAL = 1  # Condition b: 15 % of 13 anomalies.
+MOST_ONLY_NORMAL = 1  # Condition b: 15 % of 13 anomalies. One that shows nothing counts too.
 MAIN_CLASS = "class_19"
 ALERT = ["window", "notification_id"]  # Alerts of different windows may share a number.
 EVENT = ["event_id", "category", "event_class", "clear", "notification_id"]
+# What is scored and its descriptor. Only the first one is judged. The second one chooses among the
+# same cases as the calendar, so between them only likeness and date differ.
+NORMALS = "TSPulse, only normals"
+VARIANTS = {"TSPulse": "TSPulse", NORMALS: "TSPulse", "A": "A"}
 
 
 # The controls. They never see a descriptor.
@@ -61,6 +65,21 @@ def show(case: Case, cases: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Show the first three cases of each alert. Return the panels and the score of each event."""
     panels = make_panels(cases, case.window.notes.notification_id, np.inf)
     return panels, score_events(case.first, cases, panels, np.inf)
+
+
+def tied_dates(latest: pd.DataFrame) -> set[int]:
+    """Return the alerts where the identifier, and not the date, decided the third place."""
+    dates = latest.groupby("notification_id").known_since
+    return {
+        alert
+        for alert, own in dates
+        if len(own) > SHOWN and own.iloc[SHOWN] == own.iloc[SHOWN - 1]
+    }
+
+
+def count_episodes(units: pd.Series) -> pd.Series:
+    """Count the cases of each panel that are answered episodes. The rest are of the archive."""
+    return units.str.split().map(lambda names: sum(n.startswith("episode:") for n in names))
 
 
 def controls(case: Case) -> pd.DataFrame:
@@ -78,6 +97,12 @@ def controls(case: Case) -> pd.DataFrame:
     scores = {name: show(case, cases)[1] for name, cases in orders.items()}
     chance = scores["any"][["cases", "chance_hit", "chance_only_normal"]]
     table = scores["any"][EVENT].join(chance.rename(columns={"cases": "known"}))
+    episodes = known[known.unit.str.startswith("episode:")].groupby("notification_id").size()
+    table = table.assign(
+        known_faults=scores["any"].cases - scores["any"].normals,
+        known_episodes=table.notification_id.map(episodes).fillna(0).astype(int),
+        recent_tied=table.notification_id.isin(tied_dates(orders["recent"])),
+    )
     for name, scored in scores.items():
         own = scored[["hit", "only_normal"]].assign(units=scored.shown_units)
         table = table.join(own.add_prefix(f"{name}_"))
@@ -137,6 +162,7 @@ def beside(scored: pd.DataFrame, known: pd.DataFrame) -> pd.DataFrame:
     return table.assign(
         also_recent=in_common(table.shown_units, table.recent_units),
         also_any=in_common(table.shown_units, table.any_units),
+        shown_episodes=count_episodes(table.shown_units),
     )
 
 
@@ -237,21 +263,27 @@ def summary(events: pd.DataFrame, shuffled: Mapping[str, np.ndarray]) -> dict[st
         "shown": int(panels.shown.sum()),
         "also_recent": int(panels.also_recent.sum()),
         "also_any": int(panels.also_any.sum()),
+        "shown_episodes": int(panels.shown_episodes.sum()),
+        # If the cases shown were drawn among all the known ones.
+        "chance_episodes": float((panels.shown * panels.known_episodes / panels.known).sum()),
     }
 
 
 def judge(row: Mapping[str, object]) -> pd.DataFrame:
-    """Apply the two conditions of the protocol. Both must pass."""
-    hit, only_normal = row["hit"], row["only_normal"]
+    """Apply the two conditions of the protocol. Both must pass.
+
+    A rare or an anomaly that shows nothing is a failure, so a missing descriptor never helps.
+    """
+    hit, misled = row["hit"], row["only_normal"] + row["faults"] - row["faults_covered"]
     rows = [
         ("a", "beats the calendar", hit, row["rares"], ENOUGH_HITS, hit >= ENOUGH_HITS),
         (
             "b",
             "does not mislead in the anomalies",
-            only_normal,
+            misled,
             row["faults"],
             MOST_ONLY_NORMAL,
-            only_normal <= MOST_ONLY_NORMAL,
+            misled <= MOST_ONLY_NORMAL,
         ),
     ]
     return pd.DataFrame(rows, columns=["criterion", "what", "count", "total", "limit", "passes"])
@@ -265,7 +297,7 @@ def run(
     reserve: Callable[[], None] = lambda: None,
     repeats: int = REPEATS,
 ) -> dict[str, pd.DataFrame]:
-    """Check the controls and only then score TSPulse and, just to describe it, A.
+    """Check the controls and only then score TSPulse and, just to describe it, the other two.
 
     `reserve` notes that the only measurement has begun, before anything is scored.
     """
@@ -274,7 +306,7 @@ def run(
     reserve()
 
     events, panels, seen, rows = [], [], [], []
-    for variant in ("TSPulse", "A"):
+    for variant, descriptor in VARIANTS.items():
         rng = np.random.default_rng(0)
         parts, draws = [], []
         counts = dict.fromkeys(
@@ -282,9 +314,11 @@ def run(
         )
         counts["tied_at_the_end"] = 0
         for case in cases:
-            vectors, examples = vectors_of(case, variant)
+            vectors, examples = vectors_of(case, descriptor)
             history = case.manifest.events.set_index("event_id")
             own = past_cases(case.window, vectors, examples, history)
+            if variant == NORMALS:
+                own = own[~own.anomaly.astype(bool)]
             shown, scored = show(case, own)
             draws.append(permutations(scored, own, np.inf, repeats=repeats, rng=rng))
             parts.append(beside(scored, known[case.name]))
@@ -361,8 +395,8 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     shapes, files, notes = checked_vectors(cases, origins, alarms)
 
-    def vectors_of(case: Case, variant: str) -> Shapes:
-        return shapes[case.name] if variant == "TSPulse" else case.vectors("A")
+    def vectors_of(case: Case, descriptor: str) -> Shapes:
+        return shapes[case.name] if descriptor == "TSPulse" else case.vectors("A")
 
     grid = json.loads((args.folder / "rejilla" / "run.json").read_text(encoding="utf8"))
     if not isinstance(grid.get("invented"), bool):

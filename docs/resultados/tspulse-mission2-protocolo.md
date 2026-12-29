@@ -43,7 +43,7 @@ Todo lo que no se dice aquí es igual que en el [protocolo del plan B](precedent
 
 ### Detalles que hay que fijar
 - **Los dos controles se calculan aparte, con todos los casos conocidos,** tengan descriptor o no. La fecha de un caso es la de su última respuesta; la de un evento del archivo, su final. Si dos empatan, se considera más reciente el de identificador mayor, en orden alfabético.
-- **Un aviso sin descriptor** no enseña nada: cuenta como raro no acertado y, en las averías, no cuenta como «solo normales». Se publica cuántos hay y en cuántas averías se enseña algo.
+- **Un aviso sin descriptor** no enseña nada: cuenta como raro no acertado y también como fallo en la condición b. No se suma a las averías con «solo normales»: se publica aparte cuántas hay de cada tipo.
 - **Azar.** El de la tabla usa todos los casos. Si a alguno le falta el descriptor, se publica también el azar con los casos que TSPulse sí podía enseñar.
 - **Raros y averías en el mismo aviso.** Seis raros puntuables comparten su primer aviso con averías: son 5 avisos de la primera ventana. El raro cuenta en los aciertos y la avería, en las averías. El operador responde «avería».
 - **Distancias iguales** (1e-9): va antes la avería. Entre dos casos del mismo tipo, el que entró antes en la memoria.
@@ -53,8 +53,8 @@ Tienen que cumplirse **las dos**. Los números son estos, y no hay redondeos que
 
 | | Condición | Listón |
 |---|---|---|
-| **a. Gana al calendario** | Al menos 10 puntos más de aciertos: 117 + 16 | **133/160** o más |
-| **b. No engaña en las averías** | Averías donde los 3 casos enseñados son todos normales. Es el mismo 15 % del plan B | Como mucho **1/13** |
+| **a. Gana al calendario** | Al menos 10 puntos porcentuales más de aciertos, es decir, 16 raros más: 117 + 16 | **133/160** o más |
+| **b. No engaña en las averías** | Averías donde los 3 casos enseñados son todos normales, más las averías donde no se enseña nada. Es el mismo 15 % del plan B | Como mucho **1/13** |
 
 **Lo que a ya incluye.** La clase 19 solo puede dar 94 aciertos, así que con 133 hay al menos 39/66 en las demás, 7 más que el calendario. Y en la prueba exacta de signos, por avisos y de una cola, el peor caso es 42 ganados y 27 perdidos: p = 0,046. Se publican los dos datos, pero **no son comprobaciones aparte**. Además, esa prueba trata los avisos como independientes y no lo son del todo.
 
@@ -71,8 +71,8 @@ Reconocer y no engañar se cuentan por separado:
 | **a se cumple** | Eligiendo con TSPulse salen más casos útiles que con el calendario en Mission2. En Mission1 empataron. |
 | **a falla, pero TSPulse acierta más de 117** | Mejora al calendario menos de lo que pedíamos. No basta. |
 | **a falla y TSPulse acierta 117 o menos** | La pista de Mission1 no se confirma. |
-| **b se cumple** | Pocas averías recibieron solo casos normales. Con 13 no demuestra que sea seguro, y se dice en cuántas enseñó algo. |
-| **b falla** | No sirve como consejo: junto a una avería enseñaría a menudo solo casos normales. |
+| **b se cumple** | En al menos 12 de las 13 averías salió alguna avería conocida entre los 3 casos. Con 13 no demuestra que sea seguro. |
+| **b falla** | No sirve como consejo: junto a una avería enseñaría a menudo solo casos normales, o nada. |
 
 **Solo si se cumplen las dos es candidato,** y entonces se propone al usuario qué hacer. Si no, la herramienta sigue igual.
 
@@ -88,7 +88,11 @@ Pase lo que pase:
 - Las averías con solo casos normales, con sus ID, su cifra al azar y el límite superior exacto al 95 %.
 - 2.000 repartos al azar por ventana, semilla 0, como en el plan B.
 - Cuántos de los casos que enseña TSPulse son también de los más recientes. Mide cuánto coinciden, no por qué.
-- **Como descripción, sin poder cambiar la conclusión:** la memoria sencilla A con el mismo panel sin límite.
+- **Como descripción, sin poder cambiar la conclusión:**
+  - La memoria sencilla A con el mismo panel sin límite.
+  - **Los 3 normales más parecidos según TSPulse.** Elige entre los mismos casos que el calendario, así que entre los dos solo cambia el criterio: parecido o fecha. En las averías enseña siempre normales, por construcción, y por eso nunca puede ser candidato.
+  - De dónde salen los casos que enseña TSPulse: del archivo o de avisos ya contestados. Al lado, cuántos saldrían de cada sitio al azar.
+  - Cuántas averías se conocían al llegar cada una de las 13, y en cuántos avisos decidió el identificador el tercer puesto del calendario.
 
 ## Cómo se ejecuta
 1. Un modelo de otro proveedor revisa este documento. Después se explica al usuario.
@@ -142,3 +146,21 @@ Astra metió 25 errores a propósito en los programas, con datos inventados, y e
 - **Aquí no podía cambiar nada.** Con las alarmas y etiquetas de Mission2, los dos órdenes coinciden en las 296 decisiones de las tres ventanas (167, 71 y 58), y ninguna respuesta de un episodio llega después de las del siguiente. Se comprobó sin mirar ningún descriptor. Se corrige igual, porque el recuento tiene que cumplir la regla escrita.
 - **Pruebas nuevas:** ese orden, que el veredicto sale de la fila de TSPulse y no de la de A, y que los dos programas aplican los mismos listones.
 - **No se cambia** que dos mediciones puedan estar en marcha a la vez. Solo se admite con el mismo commit y los mismos vectores, así que darían el mismo resultado: no es una segunda oportunidad.
+
+### Cambios tras la revisión externa, antes de medir
+El 29 de diciembre lo revisó una persona de fuera del proyecto. Seguimos sin haber medido nada, y **los números 133/160 y 1/13 son los mismos**. No encontró información del futuro.
+
+| Cambio | Por qué | ¿Hace más fácil cumplir? |
+|---|---|---|
+| **En b, una avería sin casos cuenta como fallo** | Antes no contaba, así que perder un descriptor ayudaba a cumplir. En a ya contaba como fallo | **No, lo hace más difícil** |
+| Los 3 normales más parecidos según TSPulse | Los dos controles eligen por fecha. Faltaba comparar parecido y fecha entre los mismos casos | No, es descriptivo |
+| «10 puntos» pasa a «10 puntos porcentuales, 16 raros más» | Se podía leer como 10 aciertos más. El listón ya era 133 | No |
+| Tres datos más: origen de los casos, averías conocidas y empates del calendario | Ayudan a entender el resultado | No, son descriptivos |
+
+**Cómo se leerá la fila nueva.** Si acierta más de 117/160, elegir por parecido da más casos útiles que elegir por fecha, entre los mismos casos. Si acierta 117 o menos, no se ha visto que el parecido aporte más que la fecha. La prueba de signos se publica al lado, porque una diferencia de pocos aciertos puede ser suerte. En ningún caso cambia lo que se dice de a y de b.
+
+Tres cosas se saben ya con las etiquetas y las alarmas de entrenamiento, sin mirar ninguna señal:
+
+- **Averías conocidas al llegar cada una de las 13.** En la primera ventana: 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15 y 16, entre 75 y 154 casos. En la segunda, 19 entre 196. Por eso b es tan difícil, sobre todo al principio.
+- **Empates del calendario.** El identificador decide el tercer puesto en 9 de los 296 avisos. Solo 4 tienen raros que se puntúan, y en ninguno cambiaría el acierto con otro orden: el 117/160 no depende del desempate.
+- **Intentos por caso.** Un caso del archivo puede tener varios vectores, y cuenta el más cercano. Eso le da más ocasiones de salir. Aquí, si no falta ningún descriptor, casi todos tienen 2 (435 de los 443 que suman las tres ventanas; 7 tienen 3 y uno, 5), y los avisos contestados tienen 1, salvo un episodio con 2. Importa: en el ensayo con señales inventadas, que no se parecen a nada, solo 77 de los 495 casos enseñados eran avisos contestados, y al azar serían 125. Con señales reales puede pesar menos, porque los dos vectores de un evento se parecen entre sí. No se corrige, porque es la regla del plan B, pero se publica el origen de los casos.

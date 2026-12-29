@@ -1,4 +1,4 @@
-"""Extract frozen TSPulse search vectors on training data only."""
+"""Load the frozen TSPulse model for encode.py. Its own command line was a first trial (README)."""
 
 import argparse
 from pathlib import Path

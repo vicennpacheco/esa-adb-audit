@@ -183,12 +183,16 @@ def cases_at(alert, alerts, archive):
 
 
 def choose(alert, cases, *, measured):
-    """Return the three cases of each way of choosing them. Without measurement, no distances."""
+    """Return the three cases of each way of choosing them. Without measurement, no distances.
+
+    "normals" are the three normal cases that TSPulse finds most alike.
+    """
     latest = sorted(cases, key=lambda name: (cases[name]["since"], name), reverse=True)
     chosen = {
         "calendar": [name for name in latest if not cases[name]["fault"]][:3],
         "any": latest[:3],
         "tspulse": [],
+        "normals": [],
     }
     if measured and alert["vector"] is not None:
         far = {
@@ -201,6 +205,7 @@ def choose(alert, cases, *, measured):
             far, key=lambda n: (far[n] - 1e-9 * cases[n]["fault"], not cases[n]["fault"])
         )
         chosen["tspulse"] = order[:3]
+        chosen["normals"] = [name for name in order if not cases[name]["fault"]][:3]
     return chosen
 
 
@@ -224,6 +229,9 @@ def count(mission, folder, *, measured):
                     continue
                 row = {"window": window, "alert": alert["id"], "event": event, "fault": fault}
                 row["class"] = labels.name[event]
+                row["known_faults"] = len(cases) - normals
+                dates = sorted((c["since"] for c in cases.values() if not c["fault"]), reverse=True)
+                row["tied"] = len(dates) > 3 and dates[2] == dates[3]
                 for way, names in chosen.items():
                     own = [cases[name] for name in names]
                     row[way] = " ".join(names)
@@ -278,6 +286,9 @@ def check_controls(table):
         print(f"{name}: {row[0]} events, calendar {row[1]}, any kind {row[2]}, chance {row[3]}")
     alerts = len(rares.drop_duplicates(["window", "alert"]))
     print("Alerts with rares:", alerts)
+    tied = rares[rares.tied].drop_duplicates(["window", "alert"])
+    print("Alerts with rares where the identifier decides the calendar:", len(tied))
+    print("Faults known before each fault:", faults.known_faults.tolist())
     if found != CONTROLS or alerts != 157:
         raise SystemExit("These are not the controls of the protocol. TSPulse is not counted")
 
@@ -299,9 +310,9 @@ def check_mark(folder):
         raise SystemExit("The measurement was made with other vectors. TSPulse is not counted")
 
 
-def conditions(hits, calm):
-    """Return whether each condition of the protocol passes."""
-    return hits >= 133, calm <= 1
+def conditions(hits, calm, empty):
+    """Return whether each condition of the protocol passes. A fault with no cases fails too."""
+    return hits >= 133, calm + empty <= 1
 
 
 def main():
@@ -329,16 +340,20 @@ def main():
     rares, faults = table[~table.fault], table[table.fault]
     rest = rares[rares["class"] != MAIN]
     hits, calm = int(rares.tspulse_hit.sum()), int(faults.tspulse_calm.sum())
+    empty = int((faults.tspulse == "").sum())
     pairs = rares.drop_duplicates(["window", "alert"])
-    won = int((pairs.tspulse_hit & ~pairs.calendar_hit).sum())
-    lost = int((~pairs.tspulse_hit & pairs.calendar_hit).sum())
-    p = sum(comb(won + lost, k) for k in range(won, won + lost + 1)) / 2 ** (won + lost)
-    print(f"TSPulse: {hits}/160, {int(rest.tspulse_hit.sum())}/66 without the main class")
-    print(f"By alerts: {won} won, {lost} lost, p = {p:.5f}")
+    for way, name in (("tspulse", "TSPulse"), ("normals", "Only described, TSPulse among normals")):
+        found, calendar = pairs[f"{way}_hit"], pairs.calendar_hit
+        won, lost = int((found & ~calendar).sum()), int((~found & calendar).sum())
+        p = sum(comb(won + lost, k) for k in range(won, won + lost + 1)) / 2 ** (won + lost)
+        total, others = int(rares[f"{way}_hit"].sum()), int(rest[f"{way}_hit"].sum())
+        print(f"{name}: {total}/160, {others}/66 without the main class")
+        print(f"By alerts: {won} won, {lost} lost, p = {p:.5f}")
     print(
         f"TSPulse, faults with only normals: {calm}/13", sorted(faults.event[faults.tspulse_calm])
     )
-    first, second = conditions(hits, calm)
+    print(f"TSPulse, faults that show nothing: {empty}/13")
+    first, second = conditions(hits, calm, empty)
     print("Condition a:", first, "| condition b:", second)
 
 
