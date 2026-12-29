@@ -1,0 +1,9 @@
+mission,memory,detector,pair,repetitions_avoided,baseline_known_rare_alerts,lost_anomalies,alerted_anomalies,random_repetitions_avoided_mean,random_anomalies_lost_mean,repetitions_per_lost_anomaly,upper_95_lost_fraction,random_repetitions_per_lost_anomaly
+mission1,A,global_std,gap1h-wait6h,1,17,3,35,0.2,6.659,0.3333333333333333,,0.030034539720678783
+mission1,A,smed,gap1h-wait6h,5,25,2,48,2.1075,4.6465,2.5,,0.45356720111912197
+mission1,F,global_std,gap1h-wait6h,7,17,1,35,1.091,2.927,7.0,,0.372736590365562
+mission1,F,smed,gap1h-wait6h,11,25,4,48,3.629,7.93,2.75,,0.4576292559899117
+mission2,A,global_std,gap1h-wait6h,1,143,0,9,4.292,0.214,,0.2831288355631135,20.056074766355138
+mission2,A,smed,gap1h-wait6h,2,183,0,13,8.448,0.428,,0.20581666518655073,19.738317757009348
+mission2,F,global_std,gap1h-wait6h,80,143,1,9,25.1015,1.0625,80.0,,23.62494117647059
+mission2,F,smed,gap1h-wait6h,97,183,4,13,94.374,2.9245,24.25,,32.27013164643529

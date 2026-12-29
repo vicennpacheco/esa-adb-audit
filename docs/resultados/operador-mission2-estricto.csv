@@ -1,0 +1,13 @@
+mission,detector,memory,pair,gap_hours,wait_hours,baseline_known_rare_alerts,repetitions_avoided,known_rare_alerts_after,baseline_anomaly_alerts,lost_anomalies,anomaly_alerts_after
+mission2,smed,published,gap1h-wait1h,1,1,177,175,2,11,0,11
+mission2,smed,strict_archive,gap1h-wait1h,1,1,177,175,2,11,0,11
+mission2,smed,strict_no_archive,gap1h-wait1h,1,1,177,170,7,11,0,11
+mission2,smed,published,gap1h-wait6h,1,6,183,173,10,13,0,13
+mission2,smed,strict_archive,gap1h-wait6h,1,6,183,173,10,13,0,13
+mission2,smed,strict_no_archive,gap1h-wait6h,1,6,183,169,14,13,0,13
+mission2,smed,published,gap6h-wait1h,6,1,154,153,1,9,0,9
+mission2,smed,strict_archive,gap6h-wait1h,6,1,154,152,2,9,0,9
+mission2,smed,strict_no_archive,gap6h-wait1h,6,1,154,147,7,9,0,9
+mission2,smed,published,gap6h-wait6h,6,6,173,165,8,12,0,12
+mission2,smed,strict_archive,gap6h-wait6h,6,6,173,164,9,12,0,12
+mission2,smed,strict_no_archive,gap6h-wait6h,6,6,173,159,14,12,0,12

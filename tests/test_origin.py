@@ -16,7 +16,13 @@ from esa_audit.experiment import HOUR
 from esa_audit.origin import check_smed, load_checked, origin_of, save_checked, vectors_sha256
 from esa_audit.provenance import sha256_file
 
-EDGES = [START + pd.DateOffset(months=n) for n in (1, 2, 3)]
+
+def edges_from(start: pd.Timestamp) -> list[pd.Timestamp]:
+    """Return the edges of two windows of one month, after a month of history."""
+    return [start + pd.DateOffset(months=n) for n in (1, 2, 3)]
+
+
+EDGES = edges_from(START)
 TSPULSE = Path(__file__).parents[1] / "tools" / "tspulse"
 
 
@@ -99,6 +105,13 @@ def test_the_annotations_include_the_events_that_were_used(case):
     assert [name for name in before if before[name] != after[name]] == ["annotations"]
 
 
+def test_the_annotations_include_the_channels_of_each_event(case):
+    before = describe(case)
+    case.manifest.intervals.loc[0, "channel"] = "b"  # The dates of the event are still the same.
+    after = describe(case)
+    assert [name for name in before if before[name] != after[name]] == ["annotations"]
+
+
 @pytest.mark.parametrize("wrong", [{"size": (4,)}, {"alerts": 1}, {"examples": 1}])
 def test_the_sizes_must_be_exact(case, wrong):
     origin = describe(case)
@@ -143,15 +156,15 @@ def test_the_shape_must_be_complete_and_checked(case, wrong):
 # The alarms of SMED.
 
 
-def add_sidecars(data: Path) -> None:
+def add_sidecars(data: Path, mission: str = "mission1", edges=EDGES) -> None:
     """Write beside each window of alarms what run_smed.py writes."""
     channels = {f"{c}.parquet": sha256_file(data / "channels" / f"{c}.parquet") for c in CHANNELS}
-    for start, end in pairwise(EDGES):
+    for start, end in pairwise(edges):
         path = data / "smed" / f"{training.window_name(start, end)}.parquet"
         note = {
             "commit": "abc",
             "uncommitted_changes": False,
-            "mission": "mission1",
+            "mission": mission,
             "dates": {
                 "warmup_start": "2000-01-01T00:00:00",
                 "score_start": start.isoformat(),
@@ -191,6 +204,7 @@ def ask_smed(data: Path) -> dict:
         ("uncommitted_changes", True),
         ("output_sha256", {}),
         ("mission", "mission2"),
+        ("score_start", "2006-02-01T00:00:00"),
         ("score_end", "2007-02-01T00:00:00"),
         ("warmup_start", "2000-02-01T00:00:00"),
         ("channels", CHANNELS[:1]),
@@ -204,7 +218,7 @@ def test_the_alarms_must_say_where_they_come_from(dataset, monkeypatch, field, v
     changed = {field: value}
     if field == "max_gap":
         changed = {"parameters": changed}
-    elif field in ("score_end", "warmup_start"):
+    elif field in ("score_start", "score_end", "warmup_start"):
         changed = {"dates": note["dates"] | changed}
     if field is None:
         monkeypatch.setattr(Path, "is_file", lambda self: self.suffix != ".json")

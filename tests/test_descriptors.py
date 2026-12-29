@@ -27,6 +27,12 @@ def test_closed_right_edges_signed_peak_and_channel_order():
     np.testing.assert_array_equal(describe(grid, scale), result)
 
 
+def test_reference_ignores_leading_nan():
+    grid = pd.DataFrame({"x": [np.nan, np.nan, 1, 2, 2, 2]}, index=TIMES)
+    result = describe(grid, pd.Series({"x": 1}))
+    np.testing.assert_allclose(result, [np.log(2), np.log(2), 0])
+
+
 def test_magnitude_is_preserved_and_missing_channels_stay_unknown():
     grid = pd.DataFrame(
         {"x": [0, 0, 0, 1, 2, 3], "y": [np.nan] * 3 + [1, 2, 3]}, index=TIMES, dtype="float32"

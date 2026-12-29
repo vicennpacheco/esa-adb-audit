@@ -574,7 +574,7 @@ def policies_for(config: Config) -> dict[str, Callable[[Case], Policy]]:
 
 
 def evaluate_chosen(
-    cases: Sequence[Case], config: Config, *, repeats: int, seed: int
+    cases: Sequence[Case], config: Config, *, repeats: int, seed: int, first_alerts: bool = False
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, Verdict]]:
     """Compare the chosen memory with its variants and controls.
 
@@ -583,6 +583,8 @@ def evaluate_chosen(
     """
     rows, totals, decisions, main_verdicts = [], [], [], {}
     for policy, build in policies_for(config).items():
+        if first_alerts and policy not in (MAIN_POLICY, "cooldown_1d"):
+            continue
         for detector in dict.fromkeys(case.detector for case in cases):
             own = [case for case in cases if case.detector == detector]
             counts, decided = zip(*(measure(case, build(case)) for case in own), strict=True)
@@ -616,6 +618,19 @@ def evaluate_chosen(
             )
     decisions = pd.concat(decisions, ignore_index=True)
     return pd.DataFrame(rows), pd.DataFrame(totals), decisions, main_verdicts
+
+
+def scored_matches(case: Case) -> pd.DataFrame:
+    """Keep only events credited to this window, even when an event spans an edge."""
+    window = case.window
+    base = window.baseline
+    ids = base.alerted_anomaly_ids | base.alerted_known_rare_ids
+    events = window.events.loc[
+        window.events.event_id.isin(ids), ["event_id", "category", "event_class"]
+    ]
+    return window.matches.merge(events, on="event_id").assign(
+        detector=case.detector, window=case.period
+    )
 
 
 def wrong_answers(
@@ -677,6 +692,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--history-start", type=pd.Timestamp, default=pd.Timestamp("2000-01-01"))
     parser.add_argument("--repeats", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--first-alerts",
+        action="store_true",
+        help="save scored matches and run only the main policy and one-day cooldown",
+    )
     parser.add_argument(
         "--focus", action="store_true", help="compare only the channels that stand out"
     )
@@ -806,8 +826,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         config = configs[chosen[pair]]
         cases = prepared[replace(config, threshold=0, contrast=False)]
         by_window, summary, decisions, verdicts = evaluate_chosen(
-            cases, config, repeats=args.repeats, seed=args.seed
+            cases, config, repeats=args.repeats, seed=args.seed, first_alerts=args.first_alerts
         )
+        if args.first_alerts:
+            save("matches", pair, pd.concat(map(scored_matches, cases)))
         save("policies", pair, by_window)
         save("summary", pair, summary)
         save("decisions", pair, decisions)
@@ -820,7 +842,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             path.write_text(render_svg(verdict, title=title), encoding="utf8")
         print(f"{pair}: {selection} {chosen[pair]}, memory {memory_name}", flush=True)
     for pair, name in chosen.items():
-        if name is None:
+        if name is None or args.first_alerts:
             continue
         cases = prepared[replace(configs[name], threshold=0, contrast=False)]
         save("robustness", pair, wrong_answers(cases, configs[name], test_start=mission.test_start))
@@ -846,6 +868,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "lags": [str(lag) for lag in LAGS],
             "repeats": args.repeats,
             "focus": args.focus,
+            "first_alerts": args.first_alerts,
             "quiet_instants": QUIET_INSTANTS,
             "usual_quantile": USUAL_QUANTILE,
             "operator_error_rates": ERROR_RATES,

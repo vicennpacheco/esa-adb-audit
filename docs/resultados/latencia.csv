@@ -1,0 +1,5 @@
+mission,detector,alerted,median_h,max_h,under_6h,over_24h,after_end,channel_windows,startup_median_h,startup_max_h,faults,entirely_unscored,unscored_ids
+mission1,global_std,35,6.006235833333333,23.484651666666668,17,0,17,,,,,,
+mission1,smed,48,6.463540833333333,25.425,1,1,30,232,21.229309166666667,212.46587666666667,53,0,
+mission2,global_std,9,6.001895,14.934453333333334,4,0,6,,,,,,
+mission2,smed,13,6.03,6.980001666666666,5,0,10,141,3.5396008333333335,3.542260833333333,23,0,

@@ -57,7 +57,7 @@ Add `--recommend` if you want recommend-only mode on Mission1 training telemetry
 - It uses the same `NearestMemory` and descriptor as the evaluation. An alert is held back (or flagged as *would hold back* under `--recommend`) if a normal case is within the limit and every known fault is further away.
 - Each decision uses only the telemetry and answers available at that moment, and is never rewritten. In default mode, if a later answer would change an old silence, the alert is flagged for another look.
 - Answers go to a SQLite file (`data/tool.sqlite`, or `--db FILE`), with a small `.tips.json` file next to it. Corrections are added, so the earlier answer stays. Restarting rebuilds the memory from that file.
-- It listens only on this computer and loads nothing from the internet: plain HTML, CSS and JavaScript, with all UI strings in `static/texts.json`.
+- It listens only on this computer and loads nothing from the internet: plain HTML, CSS and JavaScript, with the UI strings in `static/texts.json`. Only the notice shown without JavaScript is in `static/index.html`.
 
 ## Check the history
 

@@ -260,27 +260,27 @@ def test_require_frozen_rejects_gitignored_code_but_allows_standard_caches(
 
 
 def test_claim_run_derives_name_rejects_duplicate_and_preserves_retries(tmp_path: Path):
-    results_dir = tmp_path / "results"
-    first = claim_run(results_dir, "mission1", "full", "global_std", "hash1", "commit1")
-    assert first == results_dir / "mission1-full-global_std.json"
+    claims_dir = tmp_path / "claims"
+    first = claim_run(claims_dir, "mission1", "full", "global_std", "hash1", "commit1")
+    assert first == claims_dir / "mission1-full-global_std.json"
 
     with pytest.raises(FileExistsError):
-        claim_run(results_dir, "mission1", "full", "global_std", "hash1", "commit1")
+        claim_run(claims_dir, "mission1", "full", "global_std", "hash1", "commit1")
     with pytest.raises(ValueError, match="retry_reason"):
-        claim_run(results_dir, "mission1", "full", "global_std", "h", "c", retry_reason="  ")
+        claim_run(claims_dir, "mission1", "full", "global_std", "h", "c", retry_reason="  ")
     with pytest.raises(FileNotFoundError):
-        claim_run(results_dir, "mission2", "full", "smed", "h", "c", retry_reason="No prior")
+        claim_run(claims_dir, "mission2", "full", "smed", "h", "c", retry_reason="No prior")
 
     first_text = first.read_text(encoding="utf-8")
     second = claim_run(
-        results_dir, "mission1", "full", "global_std", "hash1", "commit2", retry_reason="OOM"
+        claims_dir, "mission1", "full", "global_std", "hash1", "commit2", retry_reason="OOM"
     )
     third = claim_run(
-        results_dir, "mission1", "full", "global_std", "hash1", "commit3", retry_reason="Bugfix"
+        claims_dir, "mission1", "full", "global_std", "hash1", "commit3", retry_reason="Bugfix"
     )
 
-    assert second == results_dir / "mission1-full-global_std.attempt-2.json"
-    assert third == results_dir / "mission1-full-global_std.attempt-3.json"
+    assert second == claims_dir / "mission1-full-global_std.attempt-2.json"
+    assert third == claims_dir / "mission1-full-global_std.attempt-3.json"
     assert first.read_text(encoding="utf-8") == first_text
     assert json.loads(second.read_text(encoding="utf-8"))["attempt"] == 2
     assert json.loads(third.read_text(encoding="utf-8"))["retry_reason"] == "Bugfix"
@@ -324,7 +324,7 @@ def test_authorize_run_allows_training_and_blocks_unlisted_or_dirty_test(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     repo, protocol_path = init_repo(tmp_path, monkeypatch)
-    results_dir = tmp_path / "results"
+    claims_dir = repo / ".git/test-runs"
 
     # Training runs do not require a clean repo or frozen protocol.
     (repo / "src/esa_audit/module.py").write_text("DIRTY = True\n", encoding="utf-8")
@@ -348,7 +348,6 @@ def test_authorize_run_allows_training_and_blocks_unlisted_or_dirty_test(
             subset="light",
             detector="global_std",
             frozen_path=protocol_path,
-            results_dir=results_dir,
         )
     with pytest.raises(RuntimeError, match="Uncommitted"):
         authorize_run(
@@ -358,9 +357,8 @@ def test_authorize_run_allows_training_and_blocks_unlisted_or_dirty_test(
             subset="full",
             detector="global_std",
             frozen_path=protocol_path,
-            results_dir=results_dir,
         )
-    assert not results_dir.exists()
+    assert not claims_dir.exists()
 
 
 def test_authorize_run_blocks_rerun_after_threshold_change_commit_without_reason(
@@ -368,7 +366,7 @@ def test_authorize_run_blocks_rerun_after_threshold_change_commit_without_reason
 ):
     repo, protocol_path = init_repo(tmp_path, monkeypatch)
     first_commit = run_git(repo, "rev-parse", "HEAD")
-    results_dir = repo / "results"
+    claims_dir = repo / ".git/test-runs"
 
     first = authorize_run(
         start=pd.Timestamp("2007-01-01"),
@@ -377,10 +375,9 @@ def test_authorize_run_blocks_rerun_after_threshold_change_commit_without_reason
         subset="full",
         detector="global_std",
         frozen_path=protocol_path,
-        results_dir=results_dir,
     )
     assert first is not None
-    assert first.claim_path == results_dir / "mission1-full-global_std.json"
+    assert first.claim_path == claims_dir / "mission1-full-global_std.json"
 
     # A different planned run from the same protocol gets its own claim file.
     other = authorize_run(
@@ -390,10 +387,9 @@ def test_authorize_run_blocks_rerun_after_threshold_change_commit_without_reason
         subset="full",
         detector="smed",
         frozen_path=protocol_path,
-        results_dir=results_dir,
     )
     assert other is not None
-    assert other.claim_path == results_dir / "mission2-full-smed.json"
+    assert other.claim_path == claims_dir / "mission2-full-smed.json"
 
     # Editing threshold and committing still cannot repeat the test without retry_reason.
     write_protocol(protocol_path, {**VALID_PROTOCOL, "threshold": 0.5})
@@ -409,7 +405,6 @@ def test_authorize_run_blocks_rerun_after_threshold_change_commit_without_reason
             subset="full",
             detector="global_std",
             frozen_path=protocol_path,
-            results_dir=results_dir,
         )
 
     retry = authorize_run(
@@ -419,14 +414,54 @@ def test_authorize_run_blocks_rerun_after_threshold_change_commit_without_reason
         subset="full",
         detector="global_std",
         frozen_path=protocol_path,
-        results_dir=results_dir,
         retry_reason="Fixed bug after failed test run",
     )
     assert retry is not None
     assert retry.commit == second_commit
-    assert retry.claim_path == results_dir / "mission1-full-global_std.attempt-2.json"
+    assert retry.claim_path == claims_dir / "mission1-full-global_std.attempt-2.json"
     first_rec = json.loads(first.claim_path.read_text(encoding="utf-8"))
     retry_rec = json.loads(retry.claim_path.read_text(encoding="utf-8"))
     assert first_rec["commit"] == first_commit
     assert retry_rec["commit"] == second_commit
     assert first_rec["protocol_hash"] != retry_rec["protocol_hash"]
+
+
+@pytest.mark.parametrize("linked_worktree", [False, True], ids=["subdirectory", "worktree"])
+def test_authorize_run_shares_claim_across_working_directories(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, linked_worktree: bool
+):
+    repo, protocol_path = init_repo(tmp_path, monkeypatch)
+    monkeypatch.chdir(repo)
+
+    def authorize(reason: str | None = None):
+        return authorize_run(
+            start=TEST_START["mission1"],
+            end=TEST_START["mission1"],
+            mission="mission1",
+            subset="full",
+            detector="global_std",
+            frozen_path=protocol_path,
+            retry_reason=reason,
+        )
+
+    first = authorize()
+    assert first is not None
+    original = first.claim_path.read_bytes()
+    if linked_worktree:
+        other = tmp_path / "linked"
+        run_git(repo, "worktree", "add", "--detach", str(other))
+        monkeypatch.setattr(protocol_mod, "__file__", str(other / "src/esa_audit/protocol.py"))
+        protocol_path = other / "protocol/frozen.json"
+        monkeypatch.chdir(other)
+    else:
+        monkeypatch.chdir(repo / "protocol")
+
+    with pytest.raises(FileExistsError):
+        authorize()
+    retry = authorize("Fixed bug")
+    assert retry is not None
+    assert retry.claim_path == first.claim_path.with_suffix(".attempt-2.json")
+    record = json.loads(retry.claim_path.read_bytes())
+    assert record["attempt"] == 2
+    assert record["retry_reason"] == "Fixed bug"
+    assert first.claim_path.read_bytes() == original

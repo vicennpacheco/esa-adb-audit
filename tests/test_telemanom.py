@@ -1,3 +1,4 @@
+import hashlib
 import io
 import math
 from collections.abc import Sequence
@@ -207,6 +208,42 @@ class TestPublishedChannelNames:
         assert channels == original
 
 
+def test_changed_binary_score_is_rejected_before_parsing(monkeypatch):
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("Parsed an unverified CSV")
+
+    monkeypatch.setattr(pd, "read_csv", unexpected_read)
+    with pytest.raises(ValueError, match="SHA-256"):
+        read_scores(
+            _scores(["1"]),
+            _hyper_params(["channel_0"]),
+            expected_sha256=hashlib.sha256(b"0\n").hexdigest(),
+            start=START,
+            end=START,
+        )
+
+
+def test_matching_digest_reads_whole_file(tmp_path):
+    path = tmp_path / "scores.csv"
+    data = b"0\n" * 2350 + b"1\n" + b"0\n" * 140
+    path.write_bytes(data)
+    with path.open("rb") as scores:
+        scores.read(2)
+        result = read_scores(
+            scores,
+            _hyper_params(["channel_0"]),
+            expected_sha256=hashlib.sha256(data).hexdigest(),
+            start=START,
+            end=START + 2490 * STEP,
+        )
+    pd.testing.assert_frame_equal(result, _expected_index_spans([(2420, 2420)]))
+
+
+def _read_synthetic_scores(scores: io.BytesIO, hyper_params, **kwargs) -> pd.DataFrame:
+    digest = hashlib.sha256(scores.getvalue()).hexdigest()
+    return read_scores(scores, hyper_params, expected_sha256=digest, **kwargs)
+
+
 class TestReadScores:
     def test_constants_match_documented_bounds(self) -> None:
         assert INITIAL_DISCARD_STEPS == 2_350
@@ -215,7 +252,7 @@ class TestReadScores:
 
     def test_alarm_before_2350_disappears(self) -> None:
         scores = _binary_scores(SAMPLE_ROWS, 2, {0: [0, 750], 1: [2_349]})
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0", "channel_1"]),
             start=START,
@@ -225,7 +262,7 @@ class TestReadScores:
 
     def test_alarm_at_2350_shifts_to_2420(self) -> None:
         scores = _binary_scores(SAMPLE_ROWS, 1, {0: [2_350]})
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0"]),
             start=START,
@@ -236,7 +273,7 @@ class TestReadScores:
 
     def test_streak_crossing_2350_is_clipped_to_2350_and_shifted(self) -> None:
         scores = _binary_scores(SAMPLE_ROWS, 1, {0: [2_348, 2_349, 2_350, 2_351]})
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0"]),
             start=START,
@@ -248,7 +285,7 @@ class TestReadScores:
     def test_tail_boundary_keeps_n_minus_141_and_discards_n_minus_140(self) -> None:
         n_rows = SAMPLE_ROWS
         scores_kept = _binary_scores(n_rows, 1, {0: [n_rows - 141]})
-        result_kept = read_scores(
+        result_kept = _read_synthetic_scores(
             scores_kept,
             _hyper_params(["channel_0"]),
             start=START,
@@ -258,7 +295,7 @@ class TestReadScores:
         pd.testing.assert_frame_equal(result_kept, expected_kept)
 
         scores_discarded = _binary_scores(n_rows, 1, {0: [n_rows - 140, n_rows - 71, n_rows - 1]})
-        result_discarded = read_scores(
+        result_discarded = _read_synthetic_scores(
             scores_discarded,
             _hyper_params(["channel_0"]),
             start=START,
@@ -271,7 +308,7 @@ class TestReadScores:
         scores = _binary_scores(
             n_rows, 1, {0: [n_rows - 142, n_rows - 141, n_rows - 140, n_rows - 139]}
         )
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0"]),
             start=START,
@@ -283,7 +320,7 @@ class TestReadScores:
     @pytest.mark.parametrize("n_rows", [1, 3, 2_350, 2_490])
     def test_too_short_series_returns_empty_table_with_expected_dtypes(self, n_rows: int) -> None:
         scores = _binary_scores(n_rows, 1, {0: range(n_rows)})
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0"]),
             start=START,
@@ -294,7 +331,7 @@ class TestReadScores:
     def test_too_short_series_preserves_nanosecond_dtype(self) -> None:
         start_ns = START.as_unit("ns")
         scores = _scores(["1", "1", "1"])
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0"]),
             start=start_ns,
@@ -305,7 +342,7 @@ class TestReadScores:
     def test_minimum_series_with_one_valid_cell(self) -> None:
         n_rows = 2_491  # 2350 + 140 + 1: only cell 2350 (= N - 141) is valid
         scores = _binary_scores(n_rows, 1, {0: range(n_rows)})
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0"]),
             start=START,
@@ -319,7 +356,7 @@ class TestReadScores:
         hyper_params = _hyper_params(["channel_0", "channel_1"])
         original_hyper_params = dict(hyper_params)
 
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             hyper_params,
             start=START,
@@ -332,7 +369,7 @@ class TestReadScores:
 
     def test_default_step_and_multichannel_or_merges_adjacent(self) -> None:
         scores = _binary_scores(SAMPLE_ROWS, 2, {0: [2_350], 1: [2_351, 2_353]})
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0", "channel_1"]),
             start=START,
@@ -349,7 +386,7 @@ class TestReadScores:
             2,
             {0: [2_351, 2_353, 2_354], 1: [2_352, 2_353]},
         )
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0", "channel_1"]),
             start=START,
@@ -363,7 +400,7 @@ class TestReadScores:
         start = pd.Timestamp("2001-10-01 00:00:00")
         n_rows = SAMPLE_ROWS
         scores = _binary_scores(n_rows, 1, {0: [2_349, 2_350, 2_351, n_rows - 141, n_rows - 140]})
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0"]),
             start=start,
@@ -379,7 +416,7 @@ class TestReadScores:
 
     def test_no_alerts_returns_empty_active_table(self) -> None:
         scores = _binary_scores(SAMPLE_ROWS, 2)
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0", "channel_1"]),
             start=START,
@@ -390,7 +427,7 @@ class TestReadScores:
     def test_accepts_scientific_notation_for_binary_values(self) -> None:
         rows = ["0.000000000000000000e+00,0.000000000000000000e+00"] * SAMPLE_ROWS
         rows[2_350] = "0.000000000000000000e+00,1.000000000000000000e+00"
-        result = read_scores(
+        result = _read_synthetic_scores(
             _scores(rows),
             _hyper_params(["channel_0", "channel_1"]),
             start=START,
@@ -404,7 +441,7 @@ class TestReadScores:
         start = START.as_unit(unit)
         end = (START + (SAMPLE_ROWS - 1) * STEP).as_unit(unit)
         scores = _binary_scores(SAMPLE_ROWS, 1, {0: [2_350]})
-        result = read_scores(
+        result = _read_synthetic_scores(
             scores,
             _hyper_params(["channel_0"]),
             start=start,
@@ -435,7 +472,7 @@ class TestReadScores:
         observed_cells: list[int] = []
         for parity in (0, 1):
             marked = list(range(parity, n_rows, 2))
-            result = read_scores(
+            result = _read_synthetic_scores(
                 _binary_scores(n_rows, 1, {0: marked}),
                 _hyper_params(["channel_0"]),
                 start=START,
@@ -468,7 +505,7 @@ class TestReadScores:
     def test_too_few_rows_raises_with_expected_and_found(self) -> None:
         scores = _scores(["0", "0"])
         with pytest.raises(ValueError, match=r"(?i)expected 4 rows.*found 2"):
-            read_scores(
+            _read_synthetic_scores(
                 scores,
                 _hyper_params(["channel_0"]),
                 start=START,
@@ -478,7 +515,7 @@ class TestReadScores:
     def test_too_many_rows_raises_with_expected_and_found(self) -> None:
         scores = _scores(["0", "0", "0", "0"])
         with pytest.raises(ValueError, match=r"(?i)expected 3 rows.*found 4"):
-            read_scores(
+            _read_synthetic_scores(
                 scores,
                 _hyper_params(["channel_0"]),
                 start=START,
@@ -488,7 +525,7 @@ class TestReadScores:
     def test_too_few_columns_raises_with_expected_and_found(self) -> None:
         scores = _scores(["1", "0"])
         with pytest.raises(ValueError, match=r"(?i)expected 2 columns.*found 1"):
-            read_scores(
+            _read_synthetic_scores(
                 scores,
                 _hyper_params(["channel_0", "channel_1"]),
                 start=START,
@@ -498,7 +535,7 @@ class TestReadScores:
     def test_too_many_columns_raises_with_expected_and_found(self) -> None:
         scores = _scores(["1,0", "0,0"])
         with pytest.raises(ValueError, match=r"(?i)expected 1 columns.*found 2"):
-            read_scores(
+            _read_synthetic_scores(
                 scores,
                 _hyper_params(["channel_0"]),
                 start=START,
@@ -509,7 +546,7 @@ class TestReadScores:
     def test_non_binary_value_raises_with_expected_and_found(self, value: str) -> None:
         scores = _scores([f"0,{value}", "1,0"])
         with pytest.raises(ValueError, match="(?i)expected 0 or 1|convert"):
-            read_scores(
+            _read_synthetic_scores(
                 scores,
                 _hyper_params(["channel_0", "channel_1"]),
                 start=START,
@@ -519,7 +556,7 @@ class TestReadScores:
     def test_non_integer_number_of_steps_raises(self) -> None:
         scores = _scores(["0", "0"])
         with pytest.raises(ValueError, match="step"):
-            read_scores(
+            _read_synthetic_scores(
                 scores,
                 _hyper_params(["channel_0"]),
                 start=START,
@@ -529,7 +566,7 @@ class TestReadScores:
     def test_end_before_start_raises(self) -> None:
         scores = _scores(["0"])
         with pytest.raises(ValueError, match="end"):
-            read_scores(
+            _read_synthetic_scores(
                 scores,
                 _hyper_params(["channel_0"]),
                 start=START,
@@ -540,7 +577,7 @@ class TestReadScores:
     def test_non_positive_step_raises(self, step: pd.Timedelta) -> None:
         scores = _scores(["0"])
         with pytest.raises(ValueError, match="step"):
-            read_scores(
+            _read_synthetic_scores(
                 scores,
                 _hyper_params(["channel_0"]),
                 start=START,

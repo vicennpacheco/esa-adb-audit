@@ -35,3 +35,14 @@ def test_scale_uses_only_complete_examples():
 def test_scale_needs_two_different_examples(history):
     with pytest.raises(ValueError):
         block_scale(history)
+
+
+def test_the_scale_is_the_median_and_not_the_mean():
+    assert block_scale([[0.0], [1.0], [10.0]]) == pytest.approx(9)  # Distances 1, 9 and 10.
+
+
+@pytest.mark.parametrize("scales", [(0, 1), (1, 0)])
+def test_a_zero_scale_is_refused(scales):
+    simple, tspulse = scales
+    with pytest.raises(ValueError):
+        combined_descriptor(np.ones(1), np.ones(1), simple_scale=simple, tspulse_scale=tspulse)

@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -600,3 +601,37 @@ def test_linked_data_root_works_but_linked_subfolders_are_rejected(tmp_path):
     _link_dir(work_m1_smed / "smed", real_data / "mission1" / "smed")
     with pytest.raises(SystemExit):
         run(work_m1_smed, tmp_path / "out_bad_smed", "--configs", TRANSFERRED[0])
+
+
+def test_first_alert_export(tmp_path):
+    data = write_dataset(tmp_path / "mission1")
+    tables = run(data, tmp_path / "out", "--configs", TRANSFERRED[0], "--first-alerts")
+    assert set(tables["decisions.csv"].policy) == {"history+learning+contrast", "cooldown_1d"}
+    assert "robustness.csv" not in tables
+    matches = tables["matches.csv"]
+    assert set(matches.category) == {"anomaly", "rare"}
+    for row in tables["configurations.csv"].itertuples():
+        own = matches[(matches.window == row.window) & (matches.detector == row.detector)]
+        assert own[own.category == "anomaly"].event_id.nunique() == row.alerted_anomalies
+        assert own[own.category == "rare"].event_id.nunique() == row.baseline_known_rares
+
+
+def test_scored_matches_do_not_rescue_a_fault_in_the_next_window():
+    # The fault spans hours 40 to 43. Only the decision at 41 belongs to its window.
+    before = small_window([40], start=10, end=42)
+    after = small_window([42], start=42, end=60)
+    assert training.scored_matches(before).event_id.tolist() == ["fault"]
+    assert after.window.matches.event_id.tolist() == ["fault"]
+    assert training.scored_matches(after).empty
+
+
+def test_the_mean_of_lost_anomalies_by_chance_is_not_that_of_avoided_rares():
+    case = small_window([30, 40], start=25, end=60)  # A fault and an alert without annotation.
+    case = replace(case, vectors={i: np.zeros(3) for i in case.window.notes.notification_id})
+    config = configurations()["gap1h-wait1h-ref24h-t0.125-contrast"]
+    _, totals, _, _ = training.evaluate_chosen([case], config, repeats=20, seed=7)
+    row = totals.set_index("policy").loc["cooldown_1d"]
+    draws = random_reports(case.window, silenced=1, repeats=20, seed=7)
+    lost = sum(not report.alerted_anomaly_ids for report in draws)
+    assert row.random_mean_lost == lost / 20 > 0
+    assert row.random_mean_avoided == 0

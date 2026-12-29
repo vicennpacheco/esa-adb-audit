@@ -19,6 +19,7 @@ def test_the_demo_is_reproducible_and_marked_as_synthetic(demo):
     pd.testing.assert_frame_equal(demo_grid(), demo_grid())
     assert demo.synthetic
     assert "synthetic" in demo.name.lower()
+    assert "do not come from any satellite" in demo.attribution
 
 
 def test_the_demo_tells_its_story(demo, tmp_path):

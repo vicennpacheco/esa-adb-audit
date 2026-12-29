@@ -173,5 +173,19 @@ def test_refuse_held_out_decisions():
         run_robustness(**data)
 
 
+def test_refuse_events_of_the_test_even_without_alerts():
+    data = synthetic()
+    data["events"].loc[data["events"].event_id == "U", "start"] = data["test_start"]
+    with pytest.raises(ValueError, match="test"):
+        run_robustness(**data)
+
+
+def test_the_summary_gives_medians_and_not_means():
+    runs = pd.DataFrame({"lost": [0, 0, 9], "repeated": [0, 0, 6]})
+    runs = runs.assign(policy="simple", scenario="random", p=0.5, target=None, alerted=9, known=6)
+    [row] = summarize(runs).itertuples()
+    assert (row.lost_median, row.repeated_median) == (0, 0)
+
+
 if __name__ == "__main__":
     print(summarize(run_robustness(**synthetic())).to_string(index=False))

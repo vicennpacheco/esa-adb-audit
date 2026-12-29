@@ -336,6 +336,16 @@ def test_convert_channels_numeric_and_categorical_preserves_values(tmp_path: Pat
     assert out_42["timestamp"].iloc[0] == pd.Timestamp("2007-01-01 00:00:00")
 
 
+def test_convert_channels_turns_other_time_zones_into_utc(tmp_path: Path) -> None:
+    index = pd.DatetimeIndex(["2007-01-01 02:00:00+02:00"])
+    channel = _make_channel_zip_bytes(pd.DataFrame({"channel_41": [1.0]}, index=index))
+    zip_bytes = _build_zip([("ESA-Mission1/channels/channel_41.zip", channel, 9)])
+    zip_path = tmp_path / "ESA-Mission1.zip"
+    zip_path.write_bytes(zip_bytes)
+    [path] = convert_channels(zip_path, tmp_path / "out", expected_md5=_md5_bytes(zip_bytes))
+    assert pd.read_parquet(path).timestamp.tolist() == [pd.Timestamp("2007-01-01")]
+
+
 def test_convert_channels_subset_and_skips_existing(tmp_path: Path) -> None:
     idx = pd.date_range("2007-01-01", periods=2, freq="s")
     df_41 = pd.DataFrame({"channel_41": [1.0, 2.0]}, index=idx)
@@ -644,4 +654,42 @@ def test_convert_channels_rejects_inner_compression_without_a_bound(tmp_path: Pa
     path = tmp_path / "mission.zip"
     path.write_bytes(outer)
     with pytest.raises(ArchiveError, match="Unsupported compression"):
+        convert_channels(path, tmp_path / "out", expected_md5=_md5_bytes(outer))
+
+
+def test_convert_channels_reads_the_same_file_whose_md5_was_checked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Someone replaces the archive after the MD5 check and before it is opened as a ZIP."""
+
+    def outer(value: float) -> bytes:
+        frame = pd.DataFrame({"value": [value]}, index=pd.date_range("2000", periods=1))
+        return _build_zip([("M/channels/channel_1.zip", _make_channel_zip_bytes(frame), 0)])
+
+    path, other = tmp_path / "mission.zip", tmp_path / "other.zip"
+    original = outer(1.0)
+    path.write_bytes(original)
+    other.write_bytes(outer(2.0))
+    open_zip = zipfile.ZipFile
+
+    def replace_first(*args, **kwargs):
+        if other.exists():
+            try:
+                other.replace(path)
+            except PermissionError:  # Windows does not replace a file that is still open.
+                other.unlink()
+        return open_zip(*args, **kwargs)
+
+    monkeypatch.setattr(zipfile, "ZipFile", replace_first)
+    [written] = convert_channels(path, tmp_path / "out", expected_md5=_md5_bytes(original))
+    assert pd.read_parquet(written)["value"].tolist() == [1.0]
+
+
+def test_convert_channels_rejects_an_encrypted_inner_zip(tmp_path: Path) -> None:
+    inner = bytearray(_build_zip([("channel_1", b"not opened", 0)]))
+    inner[inner.index(b"PK\x01\x02") + 8] |= 0x1  # The flag that marks the member as encrypted.
+    outer = _build_zip([("M/channels/channel_1.zip", bytes(inner), 0)])
+    path = tmp_path / "mission.zip"
+    path.write_bytes(outer)
+    with pytest.raises(ArchiveError, match="encrypted"):
         convert_channels(path, tmp_path / "out", expected_md5=_md5_bytes(outer))
