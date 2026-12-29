@@ -1,3 +1,5 @@
+import errno
+import hashlib
 import json
 import subprocess
 from dataclasses import FrozenInstanceError
@@ -284,6 +286,82 @@ def test_claim_run_derives_name_rejects_duplicate_and_preserves_retries(tmp_path
     assert first.read_text(encoding="utf-8") == first_text
     assert json.loads(second.read_text(encoding="utf-8"))["attempt"] == 2
     assert json.loads(third.read_text(encoding="utf-8"))["retry_reason"] == "Bugfix"
+
+
+def test_full_disk_does_not_publish_an_empty_claim_or_damage_an_earlier_one(tmp_path, monkeypatch):
+    args = (tmp_path, "mission1", "full", "smed", "hash", "commit")
+    first = claim_run(*args)
+    original = first.read_bytes()
+
+    def full_disk(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(json, "dumps", full_disk)
+        with pytest.raises(OSError, match="No space.*retry"):
+            claim_run(*args, retry_reason="Failed measurement")
+    assert first.read_bytes() == original
+    assert claim_run(*args, retry_reason="Failed measurement") == first.with_suffix(
+        ".attempt-2.json"
+    )
+
+
+def authorize_mission1(path):
+    return authorize_run(
+        start=TEST_START["mission1"],
+        end=TEST_START["mission1"],
+        mission="mission1",
+        subset="full",
+        detector="global_std",
+        frozen_path=path,
+    )
+
+
+def test_negative_seed_never_claims_an_attempt(tmp_path, monkeypatch):
+    repo, path = init_repo(tmp_path, monkeypatch)
+    write_protocol(path, VALID_PROTOCOL | {"seed": -1})
+    run_git(repo, "commit", "-am", "Invalid seed")
+    with pytest.raises(ValueError, match="seed"):
+        authorize_mission1(path)
+    assert not (repo / ".git/test-runs").exists()
+
+
+@pytest.mark.parametrize("autocrlf", ["true", "false"])
+def test_authorization_hashes_the_committed_bytes_with_one_read(tmp_path, monkeypatch, autocrlf):
+    repo, path = init_repo(tmp_path, monkeypatch, commit=False)
+    run_git(repo, "config", "core.autocrlf", autocrlf)
+    path.write_bytes(json.dumps(VALID_PROTOCOL, indent=2).replace("\n", "\r\n").encode())
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-m", "Freeze protocol")
+    blob = subprocess.check_output(["git", "show", "HEAD:protocol/frozen.json"], cwd=repo)
+    opened = []
+    original = Path.open
+
+    def track(file, *args, **kwargs):
+        if file == path:
+            opened.append(file)
+        return original(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", track)
+    result = authorize_mission1(path)
+    assert result.protocol_hash == hashlib.sha256(blob).hexdigest()
+    assert opened == [path]
+
+
+def test_restoring_the_file_after_reading_cannot_authorize_other_bytes(tmp_path, monkeypatch):
+    repo, path = init_repo(tmp_path, monkeypatch)
+    original = path.read_bytes()
+    write_protocol(path, VALID_PROTOCOL | {"threshold": 0.8})
+    loads = json.loads
+
+    def restore(contents):
+        path.write_bytes(original)
+        return loads(contents)
+
+    monkeypatch.setattr(json, "loads", restore)
+    with pytest.raises(RuntimeError, match="committed"):
+        authorize_mission1(path)
+    assert not (repo / ".git/test-runs").exists()
 
 
 @pytest.mark.parametrize("mission", list(TEST_START))

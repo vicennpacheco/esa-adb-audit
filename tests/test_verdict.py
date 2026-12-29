@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 
 import pandas as pd
 import pytest
@@ -247,6 +248,38 @@ def test_random_silence_reports_reproducibility_multi_note_and_validation():
         random_silence_reports(events, notes, matches, silenced=1, repetitions=0, seed=1, **kw)
     with pytest.raises(ValueError):
         random_silence_reports(events, notes, matches, silenced=99, repetitions=2, seed=1, **kw)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"anomaly_recall": Rate(10, 0)},
+        {"anomaly_recall": Rate(float("nan"), 10)},
+        {"anomaly_recall": Rate(10, 10.0)},
+        {"anomaly_recall": Rate(9, 10)},
+        {"repetition": Rate(1, 10)},
+        {"repetition": Rate(10.0, 10)},
+        {"novel_rare_alerted": Rate(-1, 0)},
+        {"overlapping_rare_alerted": Rate(True, 1)},
+        {"unannotated_notifications": 0.5},
+        {"alarm_hours": float("nan")},
+    ],
+)
+def test_verdict_rejects_invalid_counts_even_when_all_reports_agree(changes):
+    bad = replace(_report(10, 10, 10, 10), **changes)
+    with pytest.raises(ValueError):
+        evaluate_verdict(bad, bad, [bad])
+
+
+def test_verdict_checks_policy_and_random_ids_and_requested_draws():
+    base = _report(10, 10, 10, 10)
+    bad = replace(base, repetition=Rate(1, 10))
+    with pytest.raises(ValueError, match="IDs"):
+        evaluate_verdict(base, bad, [base])
+    with pytest.raises(ValueError, match="IDs"):
+        evaluate_verdict(base, base, [bad])
+    with pytest.raises(ValueError, match="2000"):
+        evaluate_verdict(base, base, [base] * 20, expected_repeats=2000)
 
 
 def test_evaluate_verdict_rejects_mismatched_reports():

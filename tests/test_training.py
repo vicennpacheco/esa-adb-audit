@@ -267,6 +267,32 @@ def test_missing_smed_window_stops_the_run(tmp_path):
         run(data, tmp_path / "out")
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("mission", "mission2"),
+        ("warmup_start", FIRST.isoformat()),
+        ("score_start", START.isoformat()),
+        ("score_end", LIMIT.isoformat()),
+    ],
+)
+def test_wrong_smed_origin_stops_before_reading_telemetry(tmp_path, field, value):
+    data = write_dataset(tmp_path / "mission1")
+    sidecar = data / "smed" / f"{window_name(FIRST, SECOND)}.json"
+    dates = {
+        "warmup_start": START.isoformat(),
+        "score_start": FIRST.isoformat(),
+        "score_end": SECOND.isoformat(),
+    }
+    )
+    note = {"mission": "mission1", "dates": dates}
+    (note if field == "mission" else dates)[field] = value
+    sidecar.write_text(json.dumps(note), encoding="utf-8")
+    with pytest.raises(ValueError, match=field):
+        run(data, tmp_path / "out", "--configs", TRANSFERRED[0], "--first-alerts")
+    assert not (tmp_path / "out" / "grid.npy").exists()
+
+
 def test_boundaries_in_the_test_period_are_rejected_before_reading(tmp_path):
     for mission, end in [("mission1", "2007-01-02"), ("mission2", "2001-10-02")]:
         data = tmp_path / mission
@@ -496,6 +522,47 @@ def test_pooling_adds_counts_and_joins_ids():
     total = pool([first, second])
     assert (total.anomaly_recall, total.repetition) == (Rate(1, 1), Rate(1, 1))
     assert total.alerted_anomaly_ids == {"fault"}
+
+
+def test_judge_rejects_repeated_or_overlapping_windows_even_without_shared_events():
+    first = small_window([20], start=10, end=35, name="a")
+    second = small_window([40], start=34, end=60, name="b")
+    for other in (first, second):
+        cases = [first, other]
+        decisions = [case.window.score(AlwaysEmit())[1] for case in cases]
+        with pytest.raises(ValueError, match="window"):
+            training.judge(cases, decisions, repeats=2, seed=0)
+
+
+def test_judge_rejects_repeated_scored_ids_even_without_hits():
+    first = small_window([12], start=10, end=35, name="a")
+    second = small_window([50], start=35, end=60, name="b")
+    first.window.events.loc[first.window.events.event_id == "rare", "event_id"] = "fault"
+    decisions = [case.window.score(AlwaysEmit())[1] for case in (first, second)]
+    with pytest.raises(ValueError, match="event"):
+        training.judge([first, second], decisions, repeats=2, seed=0)
+
+
+def test_judge_needs_one_boolean_decision_per_notification():
+    case = small_window([20, 40], start=10, end=60)
+    decisions = pd.DataFrame({"notification_id": [0, 1], "emitted": [False, True]})
+    for invalid in (
+        decisions[decisions.emitted],
+        pd.concat([decisions, decisions.iloc[:1]]),
+        decisions.assign(notification_id=[999, 1]),
+        decisions.assign(emitted=[0, 1]),
+        decisions.assign(emitted=pd.array([None, True], dtype="boolean")),
+    ):
+        with pytest.raises(ValueError, match="decision"):
+            training.judge([case], [invalid], repeats=2, seed=0)
+
+
+def test_judge_checks_the_requested_draw_count(monkeypatch):
+    case = small_window([20], start=10, end=35)
+    decisions = case.window.score(AlwaysEmit())[1]
+    monkeypatch.setattr(training, "random_reports", lambda window, **kw: [window.baseline])
+    with pytest.raises(ValueError, match="2000"):
+        training.judge([case], [decisions], repeats=2000, seed=0)
 
 
 def test_an_anomaly_silenced_across_the_edge_is_reported():
