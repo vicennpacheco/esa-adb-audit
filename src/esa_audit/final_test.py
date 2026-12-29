@@ -34,7 +34,12 @@ from esa_audit.experiment import Config
 from esa_audit.figure import render_svg
 from esa_audit.global_std import fit_global_std
 from esa_audit.grid import annotated_mask
-from esa_audit.manifest import TEST_START
+from esa_audit.manifest import (
+    TEST_START,
+    Manifest,
+    known_rare_ids,
+    rare_ids_overlapping_anomalies,
+)
 from esa_audit.protocol import (
     FrozenProtocol,
     claims_folder,
@@ -113,8 +118,10 @@ def run_smed(root: Path, plan: dict[str, Any], folder: Path, out: Path) -> None:
     subprocess.run(command, cwd=root, env=clean, check=True)
 
 
-def smed_alarms(path: Path, plan: dict[str, Any], commit: str, files: dict[str, str]) -> Any:
-    """Read the alarms only if their note proves the same commit, plan and inputs."""
+def smed_alarms(
+    path: Path, plan: dict[str, Any], commit: str, files: dict[str, str]
+) -> tuple[pd.DataFrame, str]:
+    """Read the alarms and their hash, if their note proves the same commit, plan and inputs."""
     note = json.loads(path.with_suffix(".json").read_text(encoding="utf8"))
     active, digest = read_parquet_hashed(path)
     dates = {key: plan[key] for key in ("warmup_start", "score_start", "score_end")}
@@ -133,26 +140,34 @@ def smed_alarms(path: Path, plan: dict[str, Any], commit: str, files: dict[str, 
     wrong = [key for key, value in expected.items() if note.get(key) != value]
     if wrong or note["parameters"]["max_gap"] != plan["max_gap"]:
         raise ValueError(f"SMED alarms of {plan['mission']} differ in {wrong or 'max_gap'}")
-    return active
+    return active, digest
 
 
 def config_of(protocol: FrozenProtocol) -> Config:
     return Config(**{field.name: getattr(protocol, field.name) for field in fields(Config)})
 
 
-def last_sample(path: Path, first: pd.Timestamp, cut: pd.Timestamp) -> pd.Timestamp:
+def last_sample(
+    path: Path, first: pd.Timestamp, cut: pd.Timestamp, known: pd.DataFrame
+) -> pd.Timestamp:
     """Return when a channel ends, after rejecting what would stop SMED halfway."""
     table = pd.read_parquet(path, columns=["timestamp", "value"])
     time, values = table["timestamp"], table["value"].to_numpy("float32", na_value=np.nan)
     if not time.is_monotonic_increasing or not np.isfinite(values).all():
         raise ValueError(f"{path.stem}: unsorted times or values that are not finite")
-    before, after = time.between(first, cut, inclusive="left").sum(), (time >= cut).sum()
-    if min(before, after) < SMED_SAMPLES:
+    before = time[time.between(first, cut, inclusive="left")].to_numpy()
+    if min(len(before), (time >= cut).sum()) < SMED_SAMPLES:
         raise ValueError(f"{path.stem}: SMED needs {SMED_SAMPLES} samples on each side of the cut")
+    # SMED learns its threshold from windows of 100 samples, one every 5, without annotations.
+    windows = np.arange(750, len(before) - 100, 5)
+    for event in known[known["channel"] == path.stem].itertuples():
+        windows = windows[(before[windows] > event.end) | (before[windows + 99] < event.start)]
+    if len(windows) == 0:
+        raise ValueError(f"{path.stem}: annotations cover everything SMED could learn from")
     return time.iloc[-1]
 
 
-def read_events(folder: Path, name: str) -> pd.DataFrame:
+def read_labels(folder: Path, name: str) -> Manifest:
     """Return every event, or say that the tables are wrong without naming any."""
     dates = pd.read_csv(folder / "labels.csv")[["StartTime", "EndTime"]]
     try:
@@ -163,7 +178,16 @@ def read_events(folder: Path, name: str) -> pd.DataFrame:
         raise ValueError(f"{name}: the labels or their types are not valid")
     if (manifest.intervals["end"] < manifest.intervals["start"]).any():
         raise ValueError(f"{name}: an annotation ends before it starts")
-    return manifest.events
+    return manifest
+
+
+def count_test_events(manifest: Manifest, cut: pd.Timestamp) -> tuple[int, int, int]:
+    """Count the faults, the rare events and the rare events that can be repeats."""
+    events = manifest.events
+    events = events.assign(split=np.where(events["start"] >= cut, "test", "train"))
+    kinds = events.loc[events["split"] == "test", "category"]
+    repeats = known_rare_ids(events) - rare_ids_overlapping_anomalies(manifest)
+    return (kinds == "anomaly").sum(), (kinds == "rare").sum(), len(repeats)
 
 
 def check(
@@ -198,15 +222,17 @@ def check(
                 raise ValueError(f"{name}/{file} is not the frozen file")
         if set(smed_plan(name, protocol, data)["channels"]) != mission.channels:
             raise ValueError(f"{name}: the frozen channels are not the target channels")
-        events = read_events(folder, name)
-        cut = TEST_START[name]
-        test = events.loc[events["start"] >= cut, "category"]
-        if ((test == "anomaly").sum(), (test == "rare").sum()) != (mission.faults, mission.rares):
+        manifest, cut = read_labels(folder, name), TEST_START[name]
+        events = manifest.events
+        counts = count_test_events(manifest, cut)
+        if counts != (mission.faults, mission.rares, mission.known_rares):
             raise ValueError(f"{name}: the number of events is not the frozen one")
         if ((events["start"] < cut) & (events["end"] >= cut)).any():
             raise ValueError(f"{name}: an event crosses the test start; decide its rule first")
+        known = confirmed_before(manifest.intervals, cut)
+        start = mission.history_start
         last = max(
-            last_sample(folder / "channels" / f"{channel}.parquet", mission.history_start, cut)
+            last_sample(folder / "channels" / f"{channel}.parquet", start, cut, known)
             for channel in sorted(mission.channels)
         )
         # Only one end is valid: choosing it could leave events out or change the last decisions.
@@ -345,14 +371,15 @@ def measure_all(
 ) -> None:
     """Fill the output folder. Repeating it after a cut gives the same tables."""
     began = time.perf_counter()
-    results = []
+    results, scored = [], {}
     label = "INVENTED DATA. " if protocol.invented else ""
     for name in protocol.missions:
         folder, alarms = data / name, work / f"smed-{name}.parquet"
         own = plan["smed"][name]
         if not alarms.with_suffix(".json").exists():  # SMED writes its note last.
             smed(root, own, folder, alarms)
-        active = smed_alarms(alarms, own, plan["commit"], protocol.missions[name].files)
+        files = protocol.missions[name].files
+        active, scored[alarms.name] = smed_alarms(alarms, own, plan["commit"], files)
         with tempfile.TemporaryDirectory(dir=work.parent, ignore_cleanup_errors=True) as temporary:
             case = prepare_mission(name, protocol, folder, active, Path(temporary) / "grid.npy")
             tables, verdict = score(name, case, protocol)
@@ -368,11 +395,10 @@ def measure_all(
         table = pd.concat([tables[file] for tables in results], ignore_index=True)
         table["invented"] = protocol.invented
         table.to_csv(work / f"{file}.csv", index=False)
-    for name in protocol.missions:  # The alarms must still be the ones that were scored.
-        files = protocol.missions[name].files
-        smed_alarms(work / f"smed-{name}.parquet", plan["smed"][name], plan["commit"], files)
     outputs = {path.name: sha256_file(path) for path in sorted(work.iterdir())}
     outputs.pop("run.json", None)
+    if any(outputs[file] != digest for file, digest in scored.items()):
+        raise ValueError("The SMED alarms are not the ones that were scored")
     # The output path stays out: it would show folders of this computer.
     record = {key: value for key, value in plan.items() if key != "out"} | {
         "verdict": {MAIN_MISSION: status, "mission2": "descriptive: too few faults to judge"},

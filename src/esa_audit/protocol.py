@@ -50,6 +50,7 @@ class FrozenMission:
     end: pd.Timestamp  # Exclusive: the midnight after the last sample or annotation.
     faults: int  # In the test period, as counted in the design. `check` compares them.
     rares: int
+    known_rares: int  # Class seen before and no fault at the same time: the possible repeats.
     files: dict[str, str]  # SHA-256 of every input, by its path inside the mission folder.
 
     @property
@@ -102,8 +103,8 @@ def _mission(name: str, raw: dict[str, Any]) -> FrozenMission:
     required = {f.name for f in fields(FrozenMission)}
     if raw.keys() != required:
         raise ValueError(f"{name}: expected {sorted(required)}")
-    if any(type(raw[key]) is not int or raw[key] < 0 for key in ("faults", "rares")):
-        raise ValueError(f"{name}: faults and rares must be counts")
+    if any(type(raw[key]) is not int or raw[key] < 0 for key in ("faults", "rares", "known_rares")):
+        raise ValueError(f"{name}: faults, rares and known_rares must be counts")
     start, end = pd.Timestamp(raw["history_start"]), pd.Timestamp(raw["end"])
     if start.tzinfo or end.tzinfo or not start < TEST_START[name] < end:
         raise ValueError(f"{name}: expected history_start < test start < end, without time zone")

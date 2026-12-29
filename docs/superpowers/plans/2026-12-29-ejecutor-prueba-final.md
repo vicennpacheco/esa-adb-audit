@@ -48,8 +48,8 @@ Lo lee `parse_frozen`. Además de los parámetros de la memoria, lleva el inicio
 3. El periodo que se puntúa empieza siempre en `TEST_START`. El JSON no puede cambiarlo.
 4. Ningún evento cruza el corte. Si alguno lo cruza, parar y decirlo sin dar su ID. La regla para tratarlo se decide antes de congelar.
 5. El final del periodo es la medianoche siguiente al último dato, sea una medida o una etiqueta. **Solo vale uno.** Si se pudiera elegir, un final u otro dejaría eventos fuera o cambiaría las últimas decisiones, y con ellas el veredicto. Un aviso que se decidiría después del final no cuenta, igual que en entrenamiento.
-   El número de averías y raros del test coincide con el del JSON, que se copia del [diseño, §3](../specs/2026-12-26-esa-adb-audit-design.md): 55 y 36 en Mission1, 6 y 356 en Mission2. No hay fechas vacías ni eventos que acaben antes de empezar.
-6. Cada canal está ordenado, no tiene valores vacíos o infinitos y tiene al menos 851 medidas a cada lado del corte. Sin eso, SMED se pararía a medias. Si falla un canal real, la regla se decide antes de congelar.
+   El número de averías y raros del test coincide con el del JSON, que se copia del [diseño, §3](../specs/2026-12-26-esa-adb-audit-design.md): 55 y 36 en Mission1, 6 y 356 en Mission2. También coincide el de raros que pueden ser una repetición, es decir, de clase ya vista y sin una avería a la vez: 28 y 348, copiados de `test_real_esa_labels_counts`, que es anterior a este programa. Así se nota si faltan eventos de antes del corte. No hay fechas vacías ni eventos que acaben antes de empezar.
+6. Cada canal está ordenado, no tiene valores vacíos o infinitos y tiene al menos 851 medidas a cada lado del corte. Antes del corte queda al menos una ventana sin anotaciones, porque de ellas aprende SMED su umbral. Sin eso, SMED se pararía a medias. Si falla un canal real, la regla se decide antes de congelar.
 7. Se puede escribir en la salida, hay espacio y el entorno de SMED arranca.
 
 Para los puntos 5 y 6, `check` **lee las medidas y las etiquetas del test**. No ejecuta detectores, no calcula resultados y no enseña ningún evento. Por eso tampoco se lanza con el protocolo real sin permiso del usuario.
@@ -98,6 +98,7 @@ La carpeta aparece completa o no aparece. Contiene resumen con numeradores y den
 - **Si las alarmas de SMED no cuadran con su nota,** por ejemplo tras un corte de luz, el programa se para siempre en el mismo sitio. Es a propósito. Se apuntan el fallo y las huellas, se mueven los dos archivos `smed-…` fuera de la carpeta `.partial` sin borrarlos y se repite la misma orden.
 - **La última ventana de SMED no se evalúa.** El código original necesita una medida más para mirarla. El valor de una ventana no depende de esa medida, así que no es información del futuro. En entrenamiento pasaba igual.
 - **Un evento que empieza justo en el corte** se puntúa como test, aunque `manifest.py` lo marque como entrenamiento. Es como se contó cada ventana de entrenamiento.
+- **Las alarmas se comparan con las que se puntuaron.** Una segunda revisión de Astra cambió un archivo de SMED después de puntuarlo y el programa lo publicaba con una huella que cuadraba. Ahora guarda la huella de lo que leyó y la exige al terminar.
 - **Un archivo suelto en el repositorio** paraba SMED después de reservar. Ahora lo encuentra `check`, que no gasta el intento.
 
 Con los eventos inventados a partir del día 4, el resultado es el que se inventó: 12/12 repeticiones evitadas y 0/12 averías perdidas en Mission1, y 10/10 y 0/6 en Mission2. **Son datos inventados y fáciles. No dicen nada de cómo saldrá el test real,** solo que el programa cuenta bien.

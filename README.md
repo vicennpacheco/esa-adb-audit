@@ -57,9 +57,9 @@ In development. On `main`:
 - Safe reading of the official archives, the event manifest, alert episodes and event-level metrics.
 - Detectors: GlobalSTD, SMED and the published Telemanom-ESA-Pruned predictions.
 - Simple and TSPulse descriptors, the memory, the simulated operator, the controls and the training-only selection.
-- The test-period guard and the operator tool.
+- The test-period guard, the program for the final test (rehearsed with invented data only) and the operator tool.
 
-Not done yet: connecting the guard to the test run, freezing the protocol, the single test run and the final report.
+Not done yet: freezing the protocol, the single test run and the final report.
 
 The official GlobalSTD replica on Mission1 light, the benchmark's smaller set of channels, detects 7 of 29 anomalies, the same as the published figure.
 
