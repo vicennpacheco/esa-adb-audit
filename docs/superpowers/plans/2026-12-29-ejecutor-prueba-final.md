@@ -6,7 +6,7 @@ Ningún paso de este plan lee telemetría ni etiquetas reales, ni crea un protoc
 
 ## Qué falta hoy
 
-Un ensayo con señales inventadas mostró que `authorize_run` reserva la prueba, pero ningún programa la usa. Se podía reservar y después medir con otros parámetros. SMED tampoco acepta fechas posteriores al corte. Las comprobaciones sueltas del juez y del candado van en otro PR, `fase9/juez-estricto`, que se fusiona antes.
+Un ensayo con señales inventadas mostró que el candado anterior (`authorize_run`) reserva la prueba, pero ningún programa la usa. Se podía reservar y después medir con otros parámetros. SMED tampoco acepta fechas posteriores al corte. Las comprobaciones sueltas del juez y del candado van en otro PR, `fase9/juez-estricto`, que se fusiona antes.
 
 ## Qué se mide
 
@@ -31,21 +31,21 @@ Lo que el diseño pedía y no se hace (GlobalSTD, Telemanom y TSPulse en el test
 
 | Orden | Qué hace | Qué no hace |
 |---|---|---|
-| `ensayar --out DIR` | Crea una copia temporal del repositorio con su propio Git, inventa las dos misiones y ejecuta allí `comprobar` y `medir` | No acepta una ruta de datos. Se niega si el Git de destino es el del proyecto |
-| `comprobar --protocol JSON --data DIR` | Comprueba todo lo que puede fallar antes de gastar el intento | No reserva, no ejecuta detectores y no imprime nada de los eventos |
-| `medir --protocol JSON --data DIR --commit SHA --out DIR --autorizado` | Repite las comprobaciones, reserva, ejecuta SMED, mide y publica | No acepta ningún parámetro científico por la línea de órdenes |
+| `rehearse --out DIR` | Clona el repositorio en `DIR`, le quita el remoto, inventa las dos misiones y ejecuta allí `check` y `measure` | No acepta una ruta de datos. Se niega a trabajar dentro del repositorio |
+| `check --protocol JSON --data DIR --commit SHA --out DIR` | Comprueba todo lo que puede fallar antes de gastar el intento | No reserva, no ejecuta detectores y no imprime nada de los eventos |
+| `measure`, con lo mismo y `--authorized` | Repite las comprobaciones, reserva, ejecuta SMED, mide y publica | No acepta ningún parámetro científico por la línea de órdenes. `--correction` solo registra el motivo de repetir con un error corregido |
 
 Todos los parámetros salen del JSON leído del commit. El programa construye con ellos `Config` y las políticas. No hay valores alternativos en el código.
 
 ### El JSON congelado
 
-Lo de `FrozenProtocol` más lo que hoy falta. Inicio del histórico y final exclusivo por misión, canales, huella SHA-256 de cada archivo de entrada, parámetros de SMED, enfriamientos e indicador `invented`. En este PR solo se generan JSON inventados.
+Lo lee `parse_frozen`. Además de los parámetros de la memoria, lleva el inicio del histórico y final exclusivo por misión, la huella SHA-256 de cada archivo de entrada, el hueco de SMED, los enfriamientos y el indicador `invented`. En este PR solo se generan JSON inventados.
 
 ### Antes de reservar
 
-1. `HEAD` es el commit aprobado que se pasa en `--commit`, está en `origin/main` y no hay cambios sin guardar. En el ensayo se omite solo la condición de `origin/main`.
+1. `HEAD` es el commit aprobado que se pasa en `--commit`, está en `origin/main` y no hay cambios sin guardar ni archivos sueltos. La salida va fuera del repositorio. Un protocolo inventado solo se acepta en un clon sin remotos.
 2. Las huellas, los canales y la misión coinciden con el JSON.
-3. Las fechas de cada misión empiezan exactamente en `TEST_START`.
+3. El periodo que se puntúa empieza siempre en `TEST_START`. El JSON no puede cambiarlo.
 4. Ningún evento cruza el corte. Si alguno lo cruza, parar y decirlo sin dar su ID. La regla para tratarlo se decide antes de congelar.
 5. Se puede escribir en la salida, hay espacio y el entorno de SMED arranca.
 
@@ -75,14 +75,22 @@ La carpeta aparece completa o no aparece. Contiene resumen con numeradores y den
 - Rechazos. Otro umbral en el JSON sin guardar, otro commit, un byte distinto en cada tipo de entrada, un canal de más o de menos, carpetas de misión cambiadas, evento sobre el corte, segunda ejecución y ejecución desde otro worktree.
 - Cortes. Matar el proceso después de reservar, durante SMED, antes de publicar y a mitad de la publicación. Comprobar qué se puede continuar.
 - Errores puestos a propósito en una copia para ver si las pruebas los detectan.
-- El ensayo completo tarda menos de 2 minutos y no aparece en la suite rápida si pasa de 20 segundos.
+- El ensayo completo, con el SMED real, tarda menos de 2 minutos y se ejecuta en la CI, en el trabajo `smed`.
 
 ## Límites
 
 - No se modifican `evaluation.py`, `replay.py`, `episodes.py`, `manifest.py`, particiones, dependencias ni resultados publicados.
-- No se llama a `authorize_run`, `claim_run` ni `medir` en el repositorio real ni en uno de sus worktrees. Solo en repositorios temporales creados con `git init`.
+- No se llama a `open_claim` ni a `measure` en el repositorio real ni en uno de sus worktrees. Solo en repositorios temporales creados con `git init`.
 - Reutilizar `prepare`, `judge`, `perfect_class` y lo que ya existe. Si una función exige `test_start`, se pasa el final autorizado desde un único sitio y se explica.
 - Código que el usuario pueda explicar. Objetivo de 400 líneas o menos para el programa. Si hacen falta más, parar y explicar por qué.
+
+## Lo que enseñó el ensayo
+
+- **SMED no puede avisar al principio.** Necesita 850 medidas antes de su primer aviso. En el primer ensayo se le escapó un evento inventado que caía ahí, en las dos misiones. En el test real pasará lo mismo con lo que ocurra justo después del corte. Hay que escribirlo en el protocolo antes de abrir.
+- **Una memoria que lo callara todo rompía el programa** después de reservar, al calcular los retrasos. Lo encontró la prueba de la misión que no cumple. Está corregido y también se prueba un detector sin ningún aviso.
+- **Un archivo suelto en el repositorio** paraba SMED después de reservar. Ahora lo encuentra `check`, que no gasta el intento.
+
+Con los eventos inventados a partir del día 4, el resultado es el que se inventó: 12/12 repeticiones evitadas y 0/12 averías perdidas en Mission1, y 10/10 y 0/6 en Mission2. **Son datos inventados y fáciles. No dicen nada de cómo saldrá el test real,** solo que el programa cuenta bien.
 
 ## Decisiones que quedan para el usuario antes de abrir
 
@@ -94,6 +102,6 @@ La carpeta aparece completa o no aparece. Contiene resumen con numeradores y den
 ## Orden
 
 1. Fusionar `fase9/juez-estricto`.
-2. Astra programa y ensaya. Claude revisa, porque el evaluador lo revisa otro proveedor.
+2. Claude programa y ensaya. Astra revisa, porque esta parte la revisa otro proveedor.
 3. Se fusiona el programa sin protocolo real.
 4. Solo con autorización expresa, otro PR congela el JSON real. Después se mide una vez.
