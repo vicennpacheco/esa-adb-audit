@@ -13,6 +13,7 @@ Most of these documents are in Spanish, the working language of the project. The
 
 | Path | What it holds | Language |
 |---|---|---|
+| [`report/report.md`](report/report.md) | Technical report: method, training results and limits | **English** |
 | [`training-results.md`](training-results.md) | Training results in detail | **English** |
 | [`reproduce.md`](reproduce.md) | How to reproduce the results | **English** |
 | [`protocol/`](protocol/README.md) | Register that links each protocol to its result | **English** |
