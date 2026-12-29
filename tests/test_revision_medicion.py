@@ -260,8 +260,14 @@ def _write_mini_recovery_mission(
 # ---------------------------------------------------------------------------
 
 
-def test_protocol_rejects_external_clean_repo_bypass(tmp_path: Path) -> None:
+def test_protocol_rejects_external_clean_repo_bypass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """An unrelated clean Git repo with only frozen.json must not authorize a test run."""
+    repo = tmp_path / "running_repo"
+    (repo / "src/esa_audit").mkdir(parents=True)
+    _git(repo, "init")
+    monkeypatch.setattr("esa_audit.protocol.__file__", str(repo / "src/esa_audit/protocol.py"))
     external = tmp_path / "external_repo"
     external.mkdir()
     _git(external, "init")
@@ -281,7 +287,6 @@ def test_protocol_rejects_external_clean_repo_bypass(tmp_path: Path) -> None:
             subset="full",
             detector="global_std",
             frozen_path=protocol_path,
-            results_dir=tmp_path / "results",
         )
 
 

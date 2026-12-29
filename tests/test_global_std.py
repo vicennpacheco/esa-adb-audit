@@ -94,6 +94,18 @@ def test_detect_strict_threshold_and_nan_never_alerts() -> None:
     pd.testing.assert_frame_equal(grid, grid_copy)
 
 
+def test_detect_matches_channels_by_name_not_position() -> None:
+    model = GlobalStdModel(
+        mean=pd.Series({"ch1": 0.0, "ch2": 100.0}, dtype=np.float64),
+        std=pd.Series({"ch1": 1.0, "ch2": 10.0}, dtype=np.float64),
+    )
+
+    flags = detect(model, _make_grid({"ch2": [100.0, 0.0], "ch1": [0.0, 5.0]}), tol=3.0)
+
+    assert flags["ch1"].tolist() == [False, True]
+    assert flags["ch2"].tolist() == [False, True]
+
+
 def test_detect_mismatched_channels_raises() -> None:
     model = GlobalStdModel(
         mean=pd.Series({"ch1": 0.0, "ch2": 0.0}, dtype=np.float64),
