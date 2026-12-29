@@ -504,12 +504,13 @@ def test_warmup_only_uses_events_finished_before_scoring(tmp_path: Path) -> None
     rows = [
         ("done", "channel_1", "2006-01-01T00:00:00Z", "2006-01-02T00:00:00Z"),
         # This interval ended, but its event goes on in another channel.
+        ("just ended", "channel_1", "2006-01-03T00:00:00Z", "2006-01-05T00:00:00Z"),
         ("open", "channel_1", "2006-01-03T00:00:00Z", "2006-01-04T00:00:00Z"),
         ("open", "channel_2", "2006-01-03T00:00:00Z", "2006-01-06T00:00:00Z"),
     ]
     _write_labels_csv(path, rows)
     assert run_smed.load_prior_labels(path, pd.Timestamp("2006-01-05"))["ID"].tolist() == ["done"]
-    assert len(run_smed.load_prior_labels(path, pd.Timestamp("2006-01-07"))) == 3
+    assert len(run_smed.load_prior_labels(path, pd.Timestamp("2006-01-07"))) == 4
 
 
 def test_multichannel_union_merges_and_handles_empty(tmp_path: Path) -> None:

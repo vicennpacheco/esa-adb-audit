@@ -67,6 +67,25 @@ def test_a_finished_window_is_not_repeated(tmp_path, fake_model):
     assert not list(tmp_path.glob("*/partial"))
 
 
+def test_vectors_of_another_model_are_never_mixed(tmp_path, fake_model):
+    folder = write(tmp_path / "a", noise(1), noise(1))
+    encode.main(["--folder", str(tmp_path)])
+    with np.load(folder / "tspulse.npz") as file:
+        saved = dict(file)
+    np.savez(folder / "tspulse.npz", **saved | {"revision": "another"})
+    with pytest.raises(SystemExit, match="other cells or model"):
+        encode.main(["--folder", str(tmp_path)])
+
+
+def test_two_runs_with_the_same_missing_vector_are_equal(tmp_path, fake_model):
+    alerts = noise(1)
+    alerts[0, :, 1] = np.nan
+    folder = write(tmp_path / "a", alerts, noise(1))
+    encode.main(["--folder", str(tmp_path)])
+    encode.main(["--folder", str(tmp_path), "--check"])
+    assert np.load(folder / "tspulse.npz")["checked"]
+
+
 def test_vectors_of_other_cells_are_never_mixed(tmp_path, fake_model):
     folder = write(tmp_path / "a", noise(1), noise(1))
     encode.main(["--folder", str(tmp_path)])

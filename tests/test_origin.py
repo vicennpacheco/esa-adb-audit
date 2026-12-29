@@ -99,6 +99,13 @@ def test_the_annotations_include_the_events_that_were_used(case):
     assert [name for name in before if before[name] != after[name]] == ["annotations"]
 
 
+def test_the_annotations_include_the_channels_of_each_event(case):
+    before = describe(case)
+    case.manifest.intervals.loc[0, "channel"] = "b"  # The dates of the event are still the same.
+    after = describe(case)
+    assert [name for name in before if before[name] != after[name]] == ["annotations"]
+
+
 @pytest.mark.parametrize("wrong", [{"size": (4,)}, {"alerts": 1}, {"examples": 1}])
 def test_the_sizes_must_be_exact(case, wrong):
     origin = describe(case)
@@ -191,6 +198,7 @@ def ask_smed(data: Path) -> dict:
         ("uncommitted_changes", True),
         ("output_sha256", {}),
         ("mission", "mission2"),
+        ("score_start", "2006-02-01T00:00:00"),
         ("score_end", "2007-02-01T00:00:00"),
         ("warmup_start", "2000-02-01T00:00:00"),
         ("channels", CHANNELS[:1]),
@@ -204,7 +212,7 @@ def test_the_alarms_must_say_where_they_come_from(dataset, monkeypatch, field, v
     changed = {field: value}
     if field == "max_gap":
         changed = {"parameters": changed}
-    elif field in ("score_end", "warmup_start"):
+    elif field in ("score_start", "score_end", "warmup_start"):
         changed = {"dates": note["dates"] | changed}
     if field is None:
         monkeypatch.setattr(Path, "is_file", lambda self: self.suffix != ".json")

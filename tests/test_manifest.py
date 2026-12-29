@@ -430,3 +430,15 @@ def test_real_esa_labels_counts(
         len(known_no_overlap),
     )
     assert counts == expected
+
+
+def test_other_time_zones_become_utc_before_the_split() -> None:
+    # 02:00 in UTC+2 is midnight in UTC, the last moment of training.
+    labels = _make_labels(
+        [("e1", "channel_41", "2007-01-01T02:00:00+02:00", "2007-01-01T03:00:00+02:00")]
+    )
+    types = _make_anomaly_types([("e1", "c1", "s1", "Anomaly")])
+    channels = _make_channels([("channel_41", "YES")])
+    events = build_manifest(labels, types, channels, mission="mission1", subset="light").events
+    assert events.start.tolist() == [pd.Timestamp("2007-01-01")]
+    assert events.split.tolist() == ["train"]
