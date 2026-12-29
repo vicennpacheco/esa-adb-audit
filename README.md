@@ -77,7 +77,7 @@ SMED alerts only once every 17.6 days in Mission1, so its 48 alerted faults main
 
 Three of the 48 comparisons met the goal, none of them a main one. All use the second memory (F) with GlobalSTD and a 6 h gap: two in [Mission1](docs/resultados/descriptor-v2.md) and one in [Mission2](docs/resultados/mission2.md). That detector alerted on only 21/53, 28/53 and 12/23 faults, and picking the best of many attempts afterwards would not be a fair test.
 
-There are no test results yet. They will appear here after the single test run.
+The [technical report](docs/report/report.md) explains the training results and their limits. Whether to run the final test remains undecided.
 
 These are the main comparisons of each round (SMED detector; alerts less than 1 h apart are grouped, and the decision comes 6 h after the first one):
 
