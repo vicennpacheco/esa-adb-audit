@@ -54,7 +54,7 @@ Tienen que cumplirse **las dos**. Los números son estos, y no hay redondeos que
 | | Condición | Listón |
 |---|---|---|
 | **a. Gana al calendario** | Al menos 10 puntos porcentuales más de aciertos, es decir, 16 raros más: 117 + 16 | **133/160** o más |
-| **b. No engaña en las averías** | Averías donde los 3 casos enseñados son todos normales, más las averías donde no se enseña nada. Es el mismo 15 % del plan B | Como mucho **1/13** |
+| **b. No engaña en las averías** | Averías donde no se enseña ninguna avería conocida: o todos los casos son normales, sean 1, 2 o 3, o no se enseña nada. Es el mismo 15 % del plan B | Como mucho **1/13** |
 
 **Lo que a ya incluye.** La clase 19 solo puede dar 94 aciertos, así que con 133 hay al menos 39/66 en las demás, 7 más que el calendario. Y en la prueba exacta de signos, por avisos y de una cola, el peor caso es 42 ganados y 27 perdidos: p = 0,046. Se publican los dos datos, pero **no son comprobaciones aparte**. Además, esa prueba trata los avisos como independientes y no lo son del todo.
 
@@ -90,7 +90,7 @@ Pase lo que pase:
 - Cuántos de los casos que enseña TSPulse son también de los más recientes. Mide cuánto coinciden, no por qué.
 - **Como descripción, sin poder cambiar la conclusión:**
   - La memoria sencilla A con el mismo panel sin límite.
-  - **Los 3 normales más parecidos según TSPulse.** Elige entre los mismos casos que el calendario, así que entre los dos solo cambia el criterio: parecido o fecha. En las averías enseña siempre normales, por construcción, y por eso nunca puede ser candidato.
+  - **Los 3 normales más parecidos según TSPulse.** Elige solo normales, como el calendario. Si ningún aviso ni caso se queda sin descriptor, entre los dos solo cambia el criterio: parecido o fecha. Si falta alguno, se dice cuántos, y la diferencia ya no se puede atribuir solo al parecido. En las averías enseña siempre normales, por construcción, y por eso nunca puede ser candidato.
   - De dónde salen los casos que enseña TSPulse: del archivo o de avisos ya contestados. Al lado, cuántos saldrían de cada sitio al azar.
   - Cuántas averías se conocían al llegar cada una de las 13, y en cuántos avisos decidió el identificador el tercer puesto del calendario.
 
@@ -157,10 +157,12 @@ El 29 de diciembre lo revisó una persona de fuera del proyecto. Seguimos sin ha
 | «10 puntos» pasa a «10 puntos porcentuales, 16 raros más» | Se podía leer como 10 aciertos más. El listón ya era 133 | No |
 | Tres datos más: origen de los casos, averías conocidas y empates del calendario | Ayudan a entender el resultado | No, son descriptivos |
 
-**Cómo se leerá la fila nueva.** Si acierta más de 117/160, elegir por parecido da más casos útiles que elegir por fecha, entre los mismos casos. Si acierta 117 o menos, no se ha visto que el parecido aporte más que la fecha. La prueba de signos se publica al lado, porque una diferencia de pocos aciertos puede ser suerte. En ningún caso cambia lo que se dice de a y de b.
+**Cómo se leerá la fila nueva.** Vale si no falta ningún descriptor; si falta alguno, se avisa al lado. Si acierta más de 117/160, elegir por parecido da más casos útiles que elegir por fecha, entre los mismos casos. Si acierta 117 o menos, no se ha visto que el parecido aporte más que la fecha. La prueba de signos se publica al lado, porque una diferencia de pocos aciertos puede ser suerte. En ningún caso cambia lo que se dice de a y de b.
 
 Tres cosas se saben ya con las etiquetas y las alarmas de entrenamiento, sin mirar ninguna señal:
 
 - **Averías conocidas al llegar cada una de las 13.** En la primera ventana: 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15 y 16, entre 75 y 154 casos. En la segunda, 19 entre 196. Por eso b es tan difícil, sobre todo al principio.
 - **Empates del calendario.** El identificador decide el tercer puesto en 9 de los 296 avisos. Solo 4 tienen raros que se puntúan, y en ninguno cambiaría el acierto con otro orden: el 117/160 no depende del desempate.
-- **Intentos por caso.** Un caso del archivo puede tener varios vectores, y cuenta el más cercano. Eso le da más ocasiones de salir. Aquí, si no falta ningún descriptor, casi todos tienen 2 (435 de los 443 que suman las tres ventanas; 7 tienen 3 y uno, 5), y los avisos contestados tienen 1, salvo un episodio con 2. Importa: en el ensayo con señales inventadas, que no se parecen a nada, solo 77 de los 495 casos enseñados eran avisos contestados, y al azar serían 125. Con señales reales puede pesar menos, porque los dos vectores de un evento se parecen entre sí. No se corrige, porque es la regla del plan B, pero se publica el origen de los casos.
+- **Intentos por caso.** Un caso del archivo puede tener varios vectores, y cuenta el más cercano. Eso le da más ocasiones de salir. Aquí, si no falta ningún descriptor, casi todos tienen 2 (435 de los 443 que suman las tres ventanas; 7 tienen 3 y uno, 5), y los avisos contestados tienen 1, salvo un episodio con 2. Importa: en dos ensayos con señales inventadas, que no se parecen a nada (`ensayo_descriptores_mission2.py` con semillas 0 y 1), solo 65 y 77 de los 495 casos enseñados eran avisos contestados, y al azar serían 125. Con señales reales puede pesar menos, porque los dos vectores de un evento se parecen entre sí. No se corrige, porque es la regla del plan B, pero se publica el origen de los casos.
+
+**Astra revisó estos cambios** con señales inventadas. El programa y el recuento coincidieron en los 173 eventos y las pruebas notaron sus 10 errores a propósito. Pidió aclarar tres frases de este documento y corregir el recuento, que fallaba al calcular el azar si se conocían menos de 3 casos. Aquí se conocen al menos 59 al llegar cualquier evento, y los controles salen iguales.

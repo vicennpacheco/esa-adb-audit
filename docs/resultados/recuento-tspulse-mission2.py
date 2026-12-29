@@ -209,6 +209,12 @@ def choose(alert, cases, *, measured):
     return chosen
 
 
+def chance_all(good, total):
+    """Return the chance that all the cases shown are good, if they were drawn. Zero without any."""
+    drawn = min(3, total)
+    return comb(good, drawn) / comb(total, drawn) if drawn else 0.0
+
+
 def count(mission, folder, *, measured):
     """Score the first alert of every event, one row for each event."""
     labels, rows = Labels(mission), []
@@ -238,8 +244,8 @@ def count(mission, folder, *, measured):
                     row[f"{way}_hit"] = any(c["class"] == row["class"] for c in own) and not fault
                     row[f"{way}_calm"] = bool(own) and not any(c["fault"] for c in own)
                 wrong = sum(case["class"] != row["class"] for case in cases.values())
-                row["chance_hit"] = 1 - comb(wrong, 3) / comb(len(cases), 3)
-                row["chance_calm"] = comb(normals, 3) / comb(len(cases), 3)
+                row["chance_hit"] = 1 - chance_all(wrong, len(cases)) if cases else 0.0
+                row["chance_calm"] = chance_all(normals, len(cases))
                 rows.append(row)
     return pd.DataFrame(rows)
 

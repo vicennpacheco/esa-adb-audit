@@ -53,7 +53,7 @@ MAIN_CLASS = "class_19"
 ALERT = ["window", "notification_id"]  # Alerts of different windows may share a number.
 EVENT = ["event_id", "category", "event_class", "clear", "notification_id"]
 # What is scored and its descriptor. Only the first one is judged. The second one chooses among the
-# same cases as the calendar, so between them only likeness and date differ.
+# normal cases, like the calendar. If every case has a descriptor, only likeness and date differ.
 NORMALS = "TSPulse, only normals"
 VARIANTS = {"TSPulse": "TSPulse", NORMALS: "TSPulse", "A": "A"}
 

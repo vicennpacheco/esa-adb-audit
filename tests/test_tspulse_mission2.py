@@ -19,7 +19,7 @@ from esa_audit import training
 from esa_audit.bench import first_alerts
 from esa_audit.experiment import HOUR
 from esa_audit.memory import Example, NearestMemory
-from esa_audit.precedents import Shelf
+from esa_audit.precedents import Shelf, chance_all
 from esa_audit.provenance import sha256_file
 
 
@@ -648,6 +648,14 @@ def test_the_count_and_the_program_apply_the_same_conditions(hits, calm, empty):
     row = {"hit": hits, "rares": 160, "only_normal": calm, "faults": 13}
     row["faults_covered"] = 13 - empty
     assert list(recount.conditions(hits, calm, empty)) == script.judge(row).passes.tolist()
+
+
+@pytest.mark.parametrize("total", range(5))
+def test_the_count_and_the_program_draw_the_same_cases_by_chance(total):
+    recount = load_script("recuento-tspulse-mission2")
+    for good in range(total + 1):
+        own = recount.chance_all(good, total)
+        assert own == pytest.approx(float(chance_all(good, total, min(3, total))))
 
 
 def test_the_count_also_chooses_among_normals_alone():
