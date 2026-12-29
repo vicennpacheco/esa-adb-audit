@@ -46,7 +46,7 @@ Todo lo que no se dice aquí es igual que en el [protocolo del plan B](precedent
 - **Un aviso sin descriptor** no enseña nada: cuenta como raro no acertado y también como fallo en la condición b. No se suma a las averías con «solo normales»: se publica aparte cuántas hay de cada tipo.
 - **Azar.** El de la tabla usa todos los casos. Si a alguno le falta el descriptor, se publica también el azar con los casos que TSPulse sí podía enseñar.
 - **Raros y averías en el mismo aviso.** Seis raros puntuables comparten su primer aviso con averías: son 5 avisos de la primera ventana. El raro cuenta en los aciertos y la avería, en las averías. El operador responde «avería».
-- **Distancias iguales** (1e-9): va antes la avería. Entre dos casos del mismo tipo, el que entró antes en la memoria.
+- **Distancias iguales** (1e-9): va antes la avería. Esta tolerancia solo sirve para eso: entre dos casos del mismo tipo va antes el más cercano y, si la distancia es idéntica, el que entró antes en la memoria.
 
 ## Cuándo cumple
 Tienen que cumplirse **las dos**. Los números son estos, y no hay redondeos que decidir después.
@@ -90,7 +90,7 @@ Pase lo que pase:
 - Cuántos de los casos que enseña TSPulse son también de los más recientes. Mide cuánto coinciden, no por qué.
 - **Como descripción, sin poder cambiar la conclusión:**
   - La memoria sencilla A con el mismo panel sin límite.
-  - **Los 3 normales más parecidos según TSPulse.** Elige solo normales, como el calendario. Si ningún aviso ni caso se queda sin descriptor, entre los dos solo cambia el criterio: parecido o fecha. Si falta alguno, se dice cuántos, y la diferencia ya no se puede atribuir solo al parecido. En las averías enseña siempre normales, por construcción, y por eso nunca puede ser candidato.
+  - **Los 3 normales más parecidos según TSPulse.** Elige solo normales, como el calendario. Si ningún aviso ni caso se queda sin descriptor, entre los dos solo cambia el criterio: parecido o fecha. Si falta alguno, se dice cuántos, y la diferencia ya no se puede atribuir solo al parecido. Nunca enseña averías, por construcción, y por eso no puede ser candidato.
   - De dónde salen los casos que enseña TSPulse: del archivo o de avisos ya contestados. Al lado, cuántos saldrían de cada sitio al azar.
   - Cuántas averías se conocían al llegar cada una de las 13, y en cuántos avisos decidió el identificador el tercer puesto del calendario.
 
