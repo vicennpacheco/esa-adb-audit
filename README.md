@@ -169,7 +169,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability. This is a research pro
 
 ## Data and credits
 
-The telemetry comes from the *ESA Anomaly Dataset* ([doi:10.5281/zenodo.15237121](https://doi.org/10.5281/zenodo.15237121)), published under [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/). It is not included in this repository. This project is independent and is not affiliated with or endorsed by ESA.
+The telemetry comes from the *ESA Anomaly Dataset* by Gabriele De Canio, Krzysztof Kotowski and Christoph Haskamp ([doi:10.5281/zenodo.15237121](https://doi.org/10.5281/zenodo.15237121)), published under [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/). It is not included in this repository, but several tables in `docs/resultados/` are derived from its annotations and modified: they contain event identifiers, classes and dates. The [third-party notices](THIRD_PARTY_NOTICES.md) give the details and the licenses of the adapted code. This project is independent and is not affiliated with or endorsed by ESA.
 
 The isolated [SMED runner](tools/smed/README.md) uses MIT-licensed upstream code. The [TSPulse checkpoint](tools/tspulse/README.md) is Apache-2.0 licensed.
 
