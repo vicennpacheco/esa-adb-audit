@@ -83,6 +83,12 @@ No se cambia nada para volver a medir. Bajar el umbral habría sido fácil despu
 - **Recuento independiente:** [otro programa](recuento-prueba-final.py), escrito por otra IA y terminado antes de que existiera el resultado. No importa código del proyecto, aunque su autor sí lo leyó para aclarar detalles que las reglas no decían. Parte de las alarmas de SMED. **Coincide en todo:** 14 filas del resumen, 3.090 decisiones, 399 eventos y 563 emparejamientos. No repite SMED.
 - **Tablas:** [resumen](prueba-final/summary.csv), [decisiones](prueba-final/decisions.csv), [eventos](prueba-final/events.csv), [emparejamientos](prueba-final/matches.csv) y [huellas](prueba-final/run.json). Las alarmas de SMED no se publican, porque el repo no admite Parquet; su huella está en `run.json`.
 
+Las huellas de `run.json` son de los archivos originales, escritos en Windows con finales de línea CRLF. Git los guarda con LF, así que hay que deshacer ese cambio para que coincidan:
+
+```
+uv run python -c "import hashlib, json, pathlib; d = pathlib.Path('docs/resultados/prueba-final'); r = json.loads((d / 'run.json').read_text())['outputs_sha256']; print({f.name: hashlib.sha256(f.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')).hexdigest() == r[f.name] for f in d.iterdir() if f.name in r})"
+```
+
 Al comparar las reglas escritas con el código, ese segundo autor anotó detalles que solo estaban en el código. Ninguno cambia el veredicto:
 
 - SMED necesita 851 medidas para su primer aviso; el protocolo decía 850.
