@@ -4,17 +4,21 @@ A planned manoeuvre can trigger the same warning every time. Can a detector reme
 
 **No memory met the main criteria on training data.** We used the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121): years of real telemetry from two satellites, called Mission1 and Mission2, with events labelled by experts. We replayed the alerts with a simulated operator. The goal was to avoid at least half the repeats while losing at most one fault and beating random suppression. On Mission1, the memory that focused on unusual sensor readings avoided 11/25 repeats but hid 4/48 detected faults. On Mission2, the memory chosen for transfer hid 0/13 faults but avoided just 2/183 repeats.
 
-We also kept every alert visible and showed similar past cases. On Mission2, TSPulse, a pretrained time series model, found a useful example for 109/160 rare events. The three most recent normal cases did better at 117/160. TSPulse showed only normal examples beside 11/13 faults.
+We also kept every alert visible and showed similar past cases. On Mission2, TSPulse, a pretrained time series model, found a useful example for 109/160 rare events. The three most recent normal cases found 117/160. TSPulse showed only normal examples beside 11/13 faults.
 
-**This closes the search on training data.** Use the [prototype](../../src/esa_audit/tool/README.md#recommend-only-mode-experimental) to inspect alerts and log decisions. Its default mode can hide alerts. The experimental `--recommend` mode keeps them visible and shows the closest case. Neither mode has been validated for spacecraft operations.
+**What is new.** ESA asks that a detector [stop alerting on a harmless event after its first occurrence](https://arxiv.org/abs/2406.17826). The idea of a memory is not ours. [DLR](https://elib.dlr.de/218257/) described one in development, and [KP Labs](https://web.archive.org/web/20250427030442/https://nebula.esa.int/sites/default/files/2024-10/C4000141301ESR.pdf) tried one for ESA without measuring its effect. Security teams have [measured this trade-off](https://arxiv.org/abs/2505.09843) on computer alerts. To our knowledge, this is the first published count of both repeats avoided and faults lost on this benchmark.
+
+**This closes the search on training data.** The [prototype](../../src/esa_audit/tool/README.md#recommend-only-mode-experimental) runs the same memory code, but it has not been validated for spacecraft operations.
 
 [Check the published numbers](#how-to-check-the-numbers) · [See the rules and their history](../protocol/README.md)
 
+The linked reports are in Spanish. The tables are plain CSV files.
+
 ## What counted as a win
 
-We counted **events**, even when one event triggered several alerts. A rare but harmless event counted as a repeat if the detector flagged it and a previous harmless event of the same class had ended before it began. We excluded rare events overlapping faults. Avoiding a repeat or losing a fault means hiding **every alert** for that event. Both denominators count events the detector caught without memory.
+We call an event a **fault** when ESA labels it an anomaly. A **rare event** is unusual but expected, such as a manoeuvre or a reset. We counted **events**, even when one event triggered several alerts. A rare but harmless event counted as a repeat if the detector flagged it and a previous harmless event of the same class had ended before it began. We excluded rare events overlapping faults. Avoiding a repeat or losing a fault means hiding **every alert** for that event. Both denominators count events the detector caught without memory.
 
-For the main comparisons, we [grouped](../../src/esa_audit/episodes.py) flags from the SMED detector up to 1 h apart and waited 6 h from the start of an episode to decide. Each training period started with earlier labelled cases. The simulated operator answered only visible alerts, once the events ended. It gave the correct label and ignored unannotated alerts.
+SMED, the main detector, flags signal shapes unlike anything in the recent past. GlobalSTD, a simpler one, flags values more than five standard deviations from normal. For the main comparisons, we [grouped](../../src/esa_audit/episodes.py) flags from the SMED detector up to 1 h apart and waited 6 h from the start of an episode to decide. Each training period started with earlier labelled cases. The simulated operator answered only visible alerts, once the events ended. It gave the correct label and ignored unannotated alerts. Real operators make mistakes. With 10% wrong answers, F [lost a median of 6.5/48 faults](../resultados/descriptor-v2.md) instead of 4/48.
 
 [Memory A](../resultados/entrenamiento.md) compared changes in mean, peak and variability across all channels. [Memory F](../resultados/descriptor-v2.md) used only channels that stood out in the current alert or the past case. Both held an alert only when a normal case was close enough and closer than any known fault.
 
@@ -31,11 +35,13 @@ The [rules](../resultados/mission2-protocolo.md#qué-se-considera-éxito) requir
 
 ![Repeats avoided and faults lost by each memory, a one-day cooldown and random silence](../resultados/figura-principal.svg)
 
-*A and F are the two memories. R-A and R-F are the average of random trials of the same size, 1d stays silent for a day after each alert, and True class is an ideal memory that knows the class of every event.*
+*A and F are the two memories. R-A and R-F are the average of random trials of the same size, 1d stays silent for a day after each alert, and True class is a memory that is told the real class of every event.*
 
-F failed on Mission1, so the [transfer rule](../resultados/mission2-protocolo.md#qué-memoria-se-transfiere) made A the main comparison on Mission2. Of 48 comparisons of A and F, 32 had enough events to judge. Only three passed, all secondary runs with F and GlobalSTD. That detector caught just [21/53 and 28/53 faults on Mission1](../resultados/descriptor-v2.md#las-ocho-comparaciones) and [12/23 on Mission2](../resultados/mission2.md#las-16-transferidas). The protocols ruled out replacing the main comparison with a secondary one.
+**Knowing the class is not enough.** Even the True class memory lost 12/48 faults on Mission1, because some classes contain both faults and harmless events. On Mission2 it avoided 173/183 repeats and lost 0/13 faults, so better matching could still help there.
 
-On Mission1, A got the same counts with its [starting archive alone](../resultados/entrenamiento.md#comparación-con-los-controles). Learning during replay added no benefit there. [TSPulse alone](../resultados/tspulse.md) found a past case of the right class more often than A, but avoided 0/25 repeats at both thresholds.
+F failed on Mission1, so the [transfer rule](../resultados/mission2-protocolo.md#qué-memoria-se-transfiere) made A the main comparison on Mission2. Across two memories, two detectors, four timing settings and, on Mission2, both transferred and re-tuned versions, we made 48 comparisons. Of these, 32 had enough events to judge. Only three passed, all secondary runs with F and GlobalSTD. That detector caught just [21/53 and 28/53 faults on Mission1](../resultados/descriptor-v2.md#las-ocho-comparaciones) and [12/23 on Mission2](../resultados/mission2.md#las-16-transferidas). The protocols ruled out replacing the main comparison with a secondary one.
+
+**Learning from new answers did not clearly help.** On Mission1, A got the same counts with its [starting archive alone](../resultados/entrenamiento.md#comparación-con-los-controles), and F did better without learning (12/25 repeats avoided, 2/48 faults lost). On Mission2, learning gave A its only two avoided repeats. It raised the transferred F from 85/183 to 97/183, but faults lost also rose from 3/13 to 4/13. [TSPulse alone](../resultados/tspulse.md) found a past case of the right class more often than A, but avoided 0/25 repeats at both thresholds.
 
 ## What happened when we showed past cases
 
@@ -50,31 +56,31 @@ On [Mission1](../resultados/precedentes.md), A with a similarity limit found a u
 | TSPulse, closest normal cases | 115/160 | 13/13 |
 | Most recent normal cases | 117/160 | 13/13 |
 
-**TSPulse failed both criteria.** Only the search across all cases determined the verdict. The last two rows compare similarity and date using the same pool of normal cases. By design, neither can show a past fault.
+**TSPulse failed both criteria.** Only the search across all cases determined the verdict. The last two rows choose from the same normal cases, so by design neither can show a past fault.
+
+TSPulse did recognise something. Random choice would find about 80/160, and none of 2,000 random trials reached 109. But its panels beside faults were no safer than chance, which gives about 10/13. One event class explains the lead of the date rule. [Without it](../resultados/tspulse-mission2-grupos.csv), TSPulse found 42/66 and the date rule 32/66. This was a side result and does not change the verdict.
 
 ## What the results can tell us
 
-- **Limited evidence of safety.** SMED caught 48/53 faults on Mission1 and 13/23 on Mission2. On Mission2, 12/13 were in the first period. Rare events also [came in bursts](../resultados/operador.md#rachas-de-eventos), so treating them as independent would overstate the evidence.
-- **Timing matters.** Even before adding memory, the first SMED decision came after the fault ended in 30/48 Mission1 cases. For one fault, F [added a further delay](../resultados/retraso.md) of 5 h 32 min.
-- **Repeated use of training data.** We chose settings on the same Mission1 periods we scored. We already knew the Mission2 labels and SMED alerts before trying TSPulse there. These exploratory results say little about other satellites or a model trained for this task.
+- **Limited evidence of safety.** SMED caught 48/53 faults on Mission1 and 13/23 on Mission2. On Mission2, 12/13 were in the first period. Losing 0/13 is still compatible with a true loss rate of up to 20.6% (one-sided 95% limit, treating faults as independent). Rare events also [came in bursts](../resultados/operador.md#rachas-de-eventos), so treating them as independent would overstate the evidence.
+- **The two missions answer different questions.** SMED alerts only once every 17.6 days on Mission1, so that mission mainly tests the risk of hiding faults. Repeats are the real burden on Mission2.
+- **Timing matters.** Even before adding memory, the first SMED decision came after the fault ended in [30/48 Mission1 cases and 10/13 Mission2 cases](../resultados/latencia.csv). Our own 6 h wait is part of that delay. For one fault, F [added a further delay](../resultados/retraso.md) of 5 h 32 min.
+- **Repeated use of training data.** We chose among 64 settings per memory on the same Mission1 periods we scored, which favours the memory. We already knew the Mission2 labels and SMED alerts before trying TSPulse there. These exploratory results say little about other satellites or a model trained for this task.
 - **The final test is still closed.** No memory has run on it. Whether to do so is undecided. We have seen event counts and classes, plus the aggregate result of a separate [GlobalSTD reproduction on Mission1 light](../../README.md#status). The [protocol guard](../../src/esa_audit/protocol.py) exists, but no final evaluation command calls it.
 
 ## Lessons for other evaluations
 
-- **Try a cheap baseline.** With the same normal cases to choose from, sorting by date beat TSPulse by two events.
-- **Report the cost beside the benefit.** On Mission2, F avoided more than half the repeats but hid 4/13 detected faults.
+- **Try a cheap baseline.** Choosing from the same normal cases, sorting by date did as well as TSPulse: 117/160 against 115/160, too close to call.
+- **Report the cost beside the benefit, and chance beside both.** On Mission2, the transferred F avoided 97/183 repeats but hid 4/13 faults. Hiding as many alerts at random avoided about 94 and hid about 3.
 - **Never let missing data help a system pass.** Before the Mission2 run, a [review](../resultados/tspulse-mission2-protocolo.md#cambios-tras-la-revisión-externa-antes-de-medir) caught a loophole. An empty panel beside a fault now counts as a failure. No TSPulse descriptors were missing.
-- **Write the rules first.** A rounding tie should leave an alert visible. The first F run broke that rule, so the team [kept both runs](../resultados/descriptor-v2.md#la-primera-medición-se-anuló) and used the corrected one.
 
 ## How to check the numbers
 
-A [second program](../resultados/recuento-principal.md) that does not import the project's code recounted the SMED results for A on both missions and for F on Mission1. It starts from the detector's corrected alarms and reproduces the repeats and losses in the table. It does not cover the transferred F on Mission2, the detector itself or the random trials.
+A [second program](../resultados/recuento-principal.md) that does not import the project's code recounted the SMED results for A on both missions and for F on Mission1. It starts from the detector's corrected alarms and reproduces the repeats and losses in the table. Its first version gave slightly different counts because one written rule was ambiguous. They matched after its author checked the project's code and the rule was clarified. It does not cover the transferred F on Mission2, the detector itself or the random trials.
 
-The [reproduction guide](../reproduce.md#1-recalculate-published-summary-and-threshold-tables-from-committed-csvs-no-download) shows how to check the main comparisons without telemetry. Repeats avoided are `(baseline_known_rares - alerted_known_rares) / baseline_known_rares`. Faults lost are `lost_anomalies / alerted_anomalies`. For Mission2 panels, compare the [summary](../resultados/tspulse-mission2-resumen.csv) with the [individual events](../resultados/tspulse-mission2-eventos.csv). Count `hit` for clear rare events and `only_normal` for faults, separately for each variant.
+The [reproduction guide](../reproduce.md#1-recalculate-published-summary-and-threshold-tables-from-committed-csvs-no-download) shows how to check the main comparisons without telemetry.
 
-### One detail to watch
-
-The table preserves the original Mission1 results. [Correcting an alarm that used future information](../resultados/sensibilidad-corte.csv) reduced the alert count from 135 to 134 and A's random matches from 25/2,000 to 23/2,000. Repeats and losses stayed the same.
+The table keeps the original Mission1 results. A [later fix to one alarm](../resultados/sensibilidad-corte.csv) changed 135 alerts to 134 and no count of repeats or faults.
 
 ## Authorship
 
