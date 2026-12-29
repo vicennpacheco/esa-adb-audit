@@ -68,6 +68,8 @@ On [Mission1](../resultados/precedentes.md), A with a similarity limit found a u
 
 ## How to check the numbers
 
+A [second program](../resultados/recuento-principal.md) that does not import the project's code recounted the SMED results for A on both missions and for F on Mission1. It starts from the detector's corrected alarms and reproduces the repeats and losses in the table. It does not cover the transferred F on Mission2, the detector itself or the random trials.
+
 The [reproduction guide](../reproduce.md#1-recalculate-published-summary-and-threshold-tables-from-committed-csvs-no-download) shows how to check the main comparisons without telemetry. Repeats avoided are `(baseline_known_rares - alerted_known_rares) / baseline_known_rares`. Faults lost are `lost_anomalies / alerted_anomalies`. For Mission2 panels, compare the [summary](../resultados/tspulse-mission2-resumen.csv) with the [individual events](../resultados/tspulse-mission2-eventos.csv). Count `hit` for clear rare events and `only_normal` for faults, separately for each variant.
 
 ### One detail to watch
