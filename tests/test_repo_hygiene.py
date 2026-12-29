@@ -12,6 +12,11 @@ def test_flags_models_databases_logs_and_keys():
     assert len(find_problems([(name, 10) for name in names])) == 4
 
 
+def test_flags_secret_settings_and_database_leftovers():
+    names = [".env", "tools/.env.local", "data/tool.sqlite-wal", "tool.sqlite.tips.json"]
+    assert len(find_problems([(name, 10) for name in names])) == 4
+
+
 def test_size_limit_boundary():
     assert find_problems([("docs/a.md", 1_000_000)]) == []
     assert len(find_problems([("docs/a.md", 1_000_001)])) == 1

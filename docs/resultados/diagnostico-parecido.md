@@ -178,7 +178,7 @@ Hace falta la rejilla que guardó una ejecución anterior de cada misión. No se
 ```
 uv run python -m esa_audit.bench --mission mission1 --data data/mission1 --run data/entrenamiento-f2
 uv run python -m esa_audit.bench --mission mission2 --data data/mission2 --run data/m2-a-transferida
-uv run python docs/resultados/diagnostico_parecido.py --data data
+uv run python docs/resultados/diagnostico_parecido.py --data data --out data/diagnostico-tablas
 ```
 El primer paso guarda los descriptores en `data/diagnostico-parecido/` y, si se corta, sigue donde iba. Las tablas son [resumen](diagnostico-parecido-resumen.csv), [grupos](diagnostico-parecido-grupos.csv), [cambios](diagnostico-parecido-cambios.csv), [canales](diagnostico-parecido-canales.csv), [viabilidad](diagnostico-parecido-viabilidad.csv), [unión](diagnostico-parecido-union.csv) y [eventos](diagnostico-parecido-eventos.csv).
 

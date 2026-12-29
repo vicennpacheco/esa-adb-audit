@@ -119,8 +119,4 @@ for label, t0, t1 in [("Test real", "2001-10-01", "2003-07-01"), ("Invertido (Ta
 
 ### Pregunta a los autores
 
-Enviada el 27-12-2026, con permiso del usuario: <https://github.com/kplabs-pl/ESA-ADB/issues/43>. Está pendiente de respuesta. Este fue el borrador:
-
-> Subject: Possible date-format swap in Table 22 (Mission2 Test statistics) of ESA-ADB (DMLR 2026)
->
-> Dear ESA-ADB authors, while auditing Mission2 event counts against Table 22 (Supplementary Table 12 on arXiv), we noticed that the real test split (`> 2001-10-01`) yields 6 anomalies / 356 rare events (full) and 1 / 349 (light), which also match the exact recall denominators in Table 19 (`1/6 = 0.167`, `5/6 = 0.833`; `0/1` and `1/1` in light) and Table 4 (`189/350 = 0.540`, `270/362 = 0.746`). In contrast, Table 22 reports 9 / 352 and 4 / 345, and sums to 34 anomalies (vs. 31 in Table 1) and 840M points (vs. 777M). Filtering `labels.csv` with swapped day/month dates `(2001-01-10, 2003-01-07]` instead of `(2001-10-01, 2003-07-01]` reproduces all 16/16 Test statistics in Table 22 exactly. Could you confirm whether Table 22 was affected by a `DD-MM-YYYY` / `MM-DD-YYYY` date swap while the benchmark runs used the intended `> 2001-10-01` split?
+Enviada el 27-12-2026: <https://github.com/kplabs-pl/ESA-ADB/issues/43>. A 30-12-2026 no tiene respuesta.

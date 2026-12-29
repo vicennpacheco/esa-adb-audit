@@ -1,5 +1,7 @@
 # Plan · Programa de la prueba final, ensayado con datos inventados
 
+> **Plan histórico, ya ejecutado.** Se conserva para que se vea cómo se decidió. El estado actual está en el [README](../../../README.md).
+
 **Preparar no es abrir.** El usuario autorizó el 29 de diciembre de 2026 preparar este programa y ensayarlo con datos inventados. Ejecutarlo sobre el test real necesita otra autorización expresa. Si decide no abrirlo, el programa se queda sin usar.
 
 Ningún paso de este plan lee telemetría ni etiquetas reales, ni crea un protocolo congelado real.

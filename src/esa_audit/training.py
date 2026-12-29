@@ -774,9 +774,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         smed[window], smed_sha256[path.name] = read_parquet_hashed(path)
         sidecar = path.with_suffix(".json")
         if sidecar.is_file():
-            _, smed_json_sha256[sidecar.name] = read_smed_note(
+            note, smed_json_sha256[sidecar.name] = read_smed_note(
                 sidecar, mission.name, args.history_start, *window, allow_missing=True
             )
+            alarms = {path.name: smed_sha256[path.name]}
+            if note.get("output_sha256", alarms) != alarms:  # Older notes do not have it.
+                raise ValueError(f"{sidecar} does not describe {path.name}")
         else:
             smed_json_sha256[sidecar.name] = ORIGIN_NOT_RECORDED
 
