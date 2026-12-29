@@ -24,8 +24,6 @@ Most of these documents are in Spanish, the working language of the project. The
 | [`investigacion/`](investigacion) | Research notes: earlier work, external code and other datasets | Spanish |
 | [`revisiones/`](revisiones) | Independent reviews of the code | Spanish |
 | [`seguridad/`](seguridad) | Threat model, and the cost of false answers from the operator | Spanish |
-| [`entrevista/`](entrevista) | The author's study notes | Spanish |
-| [`referencias/`](referencias) | The initial project brief | Spanish |
 | [`equipos.md`](equipos.md) | How to set up a computer and place the data | Spanish |
 | [`tool/`](tool) | Screenshots of the operator tool, with synthetic telemetry | **English** |
 

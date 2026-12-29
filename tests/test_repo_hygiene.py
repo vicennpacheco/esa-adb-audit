@@ -7,6 +7,11 @@ def test_flags_data_files_case_insensitive():
     assert len(find_problems([("data/ESA-Mission1.ZIP", 10), ("a/b.parquet", 10)])) == 2
 
 
+def test_flags_models_databases_logs_and_keys():
+    names = ["m.safetensors", "tips.sqlite", "run.log", "server.pem"]
+    assert len(find_problems([(name, 10) for name in names])) == 4
+
+
 def test_size_limit_boundary():
     assert find_problems([("docs/a.md", 1_000_000)]) == []
     assert len(find_problems([("docs/a.md", 1_000_001)])) == 1

@@ -42,7 +42,7 @@ Si tu tarea lo necesita, para y explícalo.
 - Primero el test, después el código.
 - Código y README en inglés. Documentos internos y descripciones de PR en español.
 - Código sencillo: el usuario tiene que poder explicarlo línea a línea. Usa las funciones de pandas y NumPy antes que bucles propios, y valida solo errores que darían un resultado falso sin avisar.
-- **Puerta de comprensión:** antes de fusionar un PR, Claude lo revisa y explica al usuario en pocas líneas qué hace y por qué, con un gráfico si ayuda. No hace falta que el usuario responda. El estudio a fondo, línea a línea, se hace con el proyecto terminado y antes de las entrevistas. Las respuestas que dé se guardan en `docs/entrevista/`.
+- **Puerta de comprensión:** antes de fusionar un PR, Claude lo revisa y explica al usuario en pocas líneas qué hace y por qué, con un gráfico si ayuda. No hace falta que el usuario responda. El estudio a fondo, línea a línea, se hace con el proyecto terminado y antes de las entrevistas. Las respuestas que dé se guardan fuera del repo.
 - Claude dirige, integra y revisa. Lo demás se reparte según la dificultad:
 
 | Dificultad | Modelo | Esfuerzo |

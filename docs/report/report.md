@@ -72,7 +72,7 @@ TSPulse did recognise something. Choosing cases at random would find about 80/16
 
 - **Try a cheap baseline.** Choosing from the same normal cases, sorting by date did as well as TSPulse: 117/160 against 115/160, too close to call.
 - **Report the cost beside the benefit, and chance beside both.** On Mission2, the transferred F avoided 97/183 repeats but hid 4/13 faults. Hiding as many alerts at random avoided about 94 and hid about 3.
-- **Never let missing data help a system pass.** Before the Mission2 run, a [review](../resultados/tspulse-mission2-protocolo.md#cambios-tras-la-revisión-externa-antes-de-medir) caught a loophole. An empty panel beside a fault now counts as a failure. No TSPulse descriptors were missing.
+- **Never let missing data help a system pass.** Before the Mission2 run, a [review](../resultados/tspulse-mission2-protocolo.md#cambios-tras-una-revisión-independiente-antes-de-medir) caught a loophole. An empty panel beside a fault now counts as a failure. No TSPulse descriptors were missing.
 
 ## How to check the numbers
 
