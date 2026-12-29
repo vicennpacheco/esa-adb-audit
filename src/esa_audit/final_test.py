@@ -181,6 +181,17 @@ def read_labels(folder: Path, name: str) -> Manifest:
     return manifest
 
 
+def known_to_smed(folder: Path, manifest: Manifest, cut: pd.Timestamp) -> pd.DataFrame:
+    """Return the annotations that SMED will avoid while it learns: `load_prior_labels`.
+
+    It waits until the event is over in every channel, also in those that are not targets.
+    """
+    labels = pd.read_csv(folder / "labels.csv")
+    ends = pd.to_datetime(labels["EndTime"], format="mixed", utc=True).dt.tz_localize(None)
+    late = labels.loc[ends >= cut, "ID"]
+    return manifest.intervals[~manifest.intervals["event_id"].isin(late)]
+
+
 def count_test_events(manifest: Manifest, cut: pd.Timestamp) -> tuple[int, int, int]:
     """Count the faults, the rare events and the rare events that can be repeats."""
     events = manifest.events
@@ -229,7 +240,7 @@ def check(
             raise ValueError(f"{name}: the number of events is not the frozen one")
         if ((events["start"] < cut) & (events["end"] >= cut)).any():
             raise ValueError(f"{name}: an event crosses the test start; decide its rule first")
-        known = confirmed_before(manifest.intervals, cut)
+        known = known_to_smed(folder, manifest, cut)
         start = mission.history_start
         last = max(
             last_sample(folder / "channels" / f"{channel}.parquet", start, cut, known)

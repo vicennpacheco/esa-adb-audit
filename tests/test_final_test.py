@@ -536,6 +536,22 @@ def test_a_channel_without_clean_history_is_found_before(tmp_path, monkeypatch, 
         check_changed(tmp_path, monkeypatch, invented, everything)
 
 
+def test_an_event_still_open_in_another_channel_does_not_block(tmp_path, monkeypatch, invented):
+    """SMED ignores an event that is not over everywhere, so it still has clean windows."""
+
+    def change(folder: Path) -> None:
+        cover_history("2006-11-02T00:00:00Z", "2006-12-31T23:50:00Z")(folder)
+        labels = pd.read_csv(folder / "labels.csv")
+        other = ["id_1", "channel_9", "2006-12-31T00:00:00Z", "2007-01-01T00:00:00Z"]
+        labels.loc[len(labels)] = other
+        labels.to_csv(folder / "labels.csv", index=False)
+        channels = pd.read_csv(folder / "channels.csv")
+        channels.loc[len(channels)] = ["channel_9", "NO"]
+        channels.to_csv(folder / "channels.csv", index=False)
+
+    check_changed(tmp_path, monkeypatch, invented, change)
+
+
 def test_one_clean_window_is_enough(tmp_path, monkeypatch, invented):
     # The first window goes from 2006-11-04 14:30 to 22:45.
     almost = cover_history("2006-11-04T22:46:00Z", "2006-12-31T23:50:00Z")
