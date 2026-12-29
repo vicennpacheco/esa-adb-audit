@@ -125,7 +125,7 @@ BY_HAND = {  # Policy: (faults lost, repeats that still warn) in each mission.
     "cooldown_1d": [(0, 12), (0, 10)],
     "cooldown_3d": [(0, 12), (0, 10)],
     "cooldown_7d": [(8, 4), (4, 4)],
-    "perfect_class": [(0, 0), (0, 0)],
+    "oracle_class": [(0, 0), (0, 0)],
 }
 
 
@@ -384,7 +384,7 @@ def check_changed(tmp_path, monkeypatch, invented, change, **dates) -> None:
 @pytest.mark.parametrize("end", ["2007-02-05", "2007-03-19T23:55:00", "2007-03-21T00:00:00"])
 def test_the_end_must_be_the_end_of_the_data(tmp_path, monkeypatch, invented, end):
     assert invented[1]["missions"]["mission1"]["end"] == "2007-03-20T00:00:00"
-    with pytest.raises(ValueError, match="end must come after all data"):
+    with pytest.raises(ValueError, match="end must be the midnight"):
         check_changed(tmp_path, monkeypatch, invented, lambda folder: None, end=end)
 
 
@@ -425,6 +425,67 @@ def test_an_event_across_the_cut_stops_without_naming_it(tmp_path, monkeypatch, 
     with pytest.raises(ValueError, match="crosses") as error:
         check_changed(tmp_path, monkeypatch, invented, change)
     assert "id_" not in str(error.value)
+
+
+def edit_table(file: str, edit):
+    def change(folder: Path) -> None:
+        edit(pd.read_csv(folder / file)).to_csv(folder / file, index=False)
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("file", "edit", "message"),
+    [
+        ("labels.csv", lambda t: t[t.ID != "id_5"], "number of events"),
+        (
+            "labels.csv",
+            lambda t: t.assign(StartTime=t.StartTime.where(t.ID != "id_5")),
+            "not valid",
+        ),
+        ("labels.csv", lambda t: t.assign(EndTime=t.StartTime.where(t.ID != "id_1")), "not valid"),
+        ("anomaly_types.csv", lambda t: t[t.ID != "id_5"], "not valid"),
+        (
+            "labels.csv",
+            lambda t: t.assign(EndTime=t.EndTime.where(t.ID != "id_5", "2007-01-07T00:00:00Z")),
+            "ends before it starts",
+        ),
+    ],
+)
+def test_wrong_labels_stop_the_check_without_naming_an_event(
+    tmp_path, monkeypatch, invented, file, edit, message
+):
+    with pytest.raises(ValueError, match=message) as error:
+        check_changed(tmp_path, monkeypatch, invented, edit_table(file, edit))
+    assert "id_" not in str(error.value)
+
+
+def test_the_result_of_another_run_is_never_published(study, monkeypatch, published):
+    def cut(path, target):
+        raise OSError("cut")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", cut)
+        with pytest.raises(OSError, match="cut"):
+            final_test.run(**study, smed=FalseSmed())
+    shutil.copytree(published[1], study["out"])
+    with pytest.raises(ValueError, match="changed before it was published"):
+        final_test.run(**study, smed=FalseSmed())
+    shutil.rmtree(study["out"])  # Without the foreign folder, the own result is published.
+    final_test.run(**study, smed=FalseSmed())
+    assert read_claim(claims_folder(study["protocol_path"].parent))["state"] == "published"
+
+
+def test_alarms_changed_after_scoring_are_rejected(study):
+    def smed(root: Path, plan: dict, folder: Path, out: Path) -> None:
+        FalseSmed()(root, plan, folder, out)
+        if plan["mission"] == "mission2":
+            first = out.with_name("smed-mission1.parquet")
+            pd.read_parquet(first).iloc[:0].to_parquet(first, index=False)
+
+    with pytest.raises(ValueError, match="SMED alarms of mission1"):
+        final_test.run(**study, smed=smed)
+    assert not study["out"].exists()
 
 
 def test_relative_folders_work_from_anywhere(study, monkeypatch):

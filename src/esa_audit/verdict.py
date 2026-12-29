@@ -113,12 +113,14 @@ def _check_report(report: Report) -> None:
         raise ValueError("Anomaly hits do not match alerted anomaly IDs")
     if report.repetition.hits != len(report.alerted_known_rare_ids):
         raise ValueError("Repetition hits do not match alerted known rare IDs")
+    if report.alerted_anomaly_ids & report.alerted_known_rare_ids:
+        raise ValueError("An event cannot be both an anomaly and a known rare event")
     count = report.unannotated_notifications
     if not pd.api.types.is_integer(count) or count < 0:
         raise ValueError("Expected a non-negative integer count of unannotated notifications")
     for value in (report.alarm_hours, report.alarm_fraction, report.unannotated_per_1000h):
-        if value is not None and not isfinite(value):
-            raise ValueError("Expected finite alarm and notification metrics")
+        if value is not None and not (isfinite(value) and value >= 0):
+            raise ValueError("Expected finite, non-negative alarm and notification metrics")
 
 
 def evaluate_verdict(

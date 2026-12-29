@@ -312,3 +312,16 @@ def test_format_markdown_ratios_synthetic_banner_and_zero_denominators():
 
     empty_md = format_markdown(evaluate_verdict(_report(0, 0, 0, 0), _report(0, 0, 0, 0), []))
     assert "Not evaluable" in empty_md and "n/a (0/0)" in empty_md
+
+
+def test_verdict_rejects_an_event_that_is_both_a_fault_and_a_repeat():
+    names = {f"R{i}" for i in range(10)}  # The same IDs as the ten repeats.
+    base = _report(10, 10, 10, 10, a_ids=names)
+    with pytest.raises(ValueError, match="both an anomaly and a known rare"):
+        evaluate_verdict(base, _report(10, 10, 0, 10, a_ids=names), [base] * 100)
+
+
+def test_verdict_rejects_negative_hours():
+    base = _report(10, 10, 10, 10)
+    with pytest.raises(ValueError, match="non-negative"):
+        evaluate_verdict(base, replace(base, alarm_hours=-1.0), [base] * 100)
