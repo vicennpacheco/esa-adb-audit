@@ -45,6 +45,7 @@ from esa_audit.provenance import (
     ORIGIN_NOT_RECORDED,
     read_csv_hashed,
     read_parquet_hashed,
+    read_smed_note,
     sha256_file,
 )
 from esa_audit.replay import AlwaysEmit, Cooldown, Policy
@@ -508,15 +509,41 @@ def judge(
     cases: Sequence[Case], decisions: Sequence[pd.DataFrame], *, repeats: int, seed: int
 ) -> Verdict:
     """Apply the criteria of the design to one detector, adding up its windows."""
+    if len({case.period for case in cases}) != len(cases):
+        raise ValueError("Each window must have a unique name")
+    if len(cases) > 1:
+        bounds = [case.window.bounds for case in cases]
+        if None in bounds or pd.IntervalIndex(bounds).is_overlapping:
+            raise ValueError("Pooled windows must have known, non-overlapping bounds")
+
+    scored = set()
     policy, randoms = [], []
     for i, (case, decided) in enumerate(zip(cases, decisions, strict=True)):
-        policy.append(case.window.report(set(decided.loc[decided.emitted, "notification_id"])))
-        silenced = int((~decided.emitted).sum())
+        events = case.window.events
+        ids = events.loc[events.split == "test", "event_id"].astype(str)
+        if not ids.is_unique or not scored.isdisjoint(ids):
+            raise ValueError(f"{case.period}: scored event IDs must be unique across windows")
+        scored.update(ids)
+
+        notes = case.window.notes.notification_id
+        if (
+            not {"notification_id", "emitted"} <= set(decided.columns)
+            or not notes.is_unique
+            or not decided.notification_id.is_unique
+            or set(decided.notification_id) != set(notes)
+            or not pd.api.types.is_bool_dtype(decided.emitted)
+            or decided.emitted.isna().any()
+        ):
+            raise ValueError(f"{case.period}: expected one boolean decision per notification")
+        emitted = set(decided.loc[decided.emitted, "notification_id"])
+        policy.append(case.window.report(emitted))
+        silenced = len(notes) - len(emitted)
         randoms.append(
             random_reports(case.window, silenced=silenced, repeats=repeats, seed=seed + i)
         )
     baseline = pool([case.window.baseline for case in cases])
-    return evaluate_verdict(baseline, pool(policy), [pool(r) for r in zip(*randoms, strict=True)])
+    draws = [pool(r) for r in zip(*randoms, strict=True)]
+    return evaluate_verdict(baseline, pool(policy), draws, expected_repeats=repeats)
 
 
 def edge_silenced(cases: Sequence[Case], decisions: Sequence[pd.DataFrame]) -> set[str]:
@@ -746,9 +773,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         path = data / "smed" / f"{window_name(*window)}.parquet"
         smed[window], smed_sha256[path.name] = read_parquet_hashed(path)
         sidecar = path.with_suffix(".json")
-        smed_json_sha256[sidecar.name] = (
-            sha256_file(sidecar) if sidecar.is_file() else ORIGIN_NOT_RECORDED
-        )
+        if sidecar.is_file():
+            _, smed_json_sha256[sidecar.name] = read_smed_note(
+                sidecar, mission.name, args.history_start, *window, allow_missing=True
+            )
+        else:
+            smed_json_sha256[sidecar.name] = ORIGIN_NOT_RECORDED
 
     labels_sha256: dict[str, str] = {}
     table, labels_sha256["channels.csv"] = read_csv_hashed(data / "channels.csv")

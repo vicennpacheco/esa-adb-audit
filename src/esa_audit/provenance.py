@@ -34,6 +34,30 @@ def read_csv_hashed(path: Path) -> tuple[pd.DataFrame, str]:
     return pd.read_csv(io.BytesIO(raw)), hashlib.sha256(raw).hexdigest()
 
 
+def read_smed_note(
+    path: Path,
+    mission: str,
+    warmup_start: pd.Timestamp,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    *,
+    allow_missing: bool = False,
+) -> tuple[dict[str, Any], str]:
+    """Check the mission and dates recorded by SMED. Older training notes omit some fields."""
+    raw = path.read_bytes()
+    note = json.loads(raw)
+    if note.get("mission", mission if allow_missing else None) != mission:
+        raise ValueError(f"{path} does not match in mission")
+    dates = note.get("dates", {})
+    expected = {"warmup_start": warmup_start, "score_start": start, "score_end": end}
+    for key, time in expected.items():
+        if allow_missing and key not in dates:
+            continue
+        if dates.get(key) != time.isoformat():
+            raise ValueError(f"{path} does not match in {key}")
+    return note, hashlib.sha256(raw).hexdigest()
+
+
 def read_parquet_hashed(
     path: Path, *, filters: list[tuple[str, str, Any]] | None = None
 ) -> tuple[pd.DataFrame, str]:

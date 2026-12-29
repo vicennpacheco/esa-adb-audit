@@ -104,6 +104,7 @@ class Window:
     overlapping_rare: set[str]
     valid_hours: float
     alarm_hours: float
+    bounds: pd.Interval | None = None
 
     def report(self, emitted: set[int]) -> Report:
         """Evaluate the notifications that reached the operator."""
@@ -163,6 +164,7 @@ def prepare_window(
     invalid = intervals.loc[intervals.event_id.isin(invalid_ids), ["start", "end"]]
     excluded = _hours(invalid, start, end)
     return Window(
+        bounds=pd.Interval(start, end, closed="left"),
         notes=notes,
         matches=match_notifications(notes, active, intervals),
         events=events,
