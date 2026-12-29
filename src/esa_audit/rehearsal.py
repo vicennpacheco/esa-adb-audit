@@ -58,7 +58,7 @@ def invent_mission(folder: Path, name: str, *, seed: int = 0) -> dict[str, objec
     first, end = cut - 60 * DAY, starts[-1] + 5 * DAY
     times = pd.date_range(first, end, freq="5min", inclusive="left")
     values = np.random.default_rng(seed).normal(0, 0.1, (len(times), 3))
-    values += np.sin(2 * np.pi * (times - first) / DAY).to_numpy()[:, None]
+    values += np.sin(((times - first) / DAY).to_numpy() * 2 * np.pi)[:, None]
     labels, types = [], []
     for i, (kind, start) in enumerate(zip(kinds, starts, strict=True)):
         stop = start + EVENT_LENGTH
