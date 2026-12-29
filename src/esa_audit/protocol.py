@@ -1,4 +1,4 @@
-"""Guardrails that prevent accidental or unrecorded runs on the test split."""
+"""Guard against accidental test runs in one clone. These checks assume cooperative users."""
 
 import hashlib
 import json
@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import pandas as pd
 
@@ -62,7 +63,11 @@ def _git(args: list[str], cwd: Path) -> str:
 
 def load_frozen(path: Path | str) -> FrozenProtocol:
     """Read and validate a frozen protocol JSON file, rejecting missing or extra keys."""
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    return _parse_frozen(Path(path).read_bytes())
+
+
+def _parse_frozen(contents: bytes) -> FrozenProtocol:
+    raw = json.loads(contents)
     required = {f.name for f in fields(FrozenProtocol)}
     if raw.keys() != required:
         raise ValueError(f"Expected keys {sorted(required)}, got {sorted(raw.keys())}")
@@ -94,8 +99,10 @@ def load_frozen(path: Path | str) -> FrozenProtocol:
     if raw["descriptor"] not in ("simple", "tspulse", "combined"):
         raise ValueError(f"Unknown descriptor: {raw['descriptor']!r}")
     seed, repeats = raw["seed"], raw["random_repeats"]
-    if any(isinstance(v, bool) or not isinstance(v, int) for v in (seed, repeats)) or repeats < 1:
-        raise ValueError(f"seed must be int and random_repeats >= 1, got {seed!r}, {repeats!r}")
+    if type(seed) is not int or seed < 0:
+        raise ValueError(f"seed must be a non-negative integer, got {seed!r}")
+    if type(repeats) is not int or repeats < 1:
+        raise ValueError(f"random_repeats must be a positive integer, got {repeats!r}")
 
     return FrozenProtocol(**{**raw, "runs": runs, **dur, "threshold": float(threshold)})
 
@@ -118,8 +125,7 @@ def _is_allowed_ignored(line: str) -> bool:
     )
 
 
-def require_frozen(path: Path | str) -> str:
-    """Verify the protocol file and protected paths are committed and clean, returning HEAD."""
+def _committed_protocol(path: Path | str) -> tuple[Path, str, bytes]:
     file_path = Path(path).resolve()
     if not file_path.is_file():
         raise FileNotFoundError(f"Frozen protocol not found: {path}")
@@ -132,10 +138,22 @@ def require_frozen(path: Path | str) -> str:
         raise RuntimeError(f"Protocol file is outside the running repository: {file_path}")
     rel = file_path.relative_to(root).as_posix()
     commit = _git(["rev-parse", "--verify", "HEAD"], root)
-    if _git(["cat-file", "-t", f"HEAD:{rel}"], root) != "blob":
+    blob = subprocess.run(
+        ["git", "cat-file", "blob", f"{commit}:{rel}"], cwd=root, capture_output=True, check=False
+    )
+    if blob.returncode:
         raise RuntimeError(f"Protocol file is not committed in HEAD: {rel}")
+    # Git may expand LF to CRLF on checkout. Always parse and hash the original blob.
+    local = file_path.read_bytes()
+    if local != blob.stdout and local.replace(b"\r\n", b"\n") != blob.stdout:
+        raise RuntimeError(f"Uncommitted changes in protocol: {rel}")
+    return root, commit, blob.stdout
+
+
+def _require_clean(root: Path, path: Path | str, commit: str) -> None:
+    rel = Path(path).resolve().relative_to(root).as_posix()
     for protected in PROTECTED_PATHS:
-        if _git(["cat-file", "-t", f"HEAD:{protected}"], root) not in ("blob", "tree"):
+        if _git(["cat-file", "-t", f"{commit}:{protected}"], root) not in ("blob", "tree"):
             raise RuntimeError(f"Protected path is missing from HEAD: {protected}")
     status = _git(
         ["status", "--porcelain=v1", "--ignored=matching", "-uall", "--", rel, *PROTECTED_PATHS],
@@ -144,6 +162,14 @@ def require_frozen(path: Path | str) -> str:
     dirty = "\n".join(line for line in status.splitlines() if not _is_allowed_ignored(line))
     if dirty:
         raise RuntimeError(f"Uncommitted changes in protocol or protected files:\n{dirty}")
+    if _git(["rev-parse", "HEAD"], root) != commit:
+        raise RuntimeError("HEAD changed while checking the frozen protocol")
+
+
+def require_frozen(path: Path | str) -> str:
+    """Verify the protocol file and protected paths are committed and clean, returning HEAD."""
+    root, commit, _ = _committed_protocol(path)
+    _require_clean(root, path, commit)
     return commit
 
 
@@ -179,13 +205,23 @@ def claim_run(
             "retry_reason": reason,
         }
         try:
-            with path.open("x", encoding="utf-8") as fh:
+            # Publish a complete file exclusively. A hard link never replaces an existing claim.
+            with NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=first.parent, delete_on_close=False
+            ) as fh:
                 fh.write(json.dumps(record, indent=2) + "\n")
+                fh.close()
+                path.hardlink_to(fh.name)
             return path
         except FileExistsError:
             if reason is None:
                 raise
             attempt += 1
+        except OSError as error:
+            raise OSError(
+                f"Could not record claim {path}: {error}. Check disk space and existing claims "
+                "before you retry. Preserve any existing records."
+            ) from error
 
 
 def check_period(
@@ -217,18 +253,16 @@ def authorize_run(
 ) -> RunAuthorization | None:
     """Single entry point enforcing period cutoff, planned runs, Git freeze, and one-shot claims."""
     run = _validate_run(mission, subset, detector)
-    protocol = load_frozen(frozen_path) if frozen_path is not None else None
-    if not check_period(start, end, mission, protocol):
+    if frozen_path is None or (end.tzinfo is None and end < TEST_START[mission]):
+        check_period(start, end, mission)
         return None
-    if frozen_path is None or protocol is None or run not in protocol.runs:
+    root, commit, contents = _committed_protocol(frozen_path)
+    protocol = _parse_frozen(contents)
+    check_period(start, end, mission, protocol)
+    if run not in protocol.runs:
         raise ValueError(f"Run {mission}-{subset}-{detector} is not listed in frozen protocol")
-    commit = require_frozen(frozen_path)
-    digest = hashlib.sha256(Path(frozen_path).read_text(encoding="utf-8").encode()).hexdigest()
-    common_dir = Path(
-        _git(
-            ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-            Path(frozen_path).resolve().parent,
-        )
-    )
+    _require_clean(root, frozen_path, commit)
+    digest = hashlib.sha256(contents).hexdigest()
+    common_dir = Path(_git(["rev-parse", "--path-format=absolute", "--git-common-dir"], root))
     claim = claim_run(common_dir / "test-runs", *run, digest, commit, retry_reason=retry_reason)
     return RunAuthorization(protocol, commit, digest, claim)

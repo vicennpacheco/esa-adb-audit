@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from esa_audit.bench import CONFIG
-from esa_audit.provenance import sha256_file
+from esa_audit.provenance import read_smed_note, sha256_file
 
 Origin = dict[str, Any]
 # How SMED was run the first time.
@@ -98,15 +98,10 @@ def check_smed(
     sidecar = path.with_suffix(".json")
     if not sidecar.is_file():
         raise ValueError(f"{path} has no JSON that says where it comes from")
-    note = json.loads(sidecar.read_text(encoding="utf8"))
-    dates = note.get("dates", {})
+    note, _ = read_smed_note(sidecar, mission, WARMUP_START, start, end)
     found = {
         "uncommitted_changes": note.get("uncommitted_changes"),
         "output_sha256": note.get("output_sha256"),
-        "mission": note.get("mission"),
-        "warmup_start": dates.get("warmup_start"),
-        "score_start": dates.get("score_start"),
-        "score_end": dates.get("score_end"),
         "channels": sorted(note.get("channels", [])),  # Their order does not change the alarms.
         "max_gap": note.get("parameters", {}).get("max_gap"),
         "labels_sha256": note.get("labels_sha256"),
@@ -114,10 +109,6 @@ def check_smed(
     expected = {
         "uncommitted_changes": False,
         "output_sha256": {path.name: sha256_file(path)},
-        "mission": mission,
-        "warmup_start": WARMUP_START.isoformat(),
-        "score_start": start.isoformat(),
-        "score_end": end.isoformat(),
         "channels": sorted(channels),
         "max_gap": str(MAX_GAP),
         "labels_sha256": {"labels.csv": labels_sha256},
