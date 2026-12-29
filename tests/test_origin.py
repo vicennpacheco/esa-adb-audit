@@ -1,6 +1,7 @@
 """Synthetic checks that a saved vector is only used for the alert that it describes."""
 
 import json
+import subprocess
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
@@ -330,12 +331,17 @@ def test_the_alarms_must_be_newer_than_the_fix_of_smed():
             script.check_smed_commit(commit)
 
 
-def test_only_a_commit_that_contains_the_fix_is_accepted(monkeypatch):
+@pytest.mark.parametrize("known", ["edcdb89", "ae1db1e"])
+def test_the_fix_counts_in_its_branch_and_in_main(monkeypatch, known):
     script = load_script()
-    asked = []
-    monkeypatch.setattr(script, "git", lambda *words: asked.append(words))
+
+    def git(*words):
+        assert words[:2] == ("merge-base", "--is-ancestor") and words[3] == "abc"
+        if words[2] != known:
+            raise subprocess.CalledProcessError(1, "git")
+
+    monkeypatch.setattr(script, "git", git)
     script.check_smed_commit("abc")
-    assert asked == [("merge-base", "--is-ancestor", script.SMED_FIX, "abc")]
 
 
 @pytest.mark.parametrize("field", ["channels", "history_start"])

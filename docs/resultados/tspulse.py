@@ -45,7 +45,9 @@ REVISION = "b12164578f7b893ada0028c00d292ba10383d25a"
 WIDTH = 240  # Numbers that the model gives for each channel.
 CHANNELS = 58
 CHANNELS_2 = 47  # Those of Mission2, which tspulse_mission2.py measures with these same steps.
-SMED_FIX = "edcdb89"  # The commit that corrected the alarms of SMED (faults 6 and 10).
+# The commits that corrected the alarms of SMED (faults 6 and 10). The first is in the branch where
+# they were measured. The second brought the same file to main.
+SMED_FIXES = ("edcdb89", "ae1db1e")
 HISTORY_START = pd.Timestamp("2000-01-01")
 Shapes = tuple[dict[int, np.ndarray], list[Example]]
 
@@ -63,10 +65,13 @@ def grid_parameters(channels: list[str], name: str = "mission1") -> dict[str, ob
 
 def check_smed_commit(commit: str) -> None:
     """Refuse alarms made before SMED was corrected."""
-    try:
-        git("merge-base", "--is-ancestor", SMED_FIX, commit)
-    except subprocess.CalledProcessError as error:
-        raise ValueError(f"The alarms come from {commit}, without the fix {SMED_FIX}") from error
+    for fix in SMED_FIXES:
+        try:
+            git("merge-base", "--is-ancestor", fix, commit)
+        except subprocess.CalledProcessError:
+            continue
+        return
+    raise ValueError(f"The alarms come from {commit}, without the fix {SMED_FIXES}")
 
 
 def build_grid(source: Path, channels: list[str], folder: Path, name: str = "mission1") -> None:
