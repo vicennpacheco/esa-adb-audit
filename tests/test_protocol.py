@@ -32,6 +32,7 @@ def frozen_mission(name: str) -> dict[str, object]:
         "end": (TEST_START[name] + pd.Timedelta("30D")).isoformat(),
         "faults": 12,
         "rares": 12,
+        "known_rares": 12,
         "files": dict.fromkeys(files, "0" * 64),
     }
 
@@ -181,6 +182,7 @@ def test_protocol_rejects_values_that_would_mislead(change: dict[str, object]):
         {"step": "30s"},
         {"faults": 12.0},
         {"rares": -1},
+        {"known_rares": "12"},
     ],
 )
 def test_protocol_rejects_bad_missions(change: dict[str, object]):

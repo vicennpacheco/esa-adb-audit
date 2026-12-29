@@ -438,6 +438,8 @@ def edit_table(file: str, edit):
     ("file", "edit", "message"),
     [
         ("labels.csv", lambda t: t[t.ID != "id_5"], "number of events"),
+        # Without the two old repeats, the first one of the test would no longer be known.
+        ("labels.csv", lambda t: t[~t.ID.isin(["id_0", "id_2"])], "number of events"),
         (
             "labels.csv",
             lambda t: t.assign(StartTime=t.StartTime.where(t.ID != "id_5")),
@@ -458,6 +460,17 @@ def test_wrong_labels_stop_the_check_without_naming_an_event(
     with pytest.raises(ValueError, match=message) as error:
         check_changed(tmp_path, monkeypatch, invented, edit_table(file, edit))
     assert "id_" not in str(error.value)
+
+
+def test_a_repeat_at_the_same_time_as_a_fault_is_counted_apart(tmp_path, invented):
+    folder = tmp_path / "mission1"
+    shutil.copytree(invented[0] / "mission1", folder)
+    path = folder / "labels.csv"
+    labels, dates = pd.read_csv(path), ["StartTime", "EndTime"]
+    labels.loc[labels.ID == "id_5", dates] = labels.loc[labels.ID == "id_4", dates].to_numpy()
+    labels.to_csv(path, index=False)
+    manifest = final_test.read_labels(folder, "mission1")
+    assert final_test.count_test_events(manifest, CUT) == (12, 12, 11)
 
 
 def test_the_result_of_another_run_is_never_published(study, monkeypatch, published):
@@ -483,9 +496,66 @@ def test_alarms_changed_after_scoring_are_rejected(study):
             first = out.with_name("smed-mission1.parquet")
             pd.read_parquet(first).iloc[:0].to_parquet(first, index=False)
 
-    with pytest.raises(ValueError, match="SMED alarms of mission1"):
+    with pytest.raises(ValueError, match="not the ones that were scored"):
         final_test.run(**study, smed=smed)
     assert not study["out"].exists()
+
+
+def test_alarms_changed_together_with_their_note_are_rejected(study):
+    """The last hashes must be compared with what was scored, not with the files of now."""
+
+    def smed(root: Path, plan: dict, folder: Path, out: Path) -> None:
+        FalseSmed()(root, plan, folder, out)
+        if plan["mission"] == "mission2":
+            empty = FalseSmed(silent=True)
+            first = out.with_name("smed-mission1.parquet")
+            own = read_claim(claims_folder(root))["smed"]["mission1"]
+            empty(root, own, folder.with_name("mission1"), first)
+
+    with pytest.raises(ValueError, match="not the ones that were scored"):
+        final_test.run(**study, smed=smed)
+    assert not study["out"].exists()
+
+
+def cover_history(first: str, last: str):
+    """Make one old fault of channel_2 last from `first` to `last`."""
+
+    def change(folder: Path) -> None:
+        labels = pd.read_csv(folder / "labels.csv")
+        row = (labels.ID == "id_1") & (labels.Channel == "channel_2")
+        labels.loc[row, ["StartTime", "EndTime"]] = [first, last]
+        labels.to_csv(folder / "labels.csv", index=False)
+
+    return change
+
+
+def test_a_channel_without_clean_history_is_found_before(tmp_path, monkeypatch, invented):
+    # The history starts on 2006-11-02. SMED looks at windows from sample 750, 62.5 h later.
+    everything = cover_history("2006-11-02T00:00:00Z", "2006-12-31T23:50:00Z")
+    with pytest.raises(ValueError, match="channel_2: annotations cover everything"):
+        check_changed(tmp_path, monkeypatch, invented, everything)
+
+
+def test_an_event_still_open_in_another_channel_does_not_block(tmp_path, monkeypatch, invented):
+    """SMED ignores an event that is not over everywhere, so it still has clean windows."""
+
+    def change(folder: Path) -> None:
+        cover_history("2006-11-02T00:00:00Z", "2006-12-31T23:50:00Z")(folder)
+        labels = pd.read_csv(folder / "labels.csv")
+        other = ["id_1", "channel_9", "2006-12-31T00:00:00Z", "2007-01-01T00:00:00Z"]
+        labels.loc[len(labels)] = other
+        labels.to_csv(folder / "labels.csv", index=False)
+        channels = pd.read_csv(folder / "channels.csv")
+        channels.loc[len(channels)] = ["channel_9", "NO"]
+        channels.to_csv(folder / "channels.csv", index=False)
+
+    check_changed(tmp_path, monkeypatch, invented, change)
+
+
+def test_one_clean_window_is_enough(tmp_path, monkeypatch, invented):
+    # The first window goes from 2006-11-04 14:30 to 22:45.
+    almost = cover_history("2006-11-04T22:46:00Z", "2006-12-31T23:50:00Z")
+    check_changed(tmp_path, monkeypatch, invented, almost)
 
 
 def test_relative_folders_work_from_anywhere(study, monkeypatch):
