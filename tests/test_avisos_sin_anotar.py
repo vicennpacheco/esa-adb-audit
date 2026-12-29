@@ -317,3 +317,181 @@ def test_an_event_still_open_at_the_start_does_not_clean_the_past():
     )
     _, scales = audit.levels(grid, spans, index[3], index[-1] + audit.HOUR)
     assert scales["x"] == pytest.approx(np.std([0, 0, 100]))
+
+
+def test_closest_budget_then_lowest_sigma_without_using_faults():
+    counts = {5: 11, 5.25: 7, 5.75: 9, 5.5: 9}
+    assert audit.choose(counts, 9) == 5.5
+    assert audit.choose(counts, 10) == 5.5
+    assert audit.compare(3, 9, 2, 9) == "A+"
+    assert audit.compare(3, 9, 2, 7) == "unresolved"
+
+
+def test_empty_reference_keeps_volume_but_cannot_win():
+    base = audit.Score(3, 3, 0, {})
+    plus = audit.Score(1, 1, 0, {})
+    scores = {5.0: base, "A": base, "A+": plus, "selected": base}
+    rows = list(audit.report("m", "w", scores, 5.0))
+    assert {row["comparison"] for row in rows} == {"not_evaluable"}
+    assert rows[-1]["difference"] == 2
+    assert rows[-1]["per_week"] is None and rows[-1]["unannotated_per_1000h"] is None
+    assert rows[-1]["median_hours"] is None and rows[-1]["max_hours"] is None
+
+
+@pytest.mark.parametrize("missing", [None, np.nan, np.inf])
+def test_missing_counts_cannot_select_or_win(missing):
+    assert audit.compare(missing, 2, missing, 3) == "not_evaluable"
+    assert audit.compare(1, missing, 1, missing) == "not_evaluable"
+    assert audit.choose({5: missing, 6: 3}, 4) is None
+    assert audit.choose({5: 3}, missing) is None
+
+
+def test_incomplete_published_counts_do_not_pass():
+    with pytest.raises(ValueError, match="published"):
+        audit.verify("mission1", [{"detector": "global_std"}] * 4)
+
+
+@pytest.fixture
+def rehearsal(tmp_path, monkeypatch):
+    """Two invented windows, with real code for gridding, fitting and learning."""
+    root = tmp_path / "mission1"
+    (root / "channels").mkdir(parents=True)
+    (root / "smed").mkdir()
+    edges = tuple(pd.to_datetime(["2000-01-20", "2000-02-15", "2000-02-26"]))
+    mission = audit.tr.Mission("mission1", audit.tr.STEP, edges)
+    monkeypatch.setattr(audit.tr, "MISSIONS", {"mission1": mission})
+    monkeypatch.setitem(audit.tr.TEST_START, "mission1", edges[-1])
+    monkeypatch.setattr(audit.tr, "git", lambda cmd, *_: "abc" if cmd == "rev-parse" else "")
+    monkeypatch.setattr(audit.tr, "peak_memory_mb", lambda: 0)
+    monkeypatch.setattr(audit, "verify", lambda name, rows: None)
+    # A confirmed rare spike and its copy are excluded from subsequent fits.
+    # The other three spikes are over a week apart, each against a flat reference.
+    times = pd.to_datetime(["2000-01-10", "2000-01-21", "2000-01-30", "2000-02-08", "2000-02-17"])
+    index = pd.date_range("2000-01-01", edges[-1], freq=mission.step, inclusive="left")
+    x = pd.Series(0, index=index, dtype="float32")
+    x.loc[times] = [-10000, -10000, 8, 5.1, 20]
+    # The first sample AFTER deciding on 8 must not enter its descriptor.
+    x.loc[times[2] + 6 * audit.HOUR + mission.step] = -4
+    x.rename_axis("timestamp").reset_index(name="value").to_parquet(root / "channels/x.parquet")
+    (root / "channels.csv").write_text("Channel,Target\nx,YES\n")
+    labels = pd.DataFrame(
+        {"ID": ["past", "copy", "f1", "f2"], "Channel": "x", "StartTime": times[[0, 1, 3, 4]]}
+    )
+    labels.assign(EndTime=labels.StartTime).to_csv(root / "labels.csv", index=False)
+    labels[["ID"]].assign(
+        Category=["Rare Event"] * 2 + ["Anomaly"] * 2, Class="c", Subclass="s"
+    ).to_csv(root / "anomaly_types.csv", index=False)
+    annotations = {p.name: audit.sha256_file(p) for p in root.glob("*.csv")}
+    channels = {"x.parquet": audit.sha256_file(root / "channels/x.parquet")}
+    layout = {"descr": "<f4", "fortran_order": True, "shape": (len(index), 1)}
+    with (tmp_path / "grid.npy").open("wb") as file:
+        np.lib.format.write_array_header_1_0(file, layout)
+        x.to_numpy().tofile(file)
+    grid = audit.sha256_file(tmp_path / "grid.npy")
+    origins = {}
+    for start, end in zip(edges, edges[1:]):
+        window = audit.tr.window_name(start, end)
+        origins[window] = {"annotations": annotations, "grid": grid}
+        note = {
+            "channels_sha256": channels,
+            "labels_sha256": {"labels.csv": annotations["labels.csv"]},
+        }
+        (root / "smed" / f"{window}.json").write_text(json.dumps(note))
+    ref = tmp_path / "reference.json"
+    ref.write_text(
+        json.dumps({"commit": "85cd2141c452f6792428079fe43449836a8b0854", "origins": origins})
+    )
+    return {"mission1": ref}
+
+
+def test_two_invented_windows_by_hand(rehearsal, tmp_path):
+    mission = audit.tr.MISSIONS["mission1"]
+    items = list(audit.inputs(mission, tmp_path, tmp_path, {}))
+    # One 8 and 1079 zeros in the last nine hours. The scale of a flat past is 1.
+    assert items[0][1].vectors[1][0] == pytest.approx(np.log1p(8 / 1080))
+    summary, notes = audit.run(tmp_path, tmp_path, {}, rehearsal)
+    plus = notes[notes.policy == "A+"]
+    assert plus.emitted.tolist() == [False, True, False, True]
+    assert plus.reason.dropna().tolist() == ["past@6h", "notification:1"]
+    assert plus.source_unannotated.tolist() == [False, False, True, False]
+    # Window 1: A emits 8 and 5.1, A+ emits only 8. At 8 sigma only the copy remains.
+    # Window 2: the single fault is emitted by everyone. The memory starts afresh.
+    selected = summary[summary.method == "selected"]
+    assert selected.selected_sigma.iloc[:2].tolist() == [8, 5]
+    assert selected.volume.tolist() == [1, 1, 2]
+    total = summary[summary.window == "total"].set_index("method")
+    assert total.loc[[5.0, "A", "A+", "selected"], "volume"].tolist() == [4, 3, 2, 2]
+    assert total.loc[[5.0, "A", "A+", "selected"], "retained"].tolist() == [2, 2, 1, 1]
+    assert total.loc["A+", "new_losses"] == "f1"
+    assert total.loc["selected", "comparison"] == "tie"
+    draws = total.loc[[f"draw_{i}" for i in range(2000)]]
+    assert draws.volume.eq(2).all()
+
+
+@pytest.mark.parametrize("changed", ["labels.csv", "grid", "x.parquet", "during"])
+def test_changed_input_blocks_plus(rehearsal, tmp_path, monkeypatch, changed):
+    monkeypatch.setattr(audit, "plus", lambda *_: pytest.fail("A+ ran"))
+    path = rehearsal["mission1"]
+    ref = json.loads(path.read_text())
+    last = list(ref["origins"].values())[-1]
+    if changed == "during":
+
+        def change_after_reading(name, rows):
+            (tmp_path / name / "channels.csv").write_text("changed")
+
+        monkeypatch.setattr(audit, "verify", change_after_reading)
+    elif changed == "x.parquet":
+        note = next((tmp_path / "mission1/smed").glob("*.json"))
+        note.write_text(json.dumps({"channels_sha256": {changed: "wrong"}}))
+    elif changed == "grid":
+        last["grid"] = "wrong"
+    else:
+        last["annotations"][changed] = "wrong"
+    path.write_text(json.dumps(ref))
+    with pytest.raises(ValueError, match="changed|mismatch"):
+        audit.run(tmp_path, tmp_path, {}, rehearsal)
+    assert not (tmp_path / "avisos-sin-anotar.json").exists()
+
+
+def test_exclusion_reservation_and_final_mark(rehearsal, tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    mark = tmp_path / "avisos-sin-anotar.json"
+    original = audit.plus
+    monkeypatch.setattr(audit, "DRAWS", 1)
+    monkeypatch.setattr(audit, "LEVELS", np.array([5.0, 8.0]))
+
+    def check_reserved(case):
+        assert json.loads(mark.read_text())["finished"] is False
+        with pytest.raises(ValueError, match="progress"):
+            audit.execute(tmp_path, tmp_path / "parallel", rehearsal)
+        return original(case)
+
+    monkeypatch.setattr(audit, "plus", check_reserved)
+    audit.execute(tmp_path, out, rehearsal)
+    assert json.loads(mark.read_text())["finished"] is True
+    assert (out / "summary.csv").exists()
+    with pytest.raises(ValueError, match="finished"):
+        audit.execute(tmp_path, tmp_path / "again", rehearsal)
+
+
+def test_cut_after_publication_only_finishes_mark(rehearsal, tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    mark = tmp_path / "avisos-sin-anotar.json"
+    monkeypatch.setattr(audit, "DRAWS", 1)
+    monkeypatch.setattr(audit, "LEVELS", np.array([5.0, 8.0]))
+    rename = Path.rename
+
+    def stop_after_rename(path, target):
+        result = rename(path, target)
+        if target == out:
+            raise OSError("power cut")
+        return result
+
+    monkeypatch.setattr(Path, "rename", stop_after_rename)
+    with pytest.raises(OSError, match="power cut"):
+        audit.execute(tmp_path, out, rehearsal)
+    assert json.loads(mark.read_text())["finished"] is False
+    monkeypatch.setattr(audit, "run", lambda *_: pytest.fail("repeated"))
+    audit.execute(tmp_path, tmp_path / "other", rehearsal)
+    assert json.loads(mark.read_text())["finished"] is True
+    assert not (tmp_path / "other").exists()
