@@ -46,7 +46,7 @@ flowchart LR
 - Thresholds, gaps, waits and descriptors are chosen on training data only. The test period (Mission1 from 2007-01-01, Mission2 from 2001-10-01) stays closed until the protocol is frozen in a commit.
 - The [protocol register](docs/protocol/README.md) links each training protocol to its result and records what Git can and cannot establish about their order.
 - There are two exceptions so far. The number and classes of test events have been inspected, and the official GlobalSTD replica ran on the test period to check our data preparation. Only its aggregate figures were looked at.
-- A guard will refuse a test run whose configuration is not the frozen one. It is written but not connected yet, and the test has not been run with the memory. The main test runs once. If a bug appears, both results are kept.
+- The program for the final test takes every parameter from a protocol frozen in a commit and refuses anything else. It allows one run for the whole study. If a bug appears, both results are kept. It has only been rehearsed with invented data (`python -m esa_audit.final_test rehearse --out DIR`): the test has not been run with the memory.
 
 The full protocol and success criteria are in the [design document](docs/superpowers/specs/2026-12-26-esa-adb-audit-design.md) (in Spanish).
 
@@ -57,9 +57,9 @@ In development. On `main`:
 - Safe reading of the official archives, the event manifest, alert episodes and event-level metrics.
 - Detectors: GlobalSTD, SMED and the published Telemanom-ESA-Pruned predictions.
 - Simple and TSPulse descriptors, the memory, the simulated operator, the controls and the training-only selection.
-- The test-period guard and the operator tool.
+- The test-period guard, the program for the final test (rehearsed with invented data only) and the operator tool.
 
-Not done yet: connecting the guard to the test run, freezing the protocol, the single test run and the final report.
+Not done yet: freezing the protocol, the single test run and the final report.
 
 The official GlobalSTD replica on Mission1 light, the benchmark's smaller set of channels, detects 7 of 29 anomalies, the same as the published figure.
 
@@ -140,7 +140,8 @@ The reports are in Spanish.
 | `src/esa_audit/global_std.py`, `telemanom.py`, `tools/smed/` | Detectors |
 | `src/esa_audit/episodes.py`, `descriptors.py`, `memory.py` | Episodes, descriptors, operator memory |
 | `src/esa_audit/replay.py`, `evaluation.py`, `controls.py` | Simulated operator, metrics, controls |
-| `src/esa_audit/selection.py`, `protocol.py`, `verdict.py` | Training-only selection, test guard, verdict |
+| `src/esa_audit/selection.py`, `verdict.py` | Training-only selection, verdict |
+| `src/esa_audit/final_test.py`, `protocol.py`, `rehearsal.py` | Final test, its guard and its rehearsal with invented data |
 | `src/esa_audit/tool/` | Local web tool for the operator |
 | `tools/tspulse/` | Frozen TSPulse descriptors, in their own environment |
 | `docs/` | Design, decisions and research notes (in Spanish) |

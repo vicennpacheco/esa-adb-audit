@@ -17,8 +17,12 @@ environment, because its pinned numeric stack (`numpy==2.2.6`, `pandas==2.3.3`,
 - **Test-split guard:** `--score-end` is mandatory and must not exceed the mission test
   cutoff (`2007-01-01` for `mission1`, `2001-10-01` for `mission2`). Violations fail
   immediately before reading any channel files. The end is exclusive, so a sample exactly at the
-  cutoff is not scored. There is intentionally no override flag
-  until the evaluation protocol is frozen.
+  cutoff is not scored. The only exception is `--claim`: it
+  accepts exactly the period, channels and gap that `esa_audit.final_test` claimed for the single
+  final test.
+- **Last window:** the original code needs one more sample to score the window that ends at the
+  last one, so each channel leaves its last complete window without a label. The value of a
+  window never depends on that sample. Training and the final test use the same code.
 - **Mission folder:** the channels and the labels must be in one folder with the name of the
   mission (`mission1/channels`, `mission1/labels.csv`). Otherwise the Mission1 cutoff could be
   applied to Mission2 data. This is also checked before reading anything.

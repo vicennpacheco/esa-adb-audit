@@ -60,6 +60,21 @@ def validate_test_guard(mission: str, score_end: pd.Timestamp) -> None:
         raise ValueError(f"{score_end} is after the {mission} test cutoff {TEST_START[mission]}")
 
 
+def validate_claim(claim_path: Path, expected: dict[str, object]) -> None:
+    """Accept the test period only for the run claimed by esa_audit.final_test."""
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir")
+    official = Path(common) / "test-runs" / "final.json"
+    if claim_path.resolve() != official.resolve():
+        raise ValueError(f"Expected the claim of this repository, got {claim_path}")
+    claim = json.loads(claim_path.read_text(encoding="utf-8"))
+    if claim["state"] != "started" or claim["commit"] != git("rev-parse", "HEAD"):
+        raise ValueError("The claim is not open for this commit")
+    if git("status", "--porcelain"):
+        raise ValueError("Uncommitted changes in the claimed repository")
+    if claim["smed"].get(expected["mission"]) != expected:
+        raise ValueError("Mission, dates, channels or gap differ from the claim")
+
+
 def validate_mission_folder(
     mission: str, channels_dir: Path, labels_path: Path, channels: Sequence[str]
 ) -> None:
@@ -183,13 +198,25 @@ def run_smed_channels(
     score_end: pd.Timestamp,
     labels_path: Path,
     out_path: Path,
+    claim: Path | None = None,
 ) -> pd.DataFrame:
     """Score every channel and save the spans in which any of them raised an alarm.
 
     Samples in [score_start, score_end) are scored. The end is excluded because the test
     period begins exactly at its cutoff.
     """
-    validate_test_guard(mission, score_end)
+    if claim is None:
+        validate_test_guard(mission, score_end)
+    else:
+        plan = {
+            "mission": mission,
+            "warmup_start": warmup_start.isoformat(),
+            "score_start": score_start.isoformat(),
+            "score_end": score_end.isoformat(),
+            "channels": list(channels),
+            "max_gap": str(max_gap),
+        }
+        validate_claim(claim, plan)
     validate_mission_folder(mission, channels_dir, labels_path, channels)
     if any(pd.isna(t) or t.tzinfo is not None for t in (warmup_start, score_start)) or not (
         warmup_start < score_start < score_end
@@ -208,7 +235,7 @@ def run_smed_channels(
     spans = []
     channels_sha256: dict[str, str] = {}
     for name in channels:
-        # The filter drops later rows while reading, so the test period never gets here.
+        # The filter drops later rows while reading, so nothing after score_end gets here.
         with (channels_dir / f"{name}.parquet").open("rb") as file:
             channels_sha256[f"{name}.parquet"] = sha256_stream(file)
             file.seek(0)
@@ -256,9 +283,10 @@ def run_smed_channels(
         "channels_sha256": channels_sha256,
         "output_sha256": {out_path.name: output_sha256},
     }
-    out_path.with_suffix(".json").write_text(
-        json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
-    )
+    # The note appears complete or not at all: it says that the alarms are finished.
+    partial = out_path.with_suffix(".json.tmp")
+    partial.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    partial.replace(out_path.with_suffix(".json"))
     return active
 
 
@@ -274,6 +302,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--score-end", type=pd.Timestamp, required=True)
     parser.add_argument("--labels", dest="labels_path", type=Path, required=True)
     parser.add_argument("--out", dest="out_path", type=Path, required=True)
+    parser.add_argument("--claim", type=Path, help="claim of the final test, set by final_test")
     try:
         run_smed_channels(**vars(parser.parse_args(argv)))
     except ValueError as error:

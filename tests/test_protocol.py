@@ -1,5 +1,4 @@
 import errno
-import hashlib
 import json
 import subprocess
 from dataclasses import FrozenInstanceError
@@ -9,32 +8,44 @@ import pandas as pd
 import pytest
 
 from esa_audit import protocol as protocol_mod
+from esa_audit.bench import MAIN
+from esa_audit.final_test import config_of
 from esa_audit.manifest import TEST_START
 from esa_audit.protocol import (
-    FrozenProtocol,
-    authorize_run,
-    check_period,
-    claim_run,
-    load_frozen,
-    require_frozen,
+    claims_folder,
+    committed_protocol,
+    open_claim,
+    parse_frozen,
+    read_claim,
+    require_clean,
+    save_claim,
+    study_lock,
 )
+from esa_audit.rehearsal import SETTINGS
+from esa_audit.training import configurations
 
-VALID_PROTOCOL = {
-    "runs": [
-        {"mission": "mission1", "subset": "full", "detector": "global_std"},
-        {"mission": "mission2", "subset": "full", "detector": "smed"},
-    ],
-    "gap": "1h",
-    "wait": "15min",
-    "max_duration": "6h",
-    "window": "1h",
-    "reference": "24h",
-    "threshold": 0.35,
-    "contrast": True,
-    "descriptor": "combined",
-    "seed": 42,
-    "random_repeats": 1000,
-}
+
+def frozen_mission(name: str) -> dict[str, object]:
+    files = ("labels.csv", "anomaly_types.csv", "channels.csv", "channels/channel_1.parquet")
+    return {
+        "history_start": "2000-01-01",
+        "end": (TEST_START[name] + pd.Timedelta("30D")).isoformat(),
+        "faults": 12,
+        "rares": 12,
+        "known_rares": 12,
+        "files": dict.fromkeys(files, "0" * 64),
+    }
+
+
+VALID_PROTOCOL = SETTINGS | {"missions": {name: frozen_mission(name) for name in TEST_START}}
+
+LATE_HISTORY = frozen_mission("mission2") | {"history_start": "2000-02-01"}
+
+
+def require_frozen(path: Path) -> str:
+    root, commit, _ = committed_protocol(path)
+    require_clean(root, path, commit)
+    return commit
 
 
 def write_protocol(path: Path, data: dict[str, object] | None = None) -> Path:
@@ -77,68 +88,107 @@ def init_repo(
     return repo, protocol_path
 
 
-def test_load_frozen_parses_shared_protocol_and_is_immutable(tmp_path: Path):
-    protocol = load_frozen(write_protocol(tmp_path / "protocol/frozen.json"))
+def parse(**changes: object):
+    return parse_frozen(json.dumps(VALID_PROTOCOL | changes).encode())
 
-    assert protocol == FrozenProtocol(
-        runs=(("mission1", "full", "global_std"), ("mission2", "full", "smed")),
-        gap=pd.Timedelta("1h"),
-        wait=pd.Timedelta("15min"),
-        max_duration=pd.Timedelta("6h"),
-        window=pd.Timedelta("1h"),
-        reference=pd.Timedelta("24h"),
-        threshold=0.35,
-        contrast=True,
-        descriptor="combined",
-        seed=42,
-        random_repeats=1000,
-    )
+
+def test_protocol_is_parsed_and_cannot_change():
+    protocol = parse()
+    assert protocol.wait == pd.Timedelta("6h")
+    assert protocol.cooldowns == tuple(pd.to_timedelta(["1D", "3D", "7D"]))
+    assert protocol.missions["mission1"].channels == {"channel_1"}
+    assert protocol.missions["mission2"].end == pd.Timestamp("2001-10-31")
     with pytest.raises(FrozenInstanceError):
         protocol.threshold = 0.99  # type: ignore[misc]
 
 
-def test_load_frozen_rejects_missing_extra_and_bad_runs(tmp_path: Path):
-    missing = {k: v for k, v in VALID_PROTOCOL.items() if k != "seed"}
-    with pytest.raises(ValueError, match="Expected keys"):
-        load_frozen(write_protocol(tmp_path / "missing.json", missing))
-
-    with pytest.raises(ValueError, match="Expected keys"):
-        load_frozen(write_protocol(tmp_path / "extra.json", {**VALID_PROTOCOL, "extra": 1}))
-
-    bad_run = {**VALID_PROTOCOL, "runs": [{"mission": "mission1", "subset": "full"}]}
-    with pytest.raises(ValueError, match="runs"):
-        load_frozen(write_protocol(tmp_path / "bad_run.json", bad_run))
-
-    dup_run = {**VALID_PROTOCOL, "runs": [VALID_PROTOCOL["runs"][0], VALID_PROTOCOL["runs"][0]]}
-    with pytest.raises(ValueError, match="duplicate"):
-        load_frozen(write_protocol(tmp_path / "dup_run.json", dup_run))
+def test_the_real_test_uses_the_configuration_chosen_in_training():
+    assert config_of(parse(invented=False)) == configurations()[MAIN]
 
 
 @pytest.mark.parametrize(
-    "overrides",
+    "change",
     [
-        {"runs": []},
-        {"runs": [{"mission": "mission1", "subset": "full", "detector": "../evil"}]},
+        {"threshold": 5},
+        {"gap": "6h"},
+        {"contrast": False},
+        {"random_repeats": 1},
+        {"cooldowns": []},
+        {"seed": 1},
+        {"smed_max_gap": "2h"},
+        {"missions": VALID_PROTOCOL["missions"] | {"mission2": LATE_HISTORY}},
+    ],
+)
+def test_the_real_test_rejects_any_other_configuration(change: dict[str, object]):
+    parse(**change)  # The rehearsals may use it.
+    with pytest.raises(ValueError, match="chosen values"):
+        parse(invented=False, **change)
+
+
+def test_protocol_rejects_missing_and_extra_keys():
+    with pytest.raises(ValueError, match="Expected keys"):
+        parse(extra=1)
+    without_seed = {key: value for key, value in VALID_PROTOCOL.items() if key != "seed"}
+    with pytest.raises(ValueError, match="Expected keys"):
+        parse_frozen(json.dumps(without_seed).encode())
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"detector": "global_std"},
+        {"subset": "light"},
+        {"descriptor": "tspulse"},
+        {"invented": 0},
+        {"contrast": "false"},
         {"gap": 60},
         {"gap": "100"},
         {"gap": "NaT"},
-        {"wait": "2h", "max_duration": "2h"},
+        {"gap": "-1h"},
+        {"smed_max_gap": "-1h"},
+        {"wait": "24h"},
         {"wait": "0s"},
         {"window": "0s"},
+        {"reference": "0s"},
+        {"cooldowns": ["0s"]},
+        {"cooldowns": ["1D", "24h"]},
         {"threshold": -0.1},
         {"threshold": float("nan")},
         {"threshold": float("inf")},
         {"threshold": True},
-        {"contrast": "false"},
-        {"descriptor": "unknown"},
         {"seed": True},
+        {"seed": -1},
         {"random_repeats": 0},
+        {"random_repeats": 20.0},
+        {"missions": {"mission1": frozen_mission("mission1")}},
     ],
 )
-def test_load_frozen_rejects_silent_bad_values(tmp_path: Path, overrides: dict[str, object]):
-    path = write_protocol(tmp_path / "bad.json", {**VALID_PROTOCOL, **overrides})
-    with pytest.raises((TypeError, ValueError)):
-        load_frozen(path)
+def test_protocol_rejects_values_that_would_mislead(change: dict[str, object]):
+    with pytest.raises(ValueError):
+        parse(**change)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"end": "2007-01-01"},
+        {"end": "2008-01-01T00:00:00Z"},
+        {"end": "NaT"},
+        {"history_start": "2007-01-01"},
+        {"files": {}},
+        {"files": {"labels.csv": "", "anomaly_types.csv": "", "channels.csv": ""}},
+        {"files": VALID_PROTOCOL["missions"]["mission1"]["files"] | {"channels/a/b.parquet": ""}},
+        {"files": VALID_PROTOCOL["missions"]["mission1"]["files"] | {"../x.parquet": ""}},
+        {"step": "30s"},
+        {"faults": 12.0},
+        {"rares": -1},
+        {"known_rares": "12"},
+    ],
+)
+def test_protocol_rejects_bad_missions(change: dict[str, object]):
+    missions = VALID_PROTOCOL["missions"]
+    with pytest.raises(ValueError):
+        parse(missions=missions | {"mission1": missions["mission1"] | change})
 
 
 def test_require_frozen_accepts_committed_clean_repo(
@@ -170,7 +220,7 @@ def test_require_frozen_rejects_uncommitted_ignored_or_modified_protocol(
 
     # Unstaged edit, staged edit, or removal from index are all rejected.
     repo2, protocol_path2 = init_repo(tmp_path / "modified", monkeypatch)
-    write_protocol(protocol_path2, {**VALID_PROTOCOL, "threshold": 0.9})
+    write_protocol(protocol_path2, VALID_PROTOCOL | {"threshold": 0.9})
     with pytest.raises(RuntimeError, match="Uncommitted"):
         require_frozen(protocol_path2)
     run_git(repo2, "add", "protocol/frozen.json")
@@ -261,73 +311,8 @@ def test_require_frozen_rejects_gitignored_code_but_allows_standard_caches(
         target.unlink()
 
 
-def test_claim_run_derives_name_rejects_duplicate_and_preserves_retries(tmp_path: Path):
-    claims_dir = tmp_path / "claims"
-    first = claim_run(claims_dir, "mission1", "full", "global_std", "hash1", "commit1")
-    assert first == claims_dir / "mission1-full-global_std.json"
-
-    with pytest.raises(FileExistsError):
-        claim_run(claims_dir, "mission1", "full", "global_std", "hash1", "commit1")
-    with pytest.raises(ValueError, match="retry_reason"):
-        claim_run(claims_dir, "mission1", "full", "global_std", "h", "c", retry_reason="  ")
-    with pytest.raises(FileNotFoundError):
-        claim_run(claims_dir, "mission2", "full", "smed", "h", "c", retry_reason="No prior")
-
-    first_text = first.read_text(encoding="utf-8")
-    second = claim_run(
-        claims_dir, "mission1", "full", "global_std", "hash1", "commit2", retry_reason="OOM"
-    )
-    third = claim_run(
-        claims_dir, "mission1", "full", "global_std", "hash1", "commit3", retry_reason="Bugfix"
-    )
-
-    assert second == claims_dir / "mission1-full-global_std.attempt-2.json"
-    assert third == claims_dir / "mission1-full-global_std.attempt-3.json"
-    assert first.read_text(encoding="utf-8") == first_text
-    assert json.loads(second.read_text(encoding="utf-8"))["attempt"] == 2
-    assert json.loads(third.read_text(encoding="utf-8"))["retry_reason"] == "Bugfix"
-
-
-def test_full_disk_does_not_publish_an_empty_claim_or_damage_an_earlier_one(tmp_path, monkeypatch):
-    args = (tmp_path, "mission1", "full", "smed", "hash", "commit")
-    first = claim_run(*args)
-    original = first.read_bytes()
-
-    def full_disk(*args, **kwargs):
-        raise OSError(errno.ENOSPC, "No space left on device")
-
-    with monkeypatch.context() as patch:
-        patch.setattr(json, "dumps", full_disk)
-        with pytest.raises(OSError, match="No space.*retry"):
-            claim_run(*args, retry_reason="Failed measurement")
-    assert first.read_bytes() == original
-    assert claim_run(*args, retry_reason="Failed measurement") == first.with_suffix(
-        ".attempt-2.json"
-    )
-
-
-def authorize_mission1(path):
-    return authorize_run(
-        start=TEST_START["mission1"],
-        end=TEST_START["mission1"],
-        mission="mission1",
-        subset="full",
-        detector="global_std",
-        frozen_path=path,
-    )
-
-
-def test_negative_seed_never_claims_an_attempt(tmp_path, monkeypatch):
-    repo, path = init_repo(tmp_path, monkeypatch)
-    write_protocol(path, VALID_PROTOCOL | {"seed": -1})
-    run_git(repo, "commit", "-am", "Invalid seed")
-    with pytest.raises(ValueError, match="seed"):
-        authorize_mission1(path)
-    assert not (repo / ".git/test-runs").exists()
-
-
 @pytest.mark.parametrize("autocrlf", ["true", "false"])
-def test_authorization_hashes_the_committed_bytes_with_one_read(tmp_path, monkeypatch, autocrlf):
+def test_protocol_is_read_once_and_as_committed(tmp_path, monkeypatch, autocrlf):
     repo, path = init_repo(tmp_path, monkeypatch, commit=False)
     run_git(repo, "config", "core.autocrlf", autocrlf)
     path.write_bytes(json.dumps(VALID_PROTOCOL, indent=2).replace("\n", "\r\n").encode())
@@ -343,203 +328,82 @@ def test_authorization_hashes_the_committed_bytes_with_one_read(tmp_path, monkey
         return original(file, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", track)
-    result = authorize_mission1(path)
-    assert result.protocol_hash == hashlib.sha256(blob).hexdigest()
+    assert committed_protocol(path)[2] == blob
     assert opened == [path]
 
 
-def test_restoring_the_file_after_reading_cannot_authorize_other_bytes(tmp_path, monkeypatch):
-    repo, path = init_repo(tmp_path, monkeypatch)
-    original = path.read_bytes()
-    write_protocol(path, VALID_PROTOCOL | {"threshold": 0.8})
-    loads = json.loads
-
-    def restore(contents):
-        path.write_bytes(original)
-        return loads(contents)
-
-    monkeypatch.setattr(json, "loads", restore)
-    with pytest.raises(RuntimeError, match="committed"):
-        authorize_mission1(path)
-    assert not (repo / ".git/test-runs").exists()
+def test_a_protocol_edited_after_the_commit_is_not_read(tmp_path, monkeypatch):
+    _, path = init_repo(tmp_path, monkeypatch)
+    write_protocol(path, VALID_PROTOCOL | {"threshold": 0.9})
+    with pytest.raises(RuntimeError, match="Uncommitted changes in protocol"):
+        committed_protocol(path)
 
 
-@pytest.mark.parametrize("mission", list(TEST_START))
-def test_check_period_boundary(tmp_path: Path, mission: str):
-    cutoff = TEST_START[mission]
-    train_start = cutoff - pd.Timedelta("30D")
-    frozen = load_frozen(write_protocol(tmp_path / "frozen.json"))
-
-    assert check_period(train_start, cutoff - pd.Timedelta("1us"), mission, None) is False
-    with pytest.raises(ValueError, match="touches"):
-        check_period(train_start, cutoff, mission, None)
-    assert check_period(train_start, cutoff, mission, frozen) is True
+PLAN = {"commit": "a", "protocol_sha256": "b", "invented": True, "out": "first", "smed": {}}
 
 
-def test_check_period_rejects_invalid_dates_and_unlisted_mission(tmp_path: Path):
-    m2_only = load_frozen(
-        write_protocol(
-            tmp_path / "m2.json",
-            {
-                **VALID_PROTOCOL,
-                "runs": [{"mission": "mission2", "subset": "full", "detector": "smed"}],
-            },
-        )
-    )
-    with pytest.raises(ValueError, match="touches"):
-        check_period(pd.Timestamp("2007-01-01"), pd.Timestamp("2007-02-01"), "mission1", m2_only)
-    with pytest.raises(ValueError, match="start <= end"):
-        check_period(pd.Timestamp("2008-01-01"), pd.Timestamp("2006-01-01"), "mission1", None)
-    with pytest.raises(ValueError, match="non-NaT"):
-        check_period(pd.Timestamp("2006-01-01"), pd.NaT, "mission1", None)
-    with pytest.raises(ValueError, match="timezone-naive"):
-        check_period(
-            pd.Timestamp("2006-01-01"), pd.Timestamp("2006-02-01", tz="UTC"), "mission1", None
-        )
+def test_only_one_run_can_be_claimed(tmp_path):
+    claim = open_claim(tmp_path, PLAN)
+    assert claim["state"] == "started"
+    # Any difference is another run, even in the same commit.
+    for change in ({"commit": "c"}, {"protocol_sha256": "c"}, {"out": "other"}, {"smed": {"x": 1}}):
+        with pytest.raises(RuntimeError, match="already claimed"):
+            open_claim(tmp_path, PLAN | change)
+    assert read_claim(tmp_path) == claim
 
 
-def test_authorize_run_allows_training_and_blocks_unlisted_or_dirty_test(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    repo, protocol_path = init_repo(tmp_path, monkeypatch)
-    claims_dir = repo / ".git/test-runs"
-
-    # Training runs do not require a clean repo or frozen protocol.
-    (repo / "src/esa_audit/module.py").write_text("DIRTY = True\n", encoding="utf-8")
-    assert (
-        authorize_run(
-            start=pd.Timestamp("2006-01-01"),
-            end=pd.Timestamp("2006-12-31 23:59:59"),
-            mission="mission1",
-            subset="light",
-            detector="global_std",
-        )
-        is None
-    )
-
-    # Unlisted run and dirty repo both fail before creating any claim record.
-    with pytest.raises(ValueError, match="not listed"):
-        authorize_run(
-            start=pd.Timestamp("2007-01-01"),
-            end=pd.Timestamp("2007-06-01"),
-            mission="mission1",
-            subset="light",
-            detector="global_std",
-            frozen_path=protocol_path,
-        )
-    with pytest.raises(RuntimeError, match="Uncommitted"):
-        authorize_run(
-            start=pd.Timestamp("2007-01-01"),
-            end=pd.Timestamp("2007-06-01"),
-            mission="mission1",
-            subset="full",
-            detector="global_std",
-            frozen_path=protocol_path,
-        )
-    assert not claims_dir.exists()
+def test_the_same_run_continues_until_it_is_published(tmp_path):
+    open_claim(tmp_path, PLAN)
+    claim = open_claim(tmp_path, PLAN)
+    assert len(claim["started_at_utc"]) == 2
+    save_claim(tmp_path, claim | {"state": "measured"})
+    assert open_claim(tmp_path, PLAN)["state"] == "measured"
+    save_claim(tmp_path, claim | {"state": "published"})
+    with pytest.raises(RuntimeError, match="already ran"):
+        open_claim(tmp_path, PLAN)
+    with pytest.raises(RuntimeError, match="already ran"):
+        open_claim(tmp_path, PLAN, correction="Try again")
 
 
-def test_authorize_run_blocks_rerun_after_threshold_change_commit_without_reason(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    repo, protocol_path = init_repo(tmp_path, monkeypatch)
-    first_commit = run_git(repo, "rev-parse", "HEAD")
-    claims_dir = repo / ".git/test-runs"
-
-    first = authorize_run(
-        start=pd.Timestamp("2007-01-01"),
-        end=pd.Timestamp("2007-06-01"),
-        mission="mission1",
-        subset="full",
-        detector="global_std",
-        frozen_path=protocol_path,
-    )
-    assert first is not None
-    assert first.claim_path == claims_dir / "mission1-full-global_std.json"
-
-    # A different planned run from the same protocol gets its own claim file.
-    other = authorize_run(
-        start=pd.Timestamp("2001-10-01"),
-        end=pd.Timestamp("2001-12-01"),
-        mission="mission2",
-        subset="full",
-        detector="smed",
-        frozen_path=protocol_path,
-    )
-    assert other is not None
-    assert other.claim_path == claims_dir / "mission2-full-smed.json"
-
-    # Editing threshold and committing still cannot repeat the test without retry_reason.
-    write_protocol(protocol_path, {**VALID_PROTOCOL, "threshold": 0.5})
-    run_git(repo, "add", "protocol/frozen.json")
-    run_git(repo, "commit", "-m", "Adjust threshold")
-    second_commit = run_git(repo, "rev-parse", "HEAD")
-
-    with pytest.raises(FileExistsError):
-        authorize_run(
-            start=pd.Timestamp("2007-01-01"),
-            end=pd.Timestamp("2007-06-01"),
-            mission="mission1",
-            subset="full",
-            detector="global_std",
-            frozen_path=protocol_path,
-        )
-
-    retry = authorize_run(
-        start=pd.Timestamp("2007-01-01"),
-        end=pd.Timestamp("2007-06-01"),
-        mission="mission1",
-        subset="full",
-        detector="global_std",
-        frozen_path=protocol_path,
-        retry_reason="Fixed bug after failed test run",
-    )
-    assert retry is not None
-    assert retry.commit == second_commit
-    assert retry.claim_path == claims_dir / "mission1-full-global_std.attempt-2.json"
-    first_rec = json.loads(first.claim_path.read_text(encoding="utf-8"))
-    retry_rec = json.loads(retry.claim_path.read_text(encoding="utf-8"))
-    assert first_rec["commit"] == first_commit
-    assert retry_rec["commit"] == second_commit
-    assert first_rec["protocol_hash"] != retry_rec["protocol_hash"]
+def test_a_correction_needs_a_reason_a_commit_and_an_output_and_keeps_the_first(tmp_path):
+    with pytest.raises(RuntimeError, match="no earlier run"):
+        open_claim(tmp_path, PLAN, correction="Bug")
+    first = open_claim(tmp_path, PLAN)
+    new = PLAN | {"commit": "c", "out": "second"}
+    for plan, reason in [
+        (new, " "),
+        (new | {"commit": "a"}, "Bug"),
+        (new | {"out": "first"}, "Bug"),
+    ]:
+        with pytest.raises(RuntimeError):
+            open_claim(tmp_path, plan, correction=reason)
+    claim = open_claim(tmp_path, new, correction="Bug")
+    assert (claim["state"], claim["correction"]) == ("started", "Bug")
+    assert json.loads((tmp_path / "final.run-1.json").read_text("utf8")) == first
+    open_claim(tmp_path, PLAN | {"commit": "d", "out": "third"}, correction="Another bug")
+    assert json.loads((tmp_path / "final.run-2.json").read_text("utf8")) == claim
 
 
-@pytest.mark.parametrize("linked_worktree", [False, True], ids=["subdirectory", "worktree"])
-def test_authorize_run_shares_claim_across_working_directories(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, linked_worktree: bool
-):
-    repo, protocol_path = init_repo(tmp_path, monkeypatch)
-    monkeypatch.chdir(repo)
+def test_a_full_disk_keeps_the_claim(tmp_path, monkeypatch):
+    claim = open_claim(tmp_path, PLAN)
 
-    def authorize(reason: str | None = None):
-        return authorize_run(
-            start=TEST_START["mission1"],
-            end=TEST_START["mission1"],
-            mission="mission1",
-            subset="full",
-            detector="global_std",
-            frozen_path=protocol_path,
-            retry_reason=reason,
-        )
+    def full_disk(descriptor):
+        raise OSError(errno.ENOSPC, "No space left on device")
 
-    first = authorize()
-    assert first is not None
-    original = first.claim_path.read_bytes()
-    if linked_worktree:
-        other = tmp_path / "linked"
-        run_git(repo, "worktree", "add", "--detach", str(other))
-        monkeypatch.setattr(protocol_mod, "__file__", str(other / "src/esa_audit/protocol.py"))
-        protocol_path = other / "protocol/frozen.json"
-        monkeypatch.chdir(other)
-    else:
-        monkeypatch.chdir(repo / "protocol")
+    monkeypatch.setattr(protocol_mod.os, "fsync", full_disk)
+    with pytest.raises(OSError, match="No space"):
+        save_claim(tmp_path, claim | {"state": "published"})
+    assert read_claim(tmp_path) == claim
 
-    with pytest.raises(FileExistsError):
-        authorize()
-    retry = authorize("Fixed bug")
-    assert retry is not None
-    assert retry.claim_path == first.claim_path.with_suffix(".attempt-2.json")
-    record = json.loads(retry.claim_path.read_bytes())
-    assert record["attempt"] == 2
-    assert record["retry_reason"] == "Fixed bug"
-    assert first.claim_path.read_bytes() == original
+
+def test_two_processes_cannot_run_at_once(tmp_path):
+    with study_lock(tmp_path), pytest.raises(RuntimeError, match="running"), study_lock(tmp_path):
+        pass
+    with study_lock(tmp_path):  # Free again.
+        pass
+
+
+def test_every_worktree_shares_the_claim(tmp_path, monkeypatch):
+    repo, _ = init_repo(tmp_path, monkeypatch)
+    run_git(repo, "worktree", "add", str(tmp_path / "other"))
+    assert claims_folder(repo).resolve() == claims_folder(tmp_path / "other").resolve()

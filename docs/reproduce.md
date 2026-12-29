@@ -167,7 +167,7 @@ Measured later on a machine that already had the six CSVs: **1.1 s** (`17 passed
 
 ## Level (c): Full reproduction with the official ESA-ADB data
 
-> **Status:** Every command below was verified with `--help` to confirm the CLI and flags exist, but **none of the commands in Level (c) were executed** during this check (no timings measured here). All measurements below are **training-period only** (Mission1 before `2007-01-01`, Mission2 before `2001-10-01`). The **test period remains closed** until the evaluation protocol is frozen in a commit (`esa_audit.protocol.authorize_run`).
+> **Status:** Every command below was verified with `--help` to confirm the CLI and flags exist, but **none of the commands in Level (c) were executed** during this check (no timings measured here). All measurements below are **training-period only** (Mission1 before `2007-01-01`, Mission2 before `2001-10-01`). The **test period remains closed** until the evaluation protocol is frozen in a commit and the author approves the run (`esa_audit.final_test`).
 
 ### 1. Download and convert the official archives
 

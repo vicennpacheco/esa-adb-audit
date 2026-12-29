@@ -71,9 +71,9 @@ Salvo que se diga otra cosa, los resultados son con SMED, uniendo avisos separad
 
 #### 2. Si ya está todo hecho, ¿por qué no abrís la prueba final?
 
-> Porque solo se puede usar una vez y ninguna memoria cumplió en entrenamiento. Si miro la prueba y luego cambio algo, ya no es una prueba. Además falta trabajo: las reglas finales no están congeladas y el programa que protege la prueba está escrito, pero aún no está conectado. Abrirla necesita una autorización aparte.
+> Porque solo se puede usar una vez y ninguna memoria cumplió en entrenamiento. Si miro la prueba y luego cambio algo, ya no es una prueba. Además falta trabajo: las reglas finales no están congeladas. El programa que la haría ya está escrito y solo se ha ensayado con datos inventados. Abrirla necesita una autorización aparte.
 
-**La prueba:** [reglas del diseño, sección 7](../superpowers/specs/2026-12-26-esa-adb-audit-design.md), [estado del candado en el README](../../README.md) y [el candado](../../src/esa_audit/protocol.py#L208-L234).
+**La prueba:** [reglas del diseño, sección 7](../superpowers/specs/2026-12-26-esa-adb-audit-design.md), [estado del candado en el README](../../README.md) y [el candado](../../src/esa_audit/protocol.py).
 
 **Repregunta: entonces, ¿nadie ha mirado nada de la prueba?**
 > No del todo, y lo decimos. Se conocían cuántos eventos hay y de qué tipo. Y repetimos una cifra oficial de la ESA, que se calcula en ese periodo: 7 de 29 averías, igual que la publicada. De esa solo miramos el total. Ninguna memoria se ha ejecutado ahí.
