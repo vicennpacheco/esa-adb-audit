@@ -3,6 +3,7 @@
 import json
 import sys
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -64,8 +65,11 @@ def test_delays_pool_events_not_window_medians():
 
 
 def test_authorization_and_clean_tree_required(tmp_path, monkeypatch):
+    args = ["medir", "--data", str(tmp_path), "--out", str(tmp_path / "out")]
     with pytest.raises(SystemExit):
-        audit.main(["medir", "--data", str(tmp_path), "--out", str(tmp_path / "out")])
+        audit.main(args + ["--tspulse", "one", "two"])
+    with pytest.raises(SystemExit):
+        audit.main(args + ["--autorizado"])
     monkeypatch.setattr(audit.tr, "git", lambda *args: "dirty")
     with pytest.raises(ValueError, match="clean"):
         audit.reserve(tmp_path, {})
@@ -190,7 +194,7 @@ def test_missing_threshold_leaves_total_open():
 
 def test_second_reference_mismatch_blocks_both_missions(tmp_path, monkeypatch):
     def fake_inputs(mission, *args):
-        return [({"window": "fake", "notifications": 3},)]
+        return [({"window": "fake", "detector": "global_std", "notifications": 3},)]
 
     def reference(*args, **kwargs):
         return pd.DataFrame(
@@ -389,7 +393,7 @@ def rehearsal(tmp_path, monkeypatch):
         x.to_numpy().tofile(file)
     grid = audit.sha256_file(tmp_path / "grid.npy")
     origins = {}
-    for start, end in zip(edges, edges[1:]):
+    for start, end in pairwise(edges):
         window = audit.tr.window_name(start, end)
         origins[window] = {"annotations": annotations, "grid": grid}
         note = {
@@ -474,24 +478,28 @@ def test_exclusion_reservation_and_final_mark(rehearsal, tmp_path, monkeypatch):
         audit.execute(tmp_path, tmp_path / "again", rehearsal)
 
 
-def test_cut_after_publication_only_finishes_mark(rehearsal, tmp_path, monkeypatch):
+@pytest.mark.parametrize("published", [True, False])
+def test_cut_at_publication_only_finishes_mark(rehearsal, tmp_path, monkeypatch, published):
     out = tmp_path / "out"
     mark = tmp_path / "avisos-sin-anotar.json"
     monkeypatch.setattr(audit, "DRAWS", 1)
     monkeypatch.setattr(audit, "LEVELS", np.array([5.0, 8.0]))
     rename = Path.rename
 
-    def stop_after_rename(path, target):
-        result = rename(path, target)
+    def interrupt_rename(path, target):
         if target == out:
+            if published:
+                rename(path, target)
             raise OSError("power cut")
-        return result
+        return rename(path, target)
 
-    monkeypatch.setattr(Path, "rename", stop_after_rename)
+    monkeypatch.setattr(Path, "rename", interrupt_rename)
     with pytest.raises(OSError, match="power cut"):
         audit.execute(tmp_path, out, rehearsal)
     assert json.loads(mark.read_text())["finished"] is False
+    monkeypatch.setattr(Path, "rename", rename)
     monkeypatch.setattr(audit, "run", lambda *_: pytest.fail("repeated"))
     audit.execute(tmp_path, tmp_path / "other", rehearsal)
     assert json.loads(mark.read_text())["finished"] is True
+    assert (out / "summary.csv").exists()
     assert not (tmp_path / "other").exists()

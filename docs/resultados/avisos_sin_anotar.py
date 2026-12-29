@@ -8,8 +8,11 @@ Look up notification:N within the same mission, window and policy.
 
 import argparse
 import json
+import os
 import platform
+import sqlite3
 import time
+from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
 from itertools import pairwise
@@ -34,6 +37,10 @@ CONFIG_NAME = "gap1h-wait6h-ref168h-t0.5-contrast"
 CONFIG = tr.configurations()[CONFIG_NAME]
 LEVELS = np.arange(5, 20.25, 0.25)
 DRAWS = 2000
+TSPULSE_COMMITS = {
+    "mission1": "85cd2141c452f6792428079fe43449836a8b0854",
+    "mission2": "debbf9c9e4840996fdf4d968723d10b0ce6c6314",
+}
 
 
 def plus(case):
@@ -41,11 +48,20 @@ def plus(case):
     return replay(w.notes, w.matches, w.events, tr.memory(case, CONFIG), unannotated_is_normal=True)
 
 
+def missing(*values):
+    return any(pd.isna(v) or not np.isfinite(v) for v in values)
+
+
 def choose(counts, target):
-    return min((s for s, n in counts.items() if n <= target), default=None)
+    if missing(target, *counts.values()):
+        return None
+    eligible = [s for s, n in counts.items() if n <= target]
+    return min(eligible, key=lambda s: (target - counts[s], s), default=None)
 
 
 def compare(kept, volume, other_kept, other_volume):
+    if missing(kept, volume, other_kept, other_volume):
+        return "not_evaluable"
     if (kept, volume) == (other_kept, other_volume):
         return "tie"
     if kept >= other_kept and volume <= other_volume:
@@ -97,7 +113,10 @@ def summarize(score, base, old):
     kept = base.keys() & score.first.keys()
     lost = base.keys() - kept
     delays = [(score.first[e] - base[e]) / HOUR for e in kept]
+    if missing(*delays):
+        raise ValueError("Missing decision time")
     later = [d for d in delays if d > 0]
+    valid = not missing(score.hours) and score.hours > 0
 
     def ids(values):
         return " ".join(sorted(values))
@@ -106,8 +125,8 @@ def summarize(score, base, old):
         "volume": score.volume,
         "unannotated": score.unannotated,
         "valid_hours": score.hours,
-        "per_week": 168 * score.volume / score.hours if score.hours else None,
-        "unannotated_per_1000h": 1000 * score.unannotated / score.hours if score.hours else None,
+        "per_week": 168 * score.volume / score.hours if valid else None,
+        "unannotated_per_1000h": 1000 * score.unannotated / score.hours if valid else None,
         "baseline": len(base),
         "retained": len(kept),
         "lost": ids(lost),
@@ -133,8 +152,15 @@ def verify(name, rows):
     if not rows or len(rows) != len(ref):
         raise ValueError("Missing published windows")
     actual = pd.DataFrame(rows)
+    expected = ref.drop(columns=["config_id", "pair", "run", "selection"], errors="ignore")
+    if set(actual) != set(expected) or actual.isna().any().any():
+        raise ValueError("Missing counts for published windows")
     pd.testing.assert_frame_equal(
-        actual, ref[actual.columns].reset_index(drop=True), check_dtype=False, rtol=0, atol=1e-8
+        actual,
+        expected[actual.columns].reset_index(drop=True),
+        check_dtype=False,
+        rtol=0,
+        atol=1e-8,
     )
 
 
@@ -207,6 +233,7 @@ def inputs(mission, data, folder, hashes):
             step=mission.step,
             hashes=hashes,
         )
+        hashes["grid.npy"] = sha256_file(folder / (mission.name + ".npy"))
 
         def describe(period, config):
             return partial(
@@ -275,7 +302,7 @@ def report(name, window, scores, selected):
     base = scores[5.0].first
     old = base.keys() - scores["A"].first.keys()
     target = scores["A+"]
-    kept = len(base.keys() & target.first.keys())
+    kept = len(base.keys() & target.first.keys()) if base else None
     for method, score in scores.items():
         row = summarize(score, base, old)
         yield dict(
@@ -283,7 +310,9 @@ def report(name, window, scores, selected):
             window=window,
             method=method,
             selected_sigma=selected if method == "selected" else None,
-            difference=score.volume - target.volume,
+            difference=None
+            if missing(score.volume, target.volume)
+            else score.volume - target.volume,
             comparison=compare(kept, target.volume, row["retained"], score.volume),
             **row,
         )
@@ -291,7 +320,37 @@ def report(name, window, scores, selected):
         yield {"mission": name, "window": window, "method": "selected", "comparison": "unresolved"}
 
 
-def run(data, folder, hashes):
+def check_inputs(data, mission, files, reference):
+    """Compare with independent records, then recheck the files read during preparation."""
+    name = mission.name
+    root = data / name
+    note = json.loads(reference.read_text(encoding="utf8"))
+    if note["commit"] != TSPULSE_COMMITS[name] or note.get("invented", False) is not False:
+        raise ValueError(f"TSPulse reference mismatch: {name}")
+    channels = {k: v for k, v in files.items() if k.endswith(".parquet")}
+    for start, end in pairwise(mission.boundaries):
+        window = tr.window_name(start, end)
+        origin = note["origins"][window]
+        if origin["grid"] != files["grid.npy"]:
+            raise ValueError(f"TSPulse grid mismatch: {window}")
+        for filename in ("labels.csv", "anomaly_types.csv", "channels.csv"):
+            if origin["annotations"][filename] != files[filename]:
+                raise ValueError(f"TSPulse mismatch: {window}/{filename}")
+        path = root / "smed" / f"{window}.json"
+        smed = json.loads(path.read_text(encoding="utf8"))
+        if not channels or smed["channels_sha256"] != channels:
+            raise ValueError(f"SMED channel mismatch: {window}")
+        if smed["labels_sha256"] != {"labels.csv": files["labels.csv"]}:
+            raise ValueError(f"SMED label mismatch: {window}")
+    for filename, digest in files.items():
+        if filename == "grid.npy":  # Temporary, already compared with TSPulse.
+            continue
+        directory = root / "channels" if filename in channels else root
+        if sha256_file(directory / filename) != digest:
+            raise ValueError(f"Input changed during preparation: {name}/{filename}")
+
+
+def run(data, folder, hashes, references=None):
     prepared = {}
     for name, mission in tr.MISSIONS.items():
         hashes[name] = {}
@@ -304,12 +363,7 @@ def run(data, folder, hashes):
     # Both missions must reproduce A before the first A+ decision.
     if data is not None:
         for name, files in hashes.items():
-            for filename, digest in files.items():
-                root = data / name
-                if filename.endswith(".parquet"):
-                    root = root / "channels"
-                if sha256_file(root / filename) != digest:
-                    raise ValueError(f"Input changed during preparation: {name}/{filename}")
+            check_inputs(data, tr.MISSIONS[name], files, references[name])
         reserve(data, hashes)
     rows, log = [], []
     for name, items in prepared.items():
@@ -339,32 +393,60 @@ def reserve(data, hashes):
         json.dump(pending, file)
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("mode", choices=["ensayo", "medir"])
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--data", type=Path)
-    parser.add_argument("--autorizado", action="store_true")
-    args = parser.parse_args(argv)
-    fake = args.mode == "ensayo"
-    if fake and (args.data or args.autorizado):
-        parser.error("Invented rehearsal takes only --out")
-    if not fake and not (args.data and args.autorizado):
-        parser.error("Measurement needs --data and explicit --autorizado")
-    out = args.out.resolve()
+def write_mark(mark, record):
+    temp = mark.with_suffix(".tmp")
+    temp.write_text(json.dumps(record), encoding="utf8")
+    temp.replace(mark)
+
+
+def finish(mark, ready):
+    """Recover either side of the final rename without measuring again."""
+    out = mark.parent / ready["out"]
+    if not out.exists():
+        out.with_name(out.name + ".partial").rename(out)
+    if any(not (out / name).is_file() for name in ("summary.csv", "decisions.csv", "run.json")):
+        raise ValueError("Incomplete output")
+    meta = json.loads((out / "run.json").read_text(encoding="utf8"))
+    if meta["invented"] or meta["commit"] != ready["commit"] or meta["inputs"] != ready["inputs"]:
+        raise ValueError("Output does not match the reservation")
+    write_mark(mark, ready | {"finished": True})
+
+
+def execute(data, out, references):
+    """Hold the lock from the first check until the result is marked finished."""
+    if data is None:
+        return publish(data, out, references)
+    mark = data / "avisos-sin-anotar.json"
+    # SQLite releases the file lock even if the process dies.
+    with closing(sqlite3.connect(data / "avisos-sin-anotar.lock", timeout=0)) as lock:
+        try:
+            lock.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as error:
+            raise ValueError("Cannot lock data; another measurement may be in progress") from error
+        if mark.exists():
+            saved = json.loads(mark.read_text(encoding="utf8"))
+            if saved["finished"]:
+                raise ValueError("Measurement already finished")
+            if "out" in saved:
+                finish(mark, saved)
+                print("Finished publishing the previous measurement")
+                return
+        if tr.git("status", "--porcelain"):
+            raise ValueError("Working tree is not clean")
+        publish(data, out, references)
+
+
+def publish(data, out, references):
+    fake = data is None
     partial = out.with_name(out.name + ".partial")
     if out.exists() or partial.exists():
-        parser.error("Use a new output directory")
+        raise ValueError("Use a new output directory")
     if not fake:
-        mark = args.data / "avisos-sin-anotar.json"
-        if mark.exists() and json.loads(mark.read_text(encoding="utf8"))["finished"]:
-            parser.error("Measurement already finished")
-        if tr.git("status", "--porcelain"):
-            parser.error("Working tree is not clean")
+        relative = os.path.relpath(out, data)
     start = time.perf_counter()
     partial.mkdir(parents=True)
     hashes = {}
-    summary, log = run(args.data, partial, hashes)
+    summary, log = run(data, partial, hashes, references)
     for name, table in [("summary", summary), ("decisions", log)]:
         table.assign(invented=fake).to_csv(partial / (name + ".csv"), index=False)
     meta = {
@@ -382,12 +464,33 @@ def main(argv=None):
         "peak_mb": tr.peak_memory_mb(),
     }
     (partial / "run.json").write_text(json.dumps(meta, indent=2), encoding="utf8")
-    partial.rename(out)
-    if not fake:
-        done = mark.with_suffix(".tmp")
-        done.write_text(json.dumps(dict(finished=True, out=str(out), **meta)), encoding="utf8")
-        done.replace(mark)
+    if fake:
+        partial.rename(out)
+    else:
+        mark = data / "avisos-sin-anotar.json"
+        ready = json.loads(mark.read_text(encoding="utf8")) | {"out": relative}
+        write_mark(mark, ready)
+        finish(mark, ready)
     print(f"invented={fake} seconds={meta['seconds']:.1f} peak_MB={meta['peak_mb']:.1f}")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("mode", choices=["ensayo", "medir"])
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--data", type=Path)
+    parser.add_argument("--tspulse", type=Path, nargs=2, metavar=("M1_JSON", "M2_JSON"))
+    parser.add_argument("--autorizado", action="store_true")
+    args = parser.parse_args(argv)
+    if args.mode == "ensayo":
+        if args.data or args.autorizado or args.tspulse:
+            parser.error("Invented rehearsal takes only --out")
+        execute(None, args.out.resolve(), None)
+    else:
+        if not (args.data and args.autorizado and args.tspulse):
+            parser.error("Measurement needs --data, --tspulse and explicit --autorizado")
+        references = dict(zip(("mission1", "mission2"), args.tspulse, strict=True))
+        execute(args.data.resolve(), args.out.resolve(), references)
 
 
 if __name__ == "__main__":
