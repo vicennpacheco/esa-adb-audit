@@ -84,4 +84,10 @@ The table keeps the original Mission1 results. One SMED alarm originally ended u
 
 ## Authorship
 
-Several AI models helped with implementation, review and writing. **[Author to complete in your own words. Describe your contribution and the decisions you made.]**
+The idea of the memory was mine. AI agents developed the workflow and did the heavy work under my supervision: they wrote the code, ran the measurements, reviewed each other and drafted this report. I also decided to try a pretrained model from Hugging Face, TSPulse, on my own computer.
+
+I learned that a complex project does not always end with a positive result. On the technical side, I take away three things:
+
+- **Measure the harm together with the benefit.** A memory that silences everything avoids every repeat, and also hides every real fault.
+- **Count events, not rows.** One fault can fill many rows of annotations. Counting rows would count the same fault many times and distort the result.
+- **Compare with something simple first.** TSPulse looked promising until we saw that showing the most recent cases, without looking at the signal, helped more often.
