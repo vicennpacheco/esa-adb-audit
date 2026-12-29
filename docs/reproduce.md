@@ -102,7 +102,7 @@ Measured: **< 1 s** (exit code `0`).
 
 All published training-period tables live as CSVs under `docs/resultados/` (for example `entrenamiento-configuraciones.csv`, `entrenamiento-resumen.csv`, `descriptor-v2-resumen.csv`, `mission2-resumen.csv`, `tspulse-resumen.csv`, `precedentes-resumen.csv`, `pesos-resumen.csv`, `sensibilidad-margen.csv`, `recuperacion-eventos.csv`).
 
-You can recompute the main README comparison and threshold tables directly from those CSVs. Save this as `check_tables.py` in the repository root and run `uv run python check_tables.py`, which works the same on Windows and Linux:
+You can recompute the comparison in the README and the thresholds and past cases in [the training results](training-results.md) directly from those CSVs. Save this as `check_tables.py` in the repository root and run `uv run python check_tables.py`, which works the same on Windows and Linux:
 
 ```python
 import pandas as pd
