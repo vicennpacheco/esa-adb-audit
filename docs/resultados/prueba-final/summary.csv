@@ -1,0 +1,15 @@
+policy,detector,window,anomalies,alerted_anomalies,lost_anomalies,known_rares,baseline_known_rares,alerted_known_rares,notifications,silenced_notifications,baseline_unannotated,unannotated,valid_hours,lost_ids,as_good_as_memory,repeats,mission,invented
+always_emit,smed,2007-01-01_2014-01-01,55.0,36,0.0,28.0,17,17.0,111.0,0.0,5.0,5.0,61368.0,,,,mission1,False
+memory,smed,2007-01-01_2014-01-01,55.0,36,2.0,28.0,17,4.0,111.0,19.0,5.0,3.0,61368.0,id_126:class_7 id_42:class_1,,,mission1,False
+cooldown_1d,smed,2007-01-01_2014-01-01,55.0,36,0.0,28.0,17,17.0,111.0,16.0,5.0,4.0,61368.0,,,,mission1,False
+cooldown_3d,smed,2007-01-01_2014-01-01,55.0,36,1.0,28.0,17,16.0,111.0,40.0,5.0,4.0,61368.0,id_153:class_17,,,mission1,False
+cooldown_7d,smed,2007-01-01_2014-01-01,55.0,36,3.0,28.0,17,13.0,111.0,54.0,5.0,4.0,61368.0,id_122:class_3 id_153:class_17 id_161:class_7,,,mission1,False
+oracle_class,smed,2007-01-01_2014-01-01,55.0,36,3.0,28.0,17,0.0,111.0,70.0,5.0,5.0,61368.0,id_116:class_14 id_134:class_14 id_145:class_22,,,mission1,False
+random_mean,,,,36,5.39,,17,14.567499999999999,,,,,,,0.0,2000.0,mission1,False
+always_emit,smed,2001-10-01_2003-07-01,6.0,3,0.0,348.0,343,343.0,404.0,0.0,23.0,23.0,15312.0,,,,mission2,False
+memory,smed,2001-10-01_2003-07-01,6.0,3,0.0,348.0,343,335.0,404.0,21.0,23.0,23.0,15312.0,,,,mission2,False
+cooldown_1d,smed,2001-10-01_2003-07-01,6.0,3,2.0,348.0,343,271.0,404.0,130.0,23.0,16.0,15312.0,id_615:class_24 id_631:class_2,,,mission2,False
+cooldown_3d,smed,2001-10-01_2003-07-01,6.0,3,3.0,348.0,343,144.0,404.0,257.0,23.0,9.0,15312.0,id_615:class_24 id_631:class_2 id_635:class_25,,,mission2,False
+cooldown_7d,smed,2001-10-01_2003-07-01,6.0,3,3.0,348.0,343,75.0,404.0,327.0,23.0,6.0,15312.0,id_615:class_24 id_631:class_2 id_635:class_25,,,mission2,False
+oracle_class,smed,2001-10-01_2003-07-01,6.0,3,0.0,348.0,343,3.0,404.0,366.0,23.0,23.0,15312.0,,,,mission2,False
+random_mean,,,,3,0.152,,343,326.7555,,,,,,,1706.0,2000.0,mission2,False

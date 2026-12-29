@@ -4,14 +4,18 @@
 
 Satellite operators get alerts about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alert again. This project adds a **memory** after the anomaly detector: when an operator marks an alert as normal, later alerts that look like it are held back. Then it measures what that costs, on years of real telemetry from the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121).
 
-**The answer so far is no.** On training data, no main comparison met the goal set before measuring: avoid at least half of the repeats, lose at most one fault, and do clearly better than silencing alerts at random. The final test has not been run. Of the 48 comparisons, 32 had enough events to judge. Three of those did meet the goal, but all three are [secondary runs](docs/training-results.md) with a detector that misses many faults on its own. The value of the project is an evaluation strict enough to reject its own idea.
+**The answer is no, by one fault.** The goal was set before measuring: avoid at least half of the repeats, lose at most one fault, and do clearly better than silencing alerts at random. In the final test, run once on seven years that were not used to design it, the memory avoided 13 of 17 repeats, and none of 2,000 random trials did as well. But it hid 2 of 36 faults, so it failed. The value of the project is an evaluation strict enough to reject its own idea.
 
-| Main comparison, training data | Repeats avoided | Faults lost | Random trials as good |
+| Main comparison | Repeats avoided | Faults lost | Random trials as good |
 |---|---:|---:|---:|
 | Goal | at least half | at most 1 | fewer than 100/2,000 |
+| **Final test, Mission1, memory of all channels** | **13/17** | **2/36** | **0/2,000** |
+| *On training data:* | | | |
 | Mission1, memory of all channels | 5/25 | 2/48 | 25/2,000 |
 | Mission1, memory of the channels that stand out | 11/25 | 4/48 | 0/2,000 |
 | Mission2, first memory without retuning | 2/183 | 0/13 | 1,271/2,000 |
+
+Do not read too much into 13/17: 11 of the 13 belong to one kind of event. On the second satellite, where the final test was only descriptive, the same memory avoided 8/343 repeats and lost 0/3 faults.
 
 ![An alert held back by mistake, compared with the case behind it](docs/tool/held-back.png)
 
@@ -55,11 +59,17 @@ Most of the work went into making the result hard to get wrong:
 - **Rules before results.** The criteria for the main comparisons were in a commit before measuring. The [protocol register](docs/protocol/README.md) lists every protocol, the changes made and what Git cannot prove.
 - **A second count.** A [separate program](docs/resultados/recuento-principal.md) that does not use this code recounted the SMED decisions for the main comparisons and got the same repeats avoided and faults lost.
 - **Deliberate bugs.** We broke copies of the evaluator, the memory and the detectors on purpose to see whether the tests noticed, and added tests where they did not.
-- **A closed test set.** The years kept for the final test have not been used with the memory. The program for that test runs only a protocol frozen in a commit, and only once. So far it has been rehearsed with invented data.
+- **One shot at the final test.** Its years stayed closed to the memory until the [rules](docs/resultados/prueba-final-protocolo.md) were frozen in a commit. The program ran once. [Another program](docs/resultados/recuento-prueba-final.py), finished before the result existed, recounted every decision and matched.
 
-There were two looks at the test period, neither with the memory: we counted its events by class, and we ran the official GlobalSTD replica to check our data preparation. It detects 7 of 29 anomalies on Mission1 light, the same as the published figure.
+Before the final test there were two looks at that period, neither with the memory: we counted its events by class, and we ran the official GlobalSTD replica to check our data preparation. It detects 7 of 29 anomalies on Mission1 light, the same as the published figure.
 
 ## Results
+
+![Final test on Mission1: the memory against 2,000 random trials](docs/resultados/prueba-final/verdict.svg)
+
+*Final test, Mission1. Each circle counts random trials that hid as many alerts as the memory. To pass, the diamond had to be left of the vertical dashed line and above the horizontal one.*
+
+The [final test report](docs/resultados/prueba-final.md) (in Spanish) covers the two lost faults, the simple rivals and why the result is better than in training. One of the lost faults lasted an instant, in the middle of a normal event that the memory recognised. The rest of this section is about training data.
 
 ![Training comparison of repeated alerts avoided and fault alerts lost in Mission1 and Mission2](docs/resultados/figura-principal.svg)
 
@@ -74,7 +84,7 @@ What we learned:
 
 The two missions answer different questions. The main detector, SMED, alerts only once every 17.6 days in Mission1, so its 48 alerted faults mainly show the risk of hiding faults. In Mission2 it alerts every 1.9 days and catches 183 repeated events, but only 13 faults, too few to prove safety.
 
-More detail: [technical report](docs/report/report.md) · [thresholds, past cases and the three secondary comparisons that did pass](docs/training-results.md) · [report for each round, in Spanish](docs/README.md) · [a second domain we studied and dropped, in Spanish](docs/investigacion/turbinas-descartadas.md)
+More detail: [technical report](docs/report/report.md) · [thresholds, past cases and the three secondary training comparisons that did pass, of 32 with enough events](docs/training-results.md) · [report for each round, in Spanish](docs/README.md) · [a second domain we studied and dropped, in Spanish](docs/investigacion/turbinas-descartadas.md)
 
 ## Check it yourself
 

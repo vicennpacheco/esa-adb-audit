@@ -13,11 +13,11 @@ Most of these documents are in Spanish, the working language of the project. The
 
 | Path | What it holds | Language |
 |---|---|---|
-| [`report/report.md`](report/report.md) | Technical report: method, training results and limits | **English** |
+| [`report/report.md`](report/report.md) | Technical report: method, final test, training results and limits | **English** |
 | [`training-results.md`](training-results.md) | Training results in detail | **English** |
 | [`reproduce.md`](reproduce.md) | How to reproduce the results | **English** |
 | [`protocol/`](protocol/README.md) | Register that links each protocol to its result | **English** |
-| [`resultados/`](resultados) | Results on training data: protocols, reports, tables, figures and their scripts | Spanish. Code, column names and some figures in English |
+| [`resultados/`](resultados) | Results: [final test](resultados/prueba-final.md) and training. Protocols, reports, tables, figures and their scripts | Spanish. Code, column names and some figures in English |
 | [`superpowers/specs/`](superpowers/specs) | The [design](superpowers/specs/2026-12-26-esa-adb-audit-design.md) and its later amendments | Spanish |
 | [`superpowers/plans/`](superpowers/plans) | Implementation plans | Spanish |
 | [`decisiones/`](decisiones) | Decision records | Spanish |

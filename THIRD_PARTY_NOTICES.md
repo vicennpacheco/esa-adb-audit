@@ -120,7 +120,7 @@ SOFTWARE.
 The telemetry and the original label files are **not** in this repository. The results are **derived from the dataset and modified**. This is what they take from it:
 
 - Event identifiers (`id_...`), classes, subclasses and length labels, and channel names.
-- Event start and end times, in `pesos-eventos.csv`, `precedentes-eventos.csv` and `tspulse-eventos.csv`. `retraso-eventos.csv` and `descriptor-v2-dilucion.csv` hold the times of our alerts and decisions for some events.
+- Event start and end times, in `pesos-eventos.csv`, `precedentes-eventos.csv`, `tspulse-eventos.csv` and `prueba-final/matches.csv`. `retraso-eventos.csv` and `descriptor-v2-dilucion.csv` hold the times of our alerts and decisions for some events.
 
 These are the changes:
 
@@ -151,6 +151,7 @@ These tables in `docs/resultados/` name events, classes or channels:
 - [`precedentes-eventos.csv`](docs/resultados/precedentes-eventos.csv)
 - [`precedentes-paneles.csv`](docs/resultados/precedentes-paneles.csv)
 - [`precedentes-resumen.csv`](docs/resultados/precedentes-resumen.csv)
+- [`prueba-final/events.csv`](docs/resultados/prueba-final/events.csv), [`matches.csv`](docs/resultados/prueba-final/matches.csv), [`summary.csv`](docs/resultados/prueba-final/summary.csv) and [`run.json`](docs/resultados/prueba-final/run.json)
 - [`recuperacion-canales.csv`](docs/resultados/recuperacion-canales.csv)
 - [`recuperacion-eventos.csv`](docs/resultados/recuperacion-eventos.csv)
 - [`retraso-clases.csv`](docs/resultados/retraso-clases.csv)
