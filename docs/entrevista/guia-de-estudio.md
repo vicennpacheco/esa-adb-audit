@@ -60,7 +60,7 @@ El pegamento que une los pasos 4 a 9 en una ventana de entrenamiento es [`experi
 
 ---
 
-## 3. Veintisiete preguntas de entrevista (de fácil a difícil)
+## 3. Veintiocho preguntas de entrevista (de fácil a difícil)
 
 ### Nivel fácil
 
@@ -183,6 +183,10 @@ No lo hemos demostrado. Con datos **sintéticos** y en un portátil, resumir un 
 #### 27. ¿Cómo demuestras que no escribiste las reglas después de ver el resultado?
 Cada protocolo se guardó en Git y el registro enlaza las reglas con el commit de la medida y del informe. No es una prueba perfecta: las fechas de Git se pueden cambiar y el registro es nuestro, no de un tercero. También anota lo que no se puede demostrar, como el orden en una repetición corregida del estudio de recuperación.
 *Dónde comprobarlo:* [registro de protocolos](../protocol/README.md).
+
+#### 28. ¿Cómo sabes que las pruebas de la evaluación sirven para algo?
+Metimos a propósito 25 errores pequeños, de uno en uno, en el código que agrupa avisos, decide y cuenta. Las pruebas detectaron 23/25. Los otros dos eran huecos de verdad y añadimos las pruebas que faltaban. Esto no demuestra que no quede ningún error: solo dice que esos 25 ya no pasarían desapercibidos.
+*Dónde comprobarlo:* [PR 111, con la lista de los 25](https://github.com/vicennpacheco/esa-adb-audit/pull/111).
 
 ---
 
