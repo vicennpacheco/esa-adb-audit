@@ -16,7 +16,11 @@ from `tspulse-hybrid-dualhead-512-p8-r1`, pinned by commit. Only safetensors
 are loaded. Inference uses local code, four CPU threads and a user mask to
 disable random masking. No training or labels are involved.
 
-## Time and missing values
+`embed.py` was the first trial: no result in `docs/resultados` comes from its command line. It takes the
+last value at each grid point, while the measurements use `encode.py`, which reads means of cells.
+Do not mix their vectors. `encode.py` still loads the model with the code of `embed.py`.
+
+## Time and missing values in `embed.py`
 
 Supply a Parquet timestamp column named `time` in timezone-naive UTC.
 Every time must precede 2007-01-01 for mission1 or 2001-10-01 for mission2.
@@ -44,6 +48,9 @@ It uses two threads and one crop at a time, and skips finished windows. It
 works offline, so the pinned model must already be in the Hugging Face cache. It stops if a
 valid crop gives a value that is not finite or if the cells have changed. The rules are in
 [tspulse-protocolo.md](../../docs/resultados/tspulse-protocolo.md) (Spanish).
+
+Mission2 takes the same two commands with `FOLDER/mission2`. Its cells come from
+`docs/resultados/tspulse_mission2.py preparar`, and need a folder of their own.
 
 ## Storage and distance
 

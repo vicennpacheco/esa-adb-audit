@@ -1,0 +1,889 @@
+notification_id,cases,normals,near,shown,shown_units,contrast,only_normal,only_normal_contrast,near_limit,variant,window
+0,59,57,59,3,id_71 id_551 id_636,,False,False,0,TSPulse,2000-04-01_2000-10-01
+1,60,58,60,3,id_614 id_537 id_263,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+2,61,59,61,3,id_537 id_92 id_164,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+3,62,60,62,3,id_82 id_365 id_452,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+4,63,61,63,3,id_263 episode:1 id_525,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+5,64,62,64,3,id_537 id_52 id_365,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+6,65,63,65,3,episode:1 id_263 id_164,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+7,66,64,66,3,id_616 id_61 id_92,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+8,66,64,66,3,id_164 id_335 id_283,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+9,67,65,67,3,id_547 id_539 id_506,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+10,68,66,68,3,id_82 episode:3 id_61,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+11,69,67,69,3,id_61 id_92 id_82,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+12,70,68,70,3,episode:8 id_545 id_335,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+13,71,69,71,3,id_537 id_547 id_164,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+14,71,69,71,3,episode:6 episode:1 id_614,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+15,71,69,71,3,id_102 id_52 episode:3,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+16,71,69,71,3,id_525 id_551 id_547,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+17,75,73,75,3,id_92 id_537 id_630,,False,False,0,TSPulse,2000-04-01_2000-10-01
+18,76,73,76,3,id_283 id_153 id_545,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+19,77,73,77,3,episode:8 id_82 id_365,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+20,78,74,78,3,id_547 id_365 id_194,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+21,79,74,79,3,id_525 episode:17 episode:10,,False,False,0,TSPulse,2000-04-01_2000-10-01
+22,80,75,80,3,id_397 id_71 id_525,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+23,81,76,81,3,episode:9 id_533 id_194,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+24,81,76,81,3,id_525 id_630 id_71,,False,False,0,TSPulse,2000-04-01_2000-10-01
+25,82,77,82,3,id_525 id_263 id_71,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+26,83,78,83,3,id_263 episode:24 id_122,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+27,84,79,84,3,episode:6 episode:1 id_263,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+28,84,79,84,3,episode:1 episode:6 id_525,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+29,84,79,84,3,episode:11 id_61 id_365,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+30,85,80,85,3,id_263 episode:24 episode:6,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+31,86,81,86,3,episode:1 id_537 id_525,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+32,87,82,87,3,id_71 episode:21 episode:17,,False,False,0,TSPulse,2000-04-01_2000-10-01
+33,87,82,87,3,id_164 id_537 episode:8,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+34,87,82,87,3,id_537 id_164 id_630,,False,False,0,TSPulse,2000-04-01_2000-10-01
+35,87,82,87,3,id_537 id_525 id_122,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+36,87,82,87,3,episode:29 id_263 episode:4,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+37,87,82,87,3,id_525 id_71 id_537,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+38,87,82,87,3,id_537 episode:28 id_525,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+39,88,83,88,3,id_71 episode:21 id_525,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+40,88,83,88,3,id_547 id_52 id_194,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+41,88,83,88,3,episode:22 episode:24 id_397,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+42,89,84,89,3,id_537 episode:11 episode:28,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+43,90,85,90,3,episode:41 id_71 episode:24,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+44,91,86,91,3,id_525 episode:42 id_355,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+45,91,86,91,3,episode:21 episode:17 id_630,,False,False,0,TSPulse,2000-04-01_2000-10-01
+46,91,86,91,3,episode:24 episode:41 id_630,,False,False,0,TSPulse,2000-04-01_2000-10-01
+47,91,86,91,3,id_525 id_52 id_536,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+48,92,87,92,3,episode:28 episode:10 episode:11,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+49,92,87,92,3,episode:21 id_61 id_355,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+50,92,87,92,3,id_71 episode:8 episode:19,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+51,93,88,93,3,id_630 id_92 episode:17,,False,False,0,TSPulse,2000-04-01_2000-10-01
+52,94,89,94,3,episode:50 id_82 episode:3,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+53,95,90,95,3,episode:13 id_546 episode:3,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+54,95,90,95,3,episode:41 episode:13 episode:42,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+55,95,90,95,3,episode:11 id_61 episode:50,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+56,95,90,95,3,id_355 id_61 episode:21,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+57,95,90,95,3,episode:11 episode:18 id_61,,False,False,0,TSPulse,2000-04-01_2000-10-01
+58,95,90,95,3,episode:18 episode:49 id_153,,False,False,0,TSPulse,2000-04-01_2000-10-01
+59,95,90,95,3,episode:29 episode:4 id_71,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+60,95,90,95,3,id_525 episode:16 episode:30,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+61,95,90,95,3,episode:13 id_164 id_92,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+62,95,90,95,3,episode:8 id_315 id_452,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+63,96,91,96,3,episode:50 id_92 episode:13,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+64,97,92,97,3,episode:13 id_525 id_355,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+65,97,92,97,3,episode:8 episode:61 episode:12,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+66,97,92,97,3,id_315 episode:3 id_82,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+67,97,92,97,3,episode:50 id_52 id_365,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+68,97,92,97,3,id_82 id_550 id_92,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+69,97,92,97,3,episode:49 id_636 id_92,,False,False,0,TSPulse,2000-04-01_2000-10-01
+70,97,92,97,3,id_452 id_283 episode:8,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+71,97,92,97,3,episode:19 episode:3 id_82,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+72,97,92,97,3,id_82 episode:19 id_365,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+73,97,92,97,3,episode:62 id_630 id_92,,False,False,0,TSPulse,2000-04-01_2000-10-01
+74,97,92,97,3,episode:37 episode:13 episode:30,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+75,97,92,97,3,id_164 episode:8 id_335,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+76,97,92,97,3,id_537 id_164 id_540,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+77,97,92,97,3,episode:21 id_441 episode:24,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+78,97,92,97,3,episode:19 episode:49 episode:8,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+79,97,92,97,3,id_92 episode:49 episode:8,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+80,97,92,97,3,id_164 id_335 episode:8,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+81,97,92,97,3,id_164 episode:13 id_42,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+82,97,92,97,3,id_613 id_345 id_52,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+83,97,92,97,3,id_92 episode:49 id_194,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+84,98,92,98,3,episode:6 id_164 episode:1,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+85,98,92,98,3,id_536 id_102 id_82,episode:82,True,False,0,TSPulse,2000-04-01_2000-10-01
+86,99,93,99,3,id_559 id_551 episode:61,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+87,100,94,100,3,id_559 id_560 id_551,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+88,101,94,101,3,episode:24 episode:6 id_263,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+89,102,95,102,3,episode:49 id_102 id_506,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+90,103,96,103,3,id_532 id_533 id_534,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+91,104,97,104,3,episode:9 episode:23 id_533,episode:82,True,False,0,TSPulse,2000-04-01_2000-10-01
+92,105,98,105,3,id_559 episode:86 id_586,,False,False,0,TSPulse,2000-04-01_2000-10-01
+93,106,99,106,3,id_539 id_397 episode:10,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+94,107,100,107,3,id_102 id_82 episode:3,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+95,108,101,108,3,episode:51 id_82 episode:50,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+96,108,101,108,3,id_82 id_452 episode:3,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+97,108,101,108,3,episode:21 episode:50 episode:10,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+98,108,101,108,3,episode:62 episode:19 episode:13,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+99,109,102,109,3,episode:28 id_365 episode:20,,False,False,0,TSPulse,2000-04-01_2000-10-01
+100,110,103,110,3,episode:98 id_365 episode:18,,False,False,0,TSPulse,2000-04-01_2000-10-01
+101,110,103,110,3,id_164 id_283 episode:8,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+102,110,103,110,3,episode:21 episode:42 id_525,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+103,110,103,110,3,id_164 episode:12 id_335,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+104,110,103,110,3,id_345 id_164 id_52,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+105,110,103,110,3,id_525 id_71 episode:50,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+106,110,103,110,3,id_376 id_537 id_630,,False,False,0,TSPulse,2000-04-01_2000-10-01
+107,110,103,110,3,id_283 id_164 id_52,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+108,110,103,110,3,id_617 id_335 id_164,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+109,110,103,110,3,id_547 id_535 id_539,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+110,111,103,111,3,episode:41 id_537 episode:97,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+111,112,104,112,3,id_617 id_283 id_253,episode:20,True,False,0,TSPulse,2000-04-01_2000-10-01
+112,113,104,113,3,id_559 id_560 episode:16,episode:86,True,False,0,TSPulse,2000-04-01_2000-10-01
+113,114,105,114,3,id_525 episode:42 episode:109,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+114,115,105,115,3,episode:9 id_194 id_536,episode:108,True,False,0,TSPulse,2000-04-01_2000-10-01
+115,116,105,116,3,episode:16 id_408 id_61,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+116,117,106,117,3,episode:97 episode:19 id_537,episode:17,True,False,0,TSPulse,2000-04-01_2000-10-01
+117,118,107,118,3,episode:3 id_82 id_535,id_636,True,False,0,TSPulse,2000-04-01_2000-10-01
+118,119,107,119,3,episode:112 id_71 id_525,,False,False,0,TSPulse,2000-04-01_2000-10-01
+119,120,107,120,3,id_534 episode:3 episode:116,,False,False,0,TSPulse,2000-04-01_2000-10-01
+120,121,108,121,3,episode:87 id_71 episode:112,,False,False,0,TSPulse,2000-04-01_2000-10-01
+121,122,109,122,3,episode:118 id_142 id_365,episode:18,True,False,0,TSPulse,2000-04-01_2000-10-01
+122,123,110,123,3,id_194 id_536 episode:20,,False,False,0,TSPulse,2000-04-01_2000-10-01
+123,124,111,124,3,episode:116 id_536 id_164,,False,False,0,TSPulse,2000-04-01_2000-10-01
+124,124,111,124,3,id_52 episode:116 id_345,,False,False,0,TSPulse,2000-04-01_2000-10-01
+125,125,112,125,3,id_61 episode:97 episode:11,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+126,126,113,126,3,episode:112 id_243 episode:16,,False,False,0,TSPulse,2000-04-01_2000-10-01
+127,127,114,127,3,id_532 episode:123 id_533,episode:116,True,False,0,TSPulse,2000-04-01_2000-10-01
+128,128,114,128,3,episode:18 episode:8 id_283,,False,False,0,TSPulse,2000-04-01_2000-10-01
+129,129,114,129,3,episode:118 id_142 episode:126,,False,False,0,TSPulse,2000-04-01_2000-10-01
+130,130,115,130,3,id_345 id_315 id_102,episode:127,True,False,0,TSPulse,2000-04-01_2000-10-01
+131,131,115,131,3,episode:118 episode:115 episode:124,episode:127,True,False,0,TSPulse,2000-04-01_2000-10-01
+132,132,116,132,3,id_547 episode:121 id_536,episode:82,True,False,0,TSPulse,2000-04-01_2000-10-01
+133,133,117,133,3,id_452 episode:8 episode:116,,False,False,0,TSPulse,2000-04-01_2000-10-01
+134,134,118,134,3,id_164 episode:8 id_283,episode:127,True,False,0,TSPulse,2000-04-01_2000-10-01
+135,135,119,135,3,episode:124 id_355 id_534,episode:112,True,False,0,TSPulse,2000-04-01_2000-10-01
+136,136,120,136,3,episode:128 episode:126 id_142,,False,False,0,TSPulse,2000-04-01_2000-10-01
+137,137,121,137,3,episode:129 episode:110 id_315,,False,False,0,TSPulse,2000-04-01_2000-10-01
+138,138,122,138,3,id_283 episode:127 episode:18,,False,False,0,TSPulse,2000-04-01_2000-10-01
+139,138,122,138,3,episode:88 episode:135 id_586,episode:126,True,False,0,TSPulse,2000-04-01_2000-10-01
+140,139,123,139,3,episode:138 episode:135 episode:88,episode:126,True,False,0,TSPulse,2000-04-01_2000-10-01
+141,140,124,140,3,id_315 episode:127 episode:133,,False,False,0,TSPulse,2000-04-01_2000-10-01
+142,141,125,141,3,episode:37 id_164 id_614,episode:112,True,False,0,TSPulse,2000-04-01_2000-10-01
+143,141,125,141,3,episode:29 id_122 episode:119,episode:112,True,False,0,TSPulse,2000-04-01_2000-10-01
+144,142,126,142,3,episode:90 episode:9 episode:23,episode:108,True,False,0,TSPulse,2000-04-01_2000-10-01
+145,143,127,143,3,id_533 id_532 episode:143,episode:126,True,False,0,TSPulse,2000-04-01_2000-10-01
+146,144,128,144,3,episode:116 episode:3 id_82,,False,False,0,TSPulse,2000-04-01_2000-10-01
+147,145,129,145,3,id_102 episode:93 episode:131,episode:116,True,False,0,TSPulse,2000-04-01_2000-10-01
+148,146,130,146,3,episode:112 id_122 id_548,,False,False,0,TSPulse,2000-04-01_2000-10-01
+149,146,130,146,3,episode:3 episode:115 id_122,episode:116,True,False,0,TSPulse,2000-04-01_2000-10-01
+150,147,131,147,3,episode:40 episode:22 episode:24,episode:112,True,False,0,TSPulse,2000-04-01_2000-10-01
+151,148,132,148,3,episode:115 episode:62 episode:3,episode:116,True,False,0,TSPulse,2000-04-01_2000-10-01
+152,148,132,148,3,episode:2 episode:140 id_315,episode:127,True,False,0,TSPulse,2000-04-01_2000-10-01
+153,148,132,148,3,id_52 id_42 episode:84,episode:116,True,False,0,TSPulse,2000-04-01_2000-10-01
+154,149,133,149,3,episode:142 episode:4 episode:112,,False,False,0,TSPulse,2000-04-01_2000-10-01
+155,150,134,150,3,episode:37 episode:125 episode:28,episode:117,True,False,0,TSPulse,2000-04-01_2000-10-01
+156,151,135,151,3,episode:115 episode:3 id_82,episode:116,True,False,0,TSPulse,2000-04-01_2000-10-01
+157,152,136,152,3,episode:124 episode:134 id_397,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+158,153,137,153,3,id_614 episode:112 episode:1,,False,False,0,TSPulse,2000-04-01_2000-10-01
+159,154,138,154,3,episode:3 episode:51 id_102,episode:127,True,False,0,TSPulse,2000-04-01_2000-10-01
+160,155,138,155,3,id_534 episode:118 id_533,episode:116,True,False,0,TSPulse,2000-04-01_2000-10-01
+161,156,139,156,3,episode:116 episode:155 episode:145,,False,False,0,TSPulse,2000-04-01_2000-10-01
+162,157,140,157,3,id_560 episode:111 id_559,episode:112,True,False,0,TSPulse,2000-04-01_2000-10-01
+163,158,141,158,3,episode:109 id_365 episode:62,id_630,True,False,0,TSPulse,2000-04-01_2000-10-01
+164,158,141,158,3,episode:118 episode:135 episode:128,episode:126,True,False,0,TSPulse,2000-04-01_2000-10-01
+165,159,142,159,3,id_614 episode:116 id_102,,False,False,0,TSPulse,2000-04-01_2000-10-01
+166,160,143,160,3,episode:145 id_345 episode:116,,False,False,0,TSPulse,2000-04-01_2000-10-01
+0,161,142,161,3,id_23 id_537 id_58,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+1,162,143,162,3,id_20 id_619 id_63,,False,False,0,TSPulse,2000-10-01_2001-04-01
+2,163,144,163,3,id_16 id_48 id_4,id_629,True,False,0,TSPulse,2000-10-01_2001-04-01
+3,164,145,164,3,id_112 id_376 id_548,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+4,165,146,165,3,id_16 id_29 id_3,id_625,True,False,0,TSPulse,2000-10-01_2001-04-01
+5,166,147,166,3,id_21 id_58 id_618,,False,False,0,TSPulse,2000-10-01_2001-04-01
+6,167,148,167,3,id_4 id_582 id_16,id_625,True,False,0,TSPulse,2000-10-01_2001-04-01
+7,168,149,168,3,id_62 id_599 id_643,,False,False,0,TSPulse,2000-10-01_2001-04-01
+8,169,150,169,3,id_263 id_640 id_582,,False,False,0,TSPulse,2000-10-01_2001-04-01
+9,169,150,169,3,id_8 id_3 id_627,,False,False,0,TSPulse,2000-10-01_2001-04-01
+10,169,150,169,3,id_537 id_547 id_630,,False,False,0,TSPulse,2000-10-01_2001-04-01
+11,169,150,169,3,id_164 id_630 id_92,,False,False,0,TSPulse,2000-10-01_2001-04-01
+12,173,154,173,3,episode:11 id_537 id_58,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+13,174,155,174,3,id_610 id_26 id_13,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+14,175,156,175,3,id_625 episode:8 id_582,,False,False,0,TSPulse,2000-10-01_2001-04-01
+15,176,157,176,3,id_23 id_3 episode:4,id_634,True,False,0,TSPulse,2000-10-01_2001-04-01
+16,177,158,177,3,id_1 id_7 id_539,id_625,True,False,0,TSPulse,2000-10-01_2001-04-01
+17,178,159,178,3,episode:4 episode:15 id_627,,False,False,0,TSPulse,2000-10-01_2001-04-01
+18,179,160,179,3,id_629 id_614 id_5,,False,False,0,TSPulse,2000-10-01_2001-04-01
+19,180,161,180,3,id_620 episode:0 id_6,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+20,181,162,181,3,id_51 episode:1 id_525,id_618,True,False,0,TSPulse,2000-10-01_2001-04-01
+21,182,163,182,3,episode:7 id_539 id_15,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+22,183,164,183,3,id_42 id_345 id_51,id_621,True,False,0,TSPulse,2000-10-01_2001-04-01
+23,184,165,184,3,id_618 id_82 id_60,,False,False,0,TSPulse,2000-10-01_2001-04-01
+24,185,166,185,3,id_560 id_566 id_26,id_627,True,False,0,TSPulse,2000-10-01_2001-04-01
+25,186,167,186,3,id_29 episode:17 episode:4,id_627,True,False,0,TSPulse,2000-10-01_2001-04-01
+26,187,168,187,3,id_25 id_525 id_41,id_619,True,False,0,TSPulse,2000-10-01_2001-04-01
+27,188,169,188,3,id_345 id_626 episode:1,,False,False,0,TSPulse,2000-10-01_2001-04-01
+28,189,170,189,3,id_626 episode:27 id_194,,False,False,0,TSPulse,2000-10-01_2001-04-01
+29,190,171,190,3,id_627 id_3 id_604,,False,False,0,TSPulse,2000-10-01_2001-04-01
+30,191,172,191,3,id_82 id_551 id_316,id_641,True,False,0,TSPulse,2000-10-01_2001-04-01
+31,192,173,192,3,episode:30 id_641 id_82,,False,False,0,TSPulse,2000-10-01_2001-04-01
+32,193,174,193,3,id_58 id_102 id_619,,False,False,0,TSPulse,2000-10-01_2001-04-01
+33,194,175,194,3,id_14 id_63 id_64,id_643,True,False,0,TSPulse,2000-10-01_2001-04-01
+34,195,176,195,3,episode:0 id_53 episode:15,id_629,True,False,0,TSPulse,2000-10-01_2001-04-01
+35,196,177,196,3,id_599 id_63 id_60,,False,False,0,TSPulse,2000-10-01_2001-04-01
+36,196,177,196,3,id_283 episode:1 id_547,id_619,True,False,0,TSPulse,2000-10-01_2001-04-01
+37,196,177,196,3,id_618 id_611 id_609,,False,False,0,TSPulse,2000-10-01_2001-04-01
+38,196,177,196,3,id_566 id_560 episode:24,id_627,True,False,0,TSPulse,2000-10-01_2001-04-01
+39,196,177,196,3,id_563 id_564 id_560,id_634,True,False,0,TSPulse,2000-10-01_2001-04-01
+40,196,177,196,3,id_618 id_609 id_585,,False,False,0,TSPulse,2000-10-01_2001-04-01
+41,196,177,196,3,episode:11 id_397 id_13,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+42,196,177,196,3,id_616 id_474 id_61,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+43,204,177,204,3,episode:41 episode:35 id_355,,False,False,0,TSPulse,2000-10-01_2001-04-01
+44,205,177,205,3,id_24 id_632 id_626,,False,False,0,TSPulse,2000-10-01_2001-04-01
+45,206,178,206,3,id_604 id_21 id_61,id_618,True,False,0,TSPulse,2000-10-01_2001-04-01
+46,207,179,207,3,id_283 id_452 id_607,id_640,True,False,0,TSPulse,2000-10-01_2001-04-01
+47,208,180,208,3,id_63 id_628 id_52,,False,False,0,TSPulse,2000-10-01_2001-04-01
+48,209,181,209,3,id_47 id_91 id_586,id_634,True,False,0,TSPulse,2000-10-01_2001-04-01
+49,210,182,210,3,episode:48 id_47 id_463,episode:41,True,False,0,TSPulse,2000-10-01_2001-04-01
+50,211,183,211,3,episode:3 id_164 id_585,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+51,212,184,212,3,id_441 id_355 id_616,episode:43,True,False,0,TSPulse,2000-10-01_2001-04-01
+52,212,184,212,3,id_52 id_618 id_51,,False,False,0,TSPulse,2000-10-01_2001-04-01
+53,212,184,212,3,id_582 id_16 episode:50,id_625,True,False,0,TSPulse,2000-10-01_2001-04-01
+54,212,184,212,3,episode:47 id_43 id_617,id_624,True,False,0,TSPulse,2000-10-01_2001-04-01
+55,213,185,213,3,id_630 id_620 id_618,,False,False,0,TSPulse,2000-10-01_2001-04-01
+56,214,186,214,3,id_7 id_1 id_632,,False,False,0,TSPulse,2000-10-01_2001-04-01
+57,215,187,215,3,id_604 id_607 id_525,id_630,True,False,0,TSPulse,2000-10-01_2001-04-01
+58,216,188,216,3,id_540 id_606 id_13,id_640,True,False,0,TSPulse,2000-10-01_2001-04-01
+59,217,189,217,3,id_641 episode:31 id_621,,False,False,0,TSPulse,2000-10-01_2001-04-01
+60,218,190,218,3,episode:1 id_20 id_547,id_621,True,False,0,TSPulse,2000-10-01_2001-04-01
+61,219,191,219,3,id_614 id_102 id_540,id_641,True,False,0,TSPulse,2000-10-01_2001-04-01
+62,220,192,220,3,id_641 id_92 id_621,,False,False,0,TSPulse,2000-10-01_2001-04-01
+63,221,193,221,3,episode:62 id_92 id_102,id_626,True,False,0,TSPulse,2000-10-01_2001-04-01
+64,222,194,222,3,episode:20 id_51 id_82,id_60,True,False,0,TSPulse,2000-10-01_2001-04-01
+65,223,195,223,3,id_539 id_397 episode:21,id_625,True,False,0,TSPulse,2000-10-01_2001-04-01
+66,224,196,224,3,id_164 id_335 id_63,id_624,True,False,0,TSPulse,2000-10-01_2001-04-01
+67,225,197,225,3,episode:47 id_63 episode:50,id_60,True,False,0,TSPulse,2000-10-01_2001-04-01
+68,226,198,226,3,episode:66 id_283 id_164,id_624,True,False,0,TSPulse,2000-10-01_2001-04-01
+69,227,199,227,3,id_82 episode:31 id_641,,False,False,0,TSPulse,2000-10-01_2001-04-01
+70,228,200,228,3,id_20 id_621 id_452,,False,False,0,TSPulse,2000-10-01_2001-04-01
+0,223,198,223,3,id_1 id_85 id_7,id_605,True,False,0,TSPulse,2001-04-01_2001-10-01
+1,224,199,224,3,id_628 id_606 id_283,,False,False,0,TSPulse,2001-04-01_2001-10-01
+2,225,200,225,3,id_123 episode:1 id_553,id_624,True,False,0,TSPulse,2001-04-01_2001-10-01
+3,226,201,226,3,id_624 id_123 episode:2,,False,False,0,TSPulse,2001-04-01_2001-10-01
+4,227,202,227,3,id_123 id_164 id_109,id_603,True,False,0,TSPulse,2001-04-01_2001-10-01
+5,228,203,228,3,id_550 id_94 id_545,id_618,True,False,0,TSPulse,2001-04-01_2001-10-01
+6,229,204,229,3,id_44 id_64 id_62,id_643,True,False,0,TSPulse,2001-04-01_2001-10-01
+7,230,205,230,3,id_525 id_93 id_83,id_625,True,False,0,TSPulse,2001-04-01_2001-10-01
+8,231,206,231,3,id_585 id_71 id_25,id_602,True,False,0,TSPulse,2001-04-01_2001-10-01
+9,232,207,232,3,id_536 id_554 id_408,id_619,True,False,0,TSPulse,2001-04-01_2001-10-01
+10,233,208,233,3,id_625 id_525 episode:7,,False,False,0,TSPulse,2001-04-01_2001-10-01
+11,234,209,234,3,id_85 episode:0 id_75,id_633,True,False,0,TSPulse,2001-04-01_2001-10-01
+12,235,210,235,3,id_84 id_52 id_345,id_558,True,False,0,TSPulse,2001-04-01_2001-10-01
+13,236,211,236,3,id_84 id_295 id_283,id_628,True,False,0,TSPulse,2001-04-01_2001-10-01
+14,237,212,237,3,id_548 id_102 id_60,,False,False,0,TSPulse,2001-04-01_2001-10-01
+15,237,212,237,3,episode:1 id_70 id_34,id_624,True,False,0,TSPulse,2001-04-01_2001-10-01
+16,238,213,238,3,episode:15 id_153 id_617,id_624,True,False,0,TSPulse,2001-04-01_2001-10-01
+17,239,214,239,3,id_193 id_106 id_47,id_633,True,False,0,TSPulse,2001-04-01_2001-10-01
+18,240,215,240,3,episode:17 id_47 id_193,id_634,True,False,0,TSPulse,2001-04-01_2001-10-01
+19,241,216,241,3,id_596 id_76 id_525,id_625,True,False,0,TSPulse,2001-04-01_2001-10-01
+20,242,217,242,3,episode:1 id_295 id_606,id_641,True,False,0,TSPulse,2001-04-01_2001-10-01
+21,243,218,243,3,id_585 id_295 id_641,,False,False,0,TSPulse,2001-04-01_2001-10-01
+22,244,219,244,3,episode:15 id_70 episode:16,id_628,True,False,0,TSPulse,2001-04-01_2001-10-01
+23,245,220,245,3,id_111 id_87 id_355,id_558,True,False,0,TSPulse,2001-04-01_2001-10-01
+24,246,221,246,3,id_105 id_121 id_102,id_558,True,False,0,TSPulse,2001-04-01_2001-10-01
+25,247,222,247,3,episode:24 episode:12 id_295,id_628,True,False,0,TSPulse,2001-04-01_2001-10-01
+26,248,223,248,3,id_30 id_39 id_142,id_624,True,False,0,TSPulse,2001-04-01_2001-10-01
+27,249,224,249,3,id_558 episode:20 id_545,,False,False,0,TSPulse,2001-04-01_2001-10-01
+28,250,225,250,3,id_599 id_315 id_63,id_628,True,False,0,TSPulse,2001-04-01_2001-10-01
+29,251,226,251,3,id_38 id_532 id_33,id_643,True,False,0,TSPulse,2001-04-01_2001-10-01
+30,252,227,252,3,id_586 id_70 id_548,id_636,True,False,0,TSPulse,2001-04-01_2001-10-01
+31,253,228,253,3,id_105 id_315 episode:13,id_628,True,False,0,TSPulse,2001-04-01_2001-10-01
+32,254,229,254,3,id_71 id_87 id_111,id_618,True,False,0,TSPulse,2001-04-01_2001-10-01
+33,255,230,255,3,id_614 episode:4 id_51,id_618,True,False,0,TSPulse,2001-04-01_2001-10-01
+34,256,231,256,3,id_22 id_30 id_64,id_643,True,False,0,TSPulse,2001-04-01_2001-10-01
+35,257,232,257,3,id_551 episode:32 id_95,id_641,True,False,0,TSPulse,2001-04-01_2001-10-01
+36,258,233,258,3,id_25 id_52 id_408,id_618,True,False,0,TSPulse,2001-04-01_2001-10-01
+37,259,234,259,3,id_164 id_537 id_72,id_630,True,False,0,TSPulse,2001-04-01_2001-10-01
+38,260,235,260,3,id_48 id_315 id_345,id_628,True,False,0,TSPulse,2001-04-01_2001-10-01
+39,261,236,261,3,id_39 episode:26 id_64,id_643,True,False,0,TSPulse,2001-04-01_2001-10-01
+40,262,237,262,3,episode:38 id_48 id_121,id_628,True,False,0,TSPulse,2001-04-01_2001-10-01
+41,263,238,263,3,episode:24 id_121 id_315,id_60,True,False,0,TSPulse,2001-04-01_2001-10-01
+42,264,239,264,3,episode:20 id_295 episode:16,id_624,True,False,0,TSPulse,2001-04-01_2001-10-01
+43,265,240,265,3,id_95 id_94 id_113,id_641,True,False,0,TSPulse,2001-04-01_2001-10-01
+44,266,241,266,3,id_553 id_98 id_629,,False,False,0,TSPulse,2001-04-01_2001-10-01
+45,266,241,266,3,episode:6 id_643 id_62,,False,False,0,TSPulse,2001-04-01_2001-10-01
+46,267,242,267,3,id_599 id_604 id_87,id_60,True,False,0,TSPulse,2001-04-01_2001-10-01
+47,268,243,268,3,id_27 id_71 id_596,id_625,True,False,0,TSPulse,2001-04-01_2001-10-01
+48,269,244,269,3,id_345 id_52 id_613,id_558,True,False,0,TSPulse,2001-04-01_2001-10-01
+49,270,245,270,3,id_604 id_25 id_61,id_630,True,False,0,TSPulse,2001-04-01_2001-10-01
+50,270,245,270,3,id_30 episode:6 id_64,id_643,True,False,0,TSPulse,2001-04-01_2001-10-01
+51,271,246,271,3,id_78 id_16 id_582,id_625,True,False,0,TSPulse,2001-04-01_2001-10-01
+52,272,247,272,3,id_599 id_92 id_63,id_618,True,False,0,TSPulse,2001-04-01_2001-10-01
+53,273,248,273,3,id_283 id_558 id_609,,False,False,0,TSPulse,2001-04-01_2001-10-01
+54,274,249,274,3,episode:51 id_625 id_596,,False,False,0,TSPulse,2001-04-01_2001-10-01
+55,275,250,275,3,id_283 id_84 episode:53,id_626,True,False,0,TSPulse,2001-04-01_2001-10-01
+56,276,251,276,3,episode:15 id_123 id_70,id_630,True,False,0,TSPulse,2001-04-01_2001-10-01
+57,277,252,277,3,id_25 episode:36 id_408,id_558,True,False,0,TSPulse,2001-04-01_2001-10-01
+0,57,57,57,3,id_71 id_551 id_263,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+1,58,58,58,3,id_614 id_537 id_263,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+2,59,59,59,3,id_537 id_92 id_164,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+3,60,60,60,3,id_82 id_365 id_452,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+4,61,61,61,3,id_263 episode:1 id_525,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+5,62,62,62,3,id_537 id_52 id_365,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+6,63,63,63,3,episode:1 id_263 id_164,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+7,64,64,64,3,id_616 id_61 id_92,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+8,64,64,64,3,id_164 id_335 id_283,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+9,65,65,65,3,id_547 id_539 id_506,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+10,66,66,66,3,id_82 episode:3 id_61,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+11,67,67,67,3,id_61 id_92 id_82,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+12,68,68,68,3,episode:8 id_545 id_335,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+13,69,69,69,3,id_537 id_547 id_164,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+14,69,69,69,3,episode:6 episode:1 id_614,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+15,69,69,69,3,id_102 id_52 episode:3,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+16,69,69,69,3,id_525 id_551 id_547,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+17,73,73,73,3,id_92 id_537 episode:11,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+18,73,73,73,3,id_283 id_153 id_545,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+19,73,73,73,3,episode:8 id_82 id_365,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+20,74,74,74,3,id_547 id_365 id_194,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+21,74,74,74,3,id_525 episode:10 episode:11,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+22,75,75,75,3,id_397 id_71 id_525,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+23,76,76,76,3,episode:9 id_533 id_194,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+24,76,76,76,3,id_525 id_71 episode:13,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+25,77,77,77,3,id_525 id_263 id_71,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+26,78,78,78,3,id_263 episode:24 id_122,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+27,79,79,79,3,episode:6 episode:1 id_263,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+28,79,79,79,3,episode:1 episode:6 id_525,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+29,79,79,79,3,episode:11 id_61 id_365,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+30,80,80,80,3,id_263 episode:24 episode:6,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+31,81,81,81,3,episode:1 id_537 id_525,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+32,82,82,82,3,id_71 episode:21 id_365,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+33,82,82,82,3,id_164 id_537 episode:8,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+34,82,82,82,3,id_537 id_164 id_376,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+35,82,82,82,3,id_537 id_525 id_122,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+36,82,82,82,3,episode:29 id_263 episode:4,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+37,82,82,82,3,id_525 id_71 id_537,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+38,82,82,82,3,id_537 episode:28 id_525,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+39,83,83,83,3,id_71 episode:21 id_525,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+40,83,83,83,3,id_547 id_52 id_194,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+41,83,83,83,3,episode:22 episode:24 id_397,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+42,84,84,84,3,id_537 episode:11 episode:28,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+43,85,85,85,3,episode:41 id_71 episode:24,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+44,86,86,86,3,id_525 episode:42 id_355,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+45,86,86,86,3,episode:21 id_92 episode:24,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+46,86,86,86,3,episode:24 episode:41 id_616,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+47,86,86,86,3,id_525 id_52 id_536,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+48,87,87,87,3,episode:28 episode:10 episode:11,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+49,87,87,87,3,episode:21 id_61 id_355,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+50,87,87,87,3,id_71 episode:8 episode:19,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+51,88,88,88,3,id_92 id_71 episode:11,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+52,89,89,89,3,episode:50 id_82 episode:3,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+53,90,90,90,3,episode:13 id_546 episode:3,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+54,90,90,90,3,episode:41 episode:13 episode:42,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+55,90,90,90,3,episode:11 id_61 episode:50,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+56,90,90,90,3,id_355 id_61 episode:21,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+57,90,90,90,3,episode:11 id_61 id_430,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+58,90,90,90,3,episode:49 id_153 id_52,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+59,90,90,90,3,episode:29 episode:4 id_71,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+60,90,90,90,3,id_525 episode:16 episode:30,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+61,90,90,90,3,episode:13 id_164 id_92,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+62,90,90,90,3,episode:8 id_315 id_452,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+63,91,91,91,3,episode:50 id_92 episode:13,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+64,92,92,92,3,episode:13 id_525 id_355,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+65,92,92,92,3,episode:8 episode:61 episode:12,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+66,92,92,92,3,id_315 episode:3 id_82,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+67,92,92,92,3,episode:50 id_52 id_365,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+68,92,92,92,3,id_82 id_550 id_92,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+69,92,92,92,3,episode:49 id_92 id_283,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+70,92,92,92,3,id_452 id_283 episode:8,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+71,92,92,92,3,episode:19 episode:3 id_82,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+72,92,92,92,3,id_82 episode:19 id_365,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+73,92,92,92,3,episode:62 id_92 episode:19,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+74,92,92,92,3,episode:37 episode:13 episode:30,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+75,92,92,92,3,id_164 episode:8 id_335,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+76,92,92,92,3,id_537 id_164 id_540,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+77,92,92,92,3,episode:21 id_441 episode:24,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+78,92,92,92,3,episode:19 episode:49 episode:8,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+79,92,92,92,3,id_92 episode:49 episode:8,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+80,92,92,92,3,id_164 id_335 episode:8,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+81,92,92,92,3,id_164 episode:13 id_42,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+82,92,92,92,3,id_613 id_345 id_52,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+83,92,92,92,3,id_92 episode:49 id_194,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+84,92,92,92,3,episode:6 id_164 episode:1,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+85,92,92,92,3,id_536 id_102 id_82,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+86,93,93,93,3,id_559 id_551 episode:61,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+87,94,94,94,3,id_559 id_560 id_551,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+88,94,94,94,3,episode:24 episode:6 id_263,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+89,95,95,95,3,episode:49 id_102 id_506,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+90,96,96,96,3,id_532 id_533 id_534,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+91,97,97,97,3,episode:9 episode:23 id_533,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+92,98,98,98,3,id_559 id_586 id_560,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+93,99,99,99,3,id_539 id_397 episode:10,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+94,100,100,100,3,id_102 id_82 episode:3,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+95,101,101,101,3,episode:51 id_82 episode:50,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+96,101,101,101,3,id_82 id_452 episode:3,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+97,101,101,101,3,episode:21 episode:50 episode:10,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+98,101,101,101,3,episode:62 episode:19 episode:13,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+99,102,102,102,3,episode:28 id_365 episode:16,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+100,103,103,103,3,episode:98 id_365 episode:28,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+101,103,103,103,3,id_164 id_283 episode:8,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+102,103,103,103,3,episode:21 episode:42 id_525,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+103,103,103,103,3,id_164 episode:12 id_335,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+104,103,103,103,3,id_345 id_164 id_52,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+105,103,103,103,3,id_525 id_71 episode:50,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+106,103,103,103,3,id_376 id_537 episode:13,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+107,103,103,103,3,id_283 id_164 id_52,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+108,103,103,103,3,id_617 id_335 id_164,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+109,103,103,103,3,id_547 id_535 id_539,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+110,103,103,103,3,episode:41 id_537 episode:97,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+111,104,104,104,3,id_617 id_283 id_253,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+112,104,104,104,3,id_559 id_560 episode:16,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+113,105,105,105,3,id_525 episode:42 episode:109,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+114,105,105,105,3,episode:9 id_194 id_536,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+115,105,105,105,3,episode:16 id_408 id_61,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+116,106,106,106,3,episode:97 episode:19 id_537,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+117,107,107,107,3,episode:3 id_82 id_535,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+118,107,107,107,3,id_71 id_525 episode:13,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+119,107,107,107,3,id_534 episode:3 episode:115,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+120,108,108,108,3,episode:87 id_71 episode:62,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+121,109,109,109,3,episode:118 id_142 id_365,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+122,110,110,110,3,id_194 id_536 id_547,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+123,111,111,111,3,id_536 id_164 episode:3,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+124,111,111,111,3,id_52 id_345 id_536,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+125,112,112,112,3,id_61 episode:97 episode:11,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+126,113,113,113,3,id_243 episode:16 episode:4,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+127,114,114,114,3,id_532 episode:123 id_533,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+128,114,114,114,3,episode:8 id_283 id_463,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+129,114,114,114,3,episode:118 id_142 episode:61,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+130,115,115,115,3,id_345 id_315 id_102,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+131,115,115,115,3,episode:118 episode:115 episode:124,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+132,116,116,116,3,id_547 episode:121 id_536,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+133,117,117,117,3,id_452 episode:8 episode:85,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+134,118,118,118,3,id_164 episode:8 id_283,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+135,119,119,119,3,episode:124 id_355 id_534,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+136,120,120,120,3,episode:128 id_142 episode:61,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+137,121,121,121,3,id_315 episode:61 id_345,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+138,122,122,122,3,id_283 id_153 id_52,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+139,122,122,122,3,episode:88 episode:135 id_586,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+140,123,123,123,3,episode:138 episode:135 episode:88,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+141,124,124,124,3,id_315 episode:133 episode:61,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+142,125,125,125,3,episode:37 id_164 id_614,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+143,125,125,125,3,episode:29 id_122 episode:119,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+144,126,126,126,3,episode:90 episode:9 episode:23,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+145,127,127,127,3,id_533 id_532 episode:143,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+146,128,128,128,3,episode:3 id_82 id_345,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+147,129,129,129,3,id_102 episode:93 episode:131,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+148,130,130,130,3,id_122 id_548 episode:87,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+149,130,130,130,3,episode:3 episode:115 id_122,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+150,131,131,131,3,episode:40 episode:22 episode:24,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+151,132,132,132,3,episode:115 episode:62 episode:3,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+152,132,132,132,3,episode:2 episode:140 id_315,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+153,132,132,132,3,id_52 id_42 episode:84,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+154,133,133,133,3,episode:142 episode:4 episode:6,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+155,134,134,134,3,episode:37 episode:125 episode:28,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+156,135,135,135,3,episode:115 episode:3 id_82,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+157,136,136,136,3,episode:124 episode:134 id_397,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+158,137,137,137,3,id_614 episode:1 id_263,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+159,138,138,138,3,episode:3 episode:51 id_102,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+160,138,138,138,3,id_534 episode:118 id_533,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+161,139,139,139,3,episode:155 episode:145 episode:115,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+162,140,140,140,3,id_560 episode:111 id_559,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+163,141,141,141,3,episode:109 id_365 episode:62,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+164,141,141,141,3,episode:118 episode:135 episode:128,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+165,142,142,142,3,id_614 id_102 episode:155,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+166,143,143,143,3,episode:145 id_345 id_365,,True,True,0,"TSPulse, only normals",2000-04-01_2000-10-01
+0,142,142,142,3,id_23 id_537 id_58,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+1,143,143,143,3,id_20 id_63 id_53,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+2,144,144,144,3,id_16 id_48 id_4,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+3,145,145,145,3,id_112 id_376 id_548,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+4,146,146,146,3,id_16 id_29 id_3,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+5,147,147,147,3,id_21 id_58 id_607,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+6,148,148,148,3,id_4 id_582 id_16,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+7,149,149,149,3,id_62 id_599 id_541,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+8,150,150,150,3,id_263 id_582 id_552,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+9,150,150,150,3,id_8 id_3 id_582,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+10,150,150,150,3,id_537 id_547 id_585,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+11,150,150,150,3,id_164 id_92 id_316,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+12,154,154,154,3,episode:11 id_537 id_58,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+13,155,155,155,3,id_610 id_26 id_13,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+14,156,156,156,3,episode:8 id_582 id_263,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+15,157,157,157,3,id_23 id_3 episode:4,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+16,158,158,158,3,id_1 id_7 id_539,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+17,159,159,159,3,episode:4 episode:15 id_3,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+18,160,160,160,3,id_614 id_5 id_525,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+19,161,161,161,3,id_620 episode:0 id_6,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+20,162,162,162,3,id_51 episode:1 id_525,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+21,163,163,163,3,episode:7 id_539 id_15,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+22,164,164,164,3,id_42 id_345 id_51,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+23,165,165,165,3,id_82 id_52 id_42,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+24,166,166,166,3,id_560 id_566 id_26,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+25,167,167,167,3,id_29 episode:17 episode:4,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+26,168,168,168,3,id_25 id_525 id_41,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+27,169,169,169,3,id_345 episode:1 id_102,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+28,170,170,170,3,episode:27 id_194 id_547,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+29,171,171,171,3,id_3 id_604 id_8,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+30,172,172,172,3,id_82 id_551 id_316,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+31,173,173,173,3,episode:30 id_82 id_27,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+32,174,174,174,3,id_58 id_102 id_194,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+33,175,175,175,3,id_14 id_63 id_64,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+34,176,176,176,3,episode:0 id_53 episode:15,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+35,177,177,177,3,id_599 id_63 id_61,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+36,177,177,177,3,id_283 episode:1 id_547,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+37,177,177,177,3,id_611 id_609 id_5,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+38,177,177,177,3,id_566 id_560 episode:24,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+39,177,177,177,3,id_563 id_564 id_560,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+40,177,177,177,3,id_609 id_585 id_430,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+41,177,177,177,3,episode:11 id_397 id_13,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+42,177,177,177,3,id_616 id_474 id_61,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+43,177,177,177,3,id_355 id_441 id_315,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+44,177,177,177,3,id_24 id_64 id_57,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+45,178,178,178,3,id_604 id_21 id_61,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+46,179,179,179,3,id_283 id_452 id_607,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+47,180,180,180,3,id_63 id_52 id_548,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+48,181,181,181,3,id_47 id_91 id_586,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+49,182,182,182,3,episode:48 id_47 id_463,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+50,183,183,183,3,episode:3 id_164 id_585,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+51,184,184,184,3,id_441 id_355 id_616,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+52,184,184,184,3,id_52 id_51 episode:20,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+53,184,184,184,3,id_582 id_16 episode:50,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+54,184,184,184,3,episode:47 id_43 id_617,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+55,185,185,185,3,id_620 id_537 id_376,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+56,186,186,186,3,id_7 id_1 id_55,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+57,187,187,187,3,id_604 id_607 id_525,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+58,188,188,188,3,id_540 id_606 id_13,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+59,189,189,189,3,episode:31 id_82 episode:27,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+60,190,190,190,3,episode:1 id_20 id_547,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+61,191,191,191,3,id_614 id_102 id_540,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+62,192,192,192,3,id_92 episode:59 id_452,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+63,193,193,193,3,episode:62 id_92 id_102,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+64,194,194,194,3,episode:20 id_51 id_82,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+65,195,195,195,3,id_539 id_397 episode:21,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+66,196,196,196,3,id_164 id_335 id_63,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+67,197,197,197,3,episode:47 id_63 episode:50,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+68,198,198,198,3,episode:66 id_283 id_164,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+69,199,199,199,3,id_82 episode:31 id_53,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+70,200,200,200,3,id_20 id_452 id_82,,True,True,0,"TSPulse, only normals",2000-10-01_2001-04-01
+0,198,198,198,3,id_1 id_85 id_7,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+1,199,199,199,3,id_606 id_283 id_545,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+2,200,200,200,3,id_123 episode:1 id_553,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+3,201,201,201,3,id_123 episode:2 id_14,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+4,202,202,202,3,id_123 id_164 id_109,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+5,203,203,203,3,id_550 id_94 id_545,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+6,204,204,204,3,id_44 id_64 id_62,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+7,205,205,205,3,id_525 id_93 id_83,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+8,206,206,206,3,id_585 id_71 id_25,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+9,207,207,207,3,id_536 id_554 id_408,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+10,208,208,208,3,id_525 episode:7 id_93,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+11,209,209,209,3,id_85 episode:0 id_75,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+12,210,210,210,3,id_84 id_52 id_345,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+13,211,211,211,3,id_84 id_295 id_283,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+14,212,212,212,3,id_548 id_102 id_52,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+15,212,212,212,3,episode:1 id_70 id_34,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+16,213,213,213,3,episode:15 id_153 id_617,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+17,214,214,214,3,id_193 id_106 id_47,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+18,215,215,215,3,episode:17 id_47 id_193,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+19,216,216,216,3,id_596 id_76 id_525,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+20,217,217,217,3,episode:1 id_295 id_606,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+21,218,218,218,3,id_585 id_295 id_164,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+22,219,219,219,3,episode:15 id_70 episode:16,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+23,220,220,220,3,id_111 id_87 id_355,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+24,221,221,221,3,id_105 id_121 id_102,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+25,222,222,222,3,episode:24 episode:12 id_295,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+26,223,223,223,3,id_30 id_39 id_142,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+27,224,224,224,3,episode:20 id_545 episode:25,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+28,225,225,225,3,id_599 id_315 id_63,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+29,226,226,226,3,id_38 id_532 id_33,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+30,227,227,227,3,id_586 id_70 id_548,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+31,228,228,228,3,id_105 id_315 episode:13,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+32,229,229,229,3,id_71 id_87 id_111,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+33,230,230,230,3,id_614 episode:4 id_51,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+34,231,231,231,3,id_22 id_30 id_64,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+35,232,232,232,3,id_551 episode:32 id_95,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+36,233,233,233,3,id_25 id_52 id_408,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+37,234,234,234,3,id_164 id_537 id_72,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+38,235,235,235,3,id_48 id_315 id_345,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+39,236,236,236,3,id_39 episode:26 id_64,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+40,237,237,237,3,episode:38 id_48 id_121,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+41,238,238,238,3,episode:24 id_121 id_315,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+42,239,239,239,3,episode:20 id_295 episode:16,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+43,240,240,240,3,id_95 id_94 id_113,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+44,241,241,241,3,id_553 id_98 id_77,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+45,241,241,241,3,episode:6 id_62 id_64,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+46,242,242,242,3,id_599 id_604 id_87,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+47,243,243,243,3,id_27 id_71 id_596,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+48,244,244,244,3,id_345 id_52 id_613,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+49,245,245,245,3,id_604 id_25 id_61,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+50,245,245,245,3,id_30 episode:6 id_64,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+51,246,246,246,3,id_78 id_16 id_582,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+52,247,247,247,3,id_599 id_92 id_63,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+53,248,248,248,3,id_283 id_609 id_153,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+54,249,249,249,3,episode:51 id_596 id_582,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+55,250,250,250,3,id_283 id_84 episode:53,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+56,251,251,251,3,episode:15 id_123 id_70,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+57,252,252,252,3,id_25 episode:36 id_408,,True,True,0,"TSPulse, only normals",2001-04-01_2001-10-01
+0,59,57,59,3,id_345 id_550 id_452,id_630,True,False,0,A,2000-04-01_2000-10-01
+1,60,58,60,3,id_315 id_283 id_545,id_630,True,False,0,A,2000-04-01_2000-10-01
+2,61,59,61,3,id_540 id_546 id_560,id_630,True,False,0,A,2000-04-01_2000-10-01
+3,62,60,62,3,id_547 id_263 id_315,id_630,True,False,0,A,2000-04-01_2000-10-01
+4,63,61,63,3,id_532 id_82 id_614,id_630,True,False,0,A,2000-04-01_2000-10-01
+5,64,62,64,3,episode:4 id_532 id_613,id_630,True,False,0,A,2000-04-01_2000-10-01
+6,65,63,65,3,id_474 id_616 id_253,id_630,True,False,0,A,2000-04-01_2000-10-01
+7,66,64,66,3,id_616 id_295 id_283,id_630,True,False,0,A,2000-04-01_2000-10-01
+8,66,64,66,3,id_441 id_61 id_335,id_630,True,False,0,A,2000-04-01_2000-10-01
+9,67,65,67,3,id_345 id_376 id_102,id_630,True,False,0,A,2000-04-01_2000-10-01
+10,68,66,68,3,id_42 id_617 episode:6,id_630,True,False,0,A,2000-04-01_2000-10-01
+11,69,67,69,3,episode:10 id_295 id_546,id_630,True,False,0,A,2000-04-01_2000-10-01
+12,70,68,70,3,episode:10 id_42 id_82,id_630,True,False,0,A,2000-04-01_2000-10-01
+13,71,69,71,3,episode:10 id_630 episode:11,,False,False,0,A,2000-04-01_2000-10-01
+14,71,69,71,3,id_630 id_71 episode:12,,False,False,0,A,2000-04-01_2000-10-01
+15,71,69,71,3,episode:10 episode:11 id_42,id_630,True,False,0,A,2000-04-01_2000-10-01
+16,71,69,71,3,episode:11 episode:10 id_295,id_630,True,False,0,A,2000-04-01_2000-10-01
+17,75,73,75,3,episode:14 episode:13 episode:12,id_630,True,False,0,A,2000-04-01_2000-10-01
+18,76,73,76,3,episode:13 episode:15 episode:17,,False,False,0,A,2000-04-01_2000-10-01
+19,77,73,77,3,id_335 id_441 id_545,id_630,True,False,0,A,2000-04-01_2000-10-01
+20,78,74,78,3,episode:19 id_441 id_61,id_630,True,False,0,A,2000-04-01_2000-10-01
+21,79,74,79,3,id_102 id_419 id_376,episode:20,True,False,0,A,2000-04-01_2000-10-01
+22,80,75,80,3,episode:4 id_82 id_614,episode:20,True,False,0,A,2000-04-01_2000-10-01
+23,81,76,81,3,id_539 id_355 id_122,episode:20,True,False,0,A,2000-04-01_2000-10-01
+24,81,76,81,3,id_474 id_355 episode:2,id_630,True,False,0,A,2000-04-01_2000-10-01
+25,82,77,82,3,id_283 id_164 id_630,,False,False,0,A,2000-04-01_2000-10-01
+26,83,78,83,3,episode:24 id_548 id_630,,False,False,0,A,2000-04-01_2000-10-01
+27,84,79,84,3,episode:24 episode:25 episode:8,id_630,True,False,0,A,2000-04-01_2000-10-01
+28,84,79,84,3,episode:24 episode:25 episode:8,id_630,True,False,0,A,2000-04-01_2000-10-01
+29,84,79,84,3,episode:24 episode:25 id_283,id_630,True,False,0,A,2000-04-01_2000-10-01
+30,85,80,85,3,episode:28 episode:24 episode:25,id_630,True,False,0,A,2000-04-01_2000-10-01
+31,86,81,86,3,episode:29 episode:28 episode:24,id_630,True,False,0,A,2000-04-01_2000-10-01
+32,87,82,87,3,episode:29 episode:30 episode:28,id_630,True,False,0,A,2000-04-01_2000-10-01
+33,87,82,87,3,episode:30 episode:29 episode:28,id_630,True,False,0,A,2000-04-01_2000-10-01
+34,87,82,87,3,episode:30 episode:29 episode:28,id_630,True,False,0,A,2000-04-01_2000-10-01
+35,87,82,87,3,episode:30 episode:29 episode:28,id_630,True,False,0,A,2000-04-01_2000-10-01
+36,87,82,87,3,episode:30 episode:29 episode:28,id_630,True,False,0,A,2000-04-01_2000-10-01
+37,87,82,87,3,episode:29 episode:30 episode:28,id_630,True,False,0,A,2000-04-01_2000-10-01
+38,87,82,87,3,episode:30 episode:28 episode:29,id_630,True,False,0,A,2000-04-01_2000-10-01
+39,88,83,88,3,episode:37 episode:30 episode:29,id_630,True,False,0,A,2000-04-01_2000-10-01
+40,88,83,88,3,id_61 episode:21 id_547,episode:20,True,False,0,A,2000-04-01_2000-10-01
+41,88,83,88,3,id_539 id_397 id_335,episode:20,True,False,0,A,2000-04-01_2000-10-01
+42,89,84,89,3,id_540 episode:2 id_560,id_630,True,False,0,A,2000-04-01_2000-10-01
+43,90,85,90,3,episode:41 id_540 episode:2,id_630,True,False,0,A,2000-04-01_2000-10-01
+44,91,86,91,3,id_283 id_630 id_545,,False,False,0,A,2000-04-01_2000-10-01
+45,91,86,91,3,id_630 id_419 id_112,,False,False,0,A,2000-04-01_2000-10-01
+46,91,86,91,3,id_283 id_164 id_92,id_630,True,False,0,A,2000-04-01_2000-10-01
+47,91,86,91,3,id_61 id_82 id_194,episode:20,True,False,0,A,2000-04-01_2000-10-01
+48,92,87,92,3,id_61 id_547 id_315,id_630,True,False,0,A,2000-04-01_2000-10-01
+49,92,87,92,3,id_547 id_545 id_61,id_630,True,False,0,A,2000-04-01_2000-10-01
+50,92,87,92,3,id_52 episode:19 episode:20,,False,False,0,A,2000-04-01_2000-10-01
+51,93,88,93,3,episode:49 id_52 episode:19,episode:20,True,False,0,A,2000-04-01_2000-10-01
+52,94,89,94,3,episode:50 episode:49 id_52,episode:20,True,False,0,A,2000-04-01_2000-10-01
+53,95,90,95,3,id_315 id_547 id_283,id_630,True,False,0,A,2000-04-01_2000-10-01
+54,95,90,95,3,id_547 id_61 id_616,episode:20,True,False,0,A,2000-04-01_2000-10-01
+55,95,90,95,3,id_525 id_102 id_376,id_630,True,False,0,A,2000-04-01_2000-10-01
+56,95,90,95,3,id_525 id_102 id_376,id_630,True,False,0,A,2000-04-01_2000-10-01
+57,95,90,95,3,id_102 id_525 id_365,id_630,True,False,0,A,2000-04-01_2000-10-01
+58,95,90,95,3,id_525 id_365 id_376,id_630,True,False,0,A,2000-04-01_2000-10-01
+59,95,90,95,3,id_92 id_283 episode:19,episode:20,True,False,0,A,2000-04-01_2000-10-01
+60,95,90,95,3,id_525 id_194 id_630,,False,False,0,A,2000-04-01_2000-10-01
+61,95,90,95,3,id_550 id_283 id_92,episode:20,True,False,0,A,2000-04-01_2000-10-01
+62,95,90,95,3,id_550 id_315 id_92,episode:20,True,False,0,A,2000-04-01_2000-10-01
+63,96,91,96,3,id_525 id_42 id_194,id_630,True,False,0,A,2000-04-01_2000-10-01
+64,97,92,97,3,id_102 id_525 episode:21,episode:20,True,False,0,A,2000-04-01_2000-10-01
+65,97,92,97,3,episode:61 id_547 id_315,episode:20,True,False,0,A,2000-04-01_2000-10-01
+66,97,92,97,3,episode:61 id_547 id_61,episode:20,True,False,0,A,2000-04-01_2000-10-01
+67,97,92,97,3,id_525 id_452 id_102,id_630,True,False,0,A,2000-04-01_2000-10-01
+68,97,92,97,3,id_525 id_365 id_102,id_630,True,False,0,A,2000-04-01_2000-10-01
+69,97,92,97,3,episode:61 id_547 id_315,episode:20,True,False,0,A,2000-04-01_2000-10-01
+70,97,92,97,3,episode:61 id_315 id_61,episode:20,True,False,0,A,2000-04-01_2000-10-01
+71,97,92,97,3,id_61 episode:61 id_315,episode:20,True,False,0,A,2000-04-01_2000-10-01
+72,97,92,97,3,id_82 id_194 episode:20,,False,False,0,A,2000-04-01_2000-10-01
+73,97,92,97,3,episode:21 id_525 id_82,episode:20,True,False,0,A,2000-04-01_2000-10-01
+74,97,92,97,3,episode:21 id_102 id_525,episode:20,True,False,0,A,2000-04-01_2000-10-01
+75,97,92,97,3,episode:20 episode:21 id_61,,False,False,0,A,2000-04-01_2000-10-01
+76,97,92,97,3,id_61 episode:61 id_545,episode:20,True,False,0,A,2000-04-01_2000-10-01
+77,97,92,97,3,episode:21 id_102 id_525,episode:20,True,False,0,A,2000-04-01_2000-10-01
+78,97,92,97,3,episode:21 id_525 id_102,episode:20,True,False,0,A,2000-04-01_2000-10-01
+79,97,92,97,3,id_82 id_194 episode:20,,False,False,0,A,2000-04-01_2000-10-01
+80,97,92,97,3,episode:21 id_525 id_102,episode:20,True,False,0,A,2000-04-01_2000-10-01
+81,97,92,97,3,id_61 episode:61 episode:21,episode:20,True,False,0,A,2000-04-01_2000-10-01
+82,97,92,97,3,id_61 episode:21 episode:61,episode:20,True,False,0,A,2000-04-01_2000-10-01
+83,97,92,97,3,id_614 id_61 episode:61,episode:20,True,False,0,A,2000-04-01_2000-10-01
+84,98,92,98,3,episode:21 episode:82 id_525,,False,False,0,A,2000-04-01_2000-10-01
+85,98,92,98,3,episode:82 id_92 id_550,,False,False,0,A,2000-04-01_2000-10-01
+86,99,93,99,3,id_560 id_546 id_122,episode:82,True,False,0,A,2000-04-01_2000-10-01
+87,100,94,100,3,id_539 id_560 id_34,episode:82,True,False,0,A,2000-04-01_2000-10-01
+88,101,94,101,3,id_551 episode:2 id_540,id_630,True,False,0,A,2000-04-01_2000-10-01
+89,102,95,102,3,episode:87 id_551 episode:2,id_630,True,False,0,A,2000-04-01_2000-10-01
+90,103,96,103,3,id_506 id_34 id_316,episode:20,True,False,0,A,2000-04-01_2000-10-01
+91,104,97,104,3,id_533 id_355 episode:82,,False,False,0,A,2000-04-01_2000-10-01
+92,105,98,105,3,id_419 episode:46 episode:17,,False,False,0,A,2000-04-01_2000-10-01
+93,106,99,106,3,episode:91 episode:46 id_419,episode:20,True,False,0,A,2000-04-01_2000-10-01
+94,107,100,107,3,episode:92 episode:17 episode:18,,False,False,0,A,2000-04-01_2000-10-01
+95,108,101,108,3,id_636 episode:93 id_630,,False,False,0,A,2000-04-01_2000-10-01
+96,108,101,108,3,id_636 episode:93 id_630,,False,False,0,A,2000-04-01_2000-10-01
+97,108,101,108,3,id_636 id_630 episode:93,,False,False,0,A,2000-04-01_2000-10-01
+98,108,101,108,3,episode:93 episode:17 episode:92,,False,False,0,A,2000-04-01_2000-10-01
+99,109,102,109,3,episode:97 episode:93 episode:17,,False,False,0,A,2000-04-01_2000-10-01
+100,110,103,110,3,episode:98 episode:97 episode:93,episode:17,True,False,0,A,2000-04-01_2000-10-01
+101,110,103,110,3,id_636 episode:97 id_630,,False,False,0,A,2000-04-01_2000-10-01
+102,110,103,110,3,id_636 episode:97 episode:98,,False,False,0,A,2000-04-01_2000-10-01
+103,110,103,110,3,id_636 episode:97 episode:98,,False,False,0,A,2000-04-01_2000-10-01
+104,110,103,110,3,id_636 episode:97 episode:98,,False,False,0,A,2000-04-01_2000-10-01
+105,110,103,110,3,episode:97 episode:98 id_636,,False,False,0,A,2000-04-01_2000-10-01
+106,110,103,110,3,id_636 episode:97 id_630,,False,False,0,A,2000-04-01_2000-10-01
+107,110,103,110,3,id_636 id_630 episode:97,,False,False,0,A,2000-04-01_2000-10-01
+108,110,103,110,3,id_636 id_630 episode:97,,False,False,0,A,2000-04-01_2000-10-01
+109,110,103,110,3,episode:22 episode:92 id_263,episode:20,True,False,0,A,2000-04-01_2000-10-01
+110,111,103,111,3,id_153 id_636 episode:50,,False,False,0,A,2000-04-01_2000-10-01
+111,112,104,112,3,id_61 id_545 id_441,episode:82,True,False,0,A,2000-04-01_2000-10-01
+112,113,104,113,3,id_474 id_559 id_551,episode:20,True,False,0,A,2000-04-01_2000-10-01
+113,114,105,114,3,id_316 episode:1 episode:61,episode:20,True,False,0,A,2000-04-01_2000-10-01
+114,115,105,115,3,episode:108 episode:22 episode:4,,False,False,0,A,2000-04-01_2000-10-01
+115,116,105,116,3,episode:2 episode:42 episode:41,episode:17,True,False,0,A,2000-04-01_2000-10-01
+116,117,106,117,3,id_546 id_614 episode:2,episode:20,True,False,0,A,2000-04-01_2000-10-01
+117,118,107,118,3,id_540 episode:2 id_614,episode:82,True,False,0,A,2000-04-01_2000-10-01
+118,119,107,119,3,episode:110 id_545 episode:21,,False,False,0,A,2000-04-01_2000-10-01
+119,120,107,120,3,id_82 id_617 id_539,episode:17,True,False,0,A,2000-04-01_2000-10-01
+120,121,108,121,3,episode:115 id_540 episode:41,episode:116,True,False,0,A,2000-04-01_2000-10-01
+121,122,109,122,3,id_539 id_613 episode:40,episode:116,True,False,0,A,2000-04-01_2000-10-01
+122,123,110,123,3,id_345 id_102 id_194,id_630,True,False,0,A,2000-04-01_2000-10-01
+123,124,111,124,3,episode:110 id_545 id_441,,False,False,0,A,2000-04-01_2000-10-01
+124,124,111,124,3,id_547 id_112 id_92,episode:116,True,False,0,A,2000-04-01_2000-10-01
+125,125,112,125,3,id_122 id_71 id_614,episode:82,True,False,0,A,2000-04-01_2000-10-01
+126,126,113,126,3,episode:4 episode:22 episode:5,episode:113,True,False,0,A,2000-04-01_2000-10-01
+127,127,114,127,3,episode:110 episode:61 id_534,,False,False,0,A,2000-04-01_2000-10-01
+128,128,114,128,3,episode:8 episode:37 episode:117,,False,False,0,A,2000-04-01_2000-10-01
+129,129,114,129,3,id_194 episode:108 episode:121,,False,False,0,A,2000-04-01_2000-10-01
+130,130,115,130,3,id_630 episode:18 id_616,,False,False,0,A,2000-04-01_2000-10-01
+131,131,115,131,3,id_42 episode:128 episode:115,id_630,True,False,0,A,2000-04-01_2000-10-01
+132,132,116,132,3,id_253 id_613 id_474,id_630,True,False,0,A,2000-04-01_2000-10-01
+133,133,117,133,3,id_474 id_560 id_283,episode:117,True,False,0,A,2000-04-01_2000-10-01
+134,134,118,134,3,episode:115 id_614 episode:22,episode:20,True,False,0,A,2000-04-01_2000-10-01
+135,135,119,135,3,id_345 id_102 id_194,episode:126,True,False,0,A,2000-04-01_2000-10-01
+136,136,120,136,3,episode:134 id_345 id_102,episode:126,True,False,0,A,2000-04-01_2000-10-01
+137,137,121,137,3,episode:46 id_153 id_419,episode:20,True,False,0,A,2000-04-01_2000-10-01
+138,138,122,138,3,id_630 id_419 id_616,,False,False,0,A,2000-04-01_2000-10-01
+139,138,122,138,3,episode:120 episode:135 id_243,episode:82,True,False,0,A,2000-04-01_2000-10-01
+140,139,123,139,3,episode:138 episode:120 episode:135,episode:82,True,False,0,A,2000-04-01_2000-10-01
+141,140,124,140,3,episode:41 episode:42 id_614,episode:116,True,False,0,A,2000-04-01_2000-10-01
+142,141,125,141,3,id_616 id_295 id_545,episode:129,True,False,0,A,2000-04-01_2000-10-01
+143,141,125,141,3,episode:19 id_335 id_463,episode:20,True,False,0,A,2000-04-01_2000-10-01
+144,142,126,142,3,id_533 id_613 id_243,episode:116,True,False,0,A,2000-04-01_2000-10-01
+145,143,127,143,3,episode:124 id_122 id_617,episode:18,True,False,0,A,2000-04-01_2000-10-01
+146,144,128,144,3,episode:21 id_419 episode:110,,False,False,0,A,2000-04-01_2000-10-01
+147,145,129,145,3,episode:109 id_52 episode:108,,False,False,0,A,2000-04-01_2000-10-01
+148,146,130,146,3,episode:37 episode:146 episode:30,episode:127,True,False,0,A,2000-04-01_2000-10-01
+149,146,130,146,3,episode:109 episode:146 episode:142,episode:20,True,False,0,A,2000-04-01_2000-10-01
+150,147,131,147,3,episode:146 episode:1 episode:148,episode:108,True,False,0,A,2000-04-01_2000-10-01
+151,148,132,148,3,episode:129 id_630 id_548,,False,False,0,A,2000-04-01_2000-10-01
+152,148,132,148,3,episode:129 id_630 id_548,,False,False,0,A,2000-04-01_2000-10-01
+153,148,132,148,3,id_548 id_630 id_283,,False,False,0,A,2000-04-01_2000-10-01
+154,149,133,149,3,id_52 episode:148 episode:142,episode:20,True,False,0,A,2000-04-01_2000-10-01
+155,150,134,150,3,episode:153 id_52 episode:148,episode:20,True,False,0,A,2000-04-01_2000-10-01
+156,151,135,151,3,episode:136 id_82 id_617,episode:17,True,False,0,A,2000-04-01_2000-10-01
+157,152,136,152,3,episode:124 episode:144 id_122,episode:82,True,False,0,A,2000-04-01_2000-10-01
+158,153,137,153,3,episode:37 id_548 episode:127,,False,False,0,A,2000-04-01_2000-10-01
+159,154,138,154,3,episode:157 episode:127 episode:37,,False,False,0,A,2000-04-01_2000-10-01
+160,155,138,155,3,episode:130 episode:22 id_42,episode:113,True,False,0,A,2000-04-01_2000-10-01
+161,156,139,156,3,episode:119 id_365 episode:115,id_630,True,False,0,A,2000-04-01_2000-10-01
+162,157,140,157,3,episode:84 episode:132 id_164,episode:117,True,False,0,A,2000-04-01_2000-10-01
+163,158,141,158,3,id_525 id_365 id_452,id_630,True,False,0,A,2000-04-01_2000-10-01
+164,158,141,158,3,episode:159 episode:22 episode:118,episode:113,True,False,0,A,2000-04-01_2000-10-01
+165,159,142,159,3,episode:1 episode:121 episode:3,episode:108,True,False,0,A,2000-04-01_2000-10-01
+166,160,143,160,3,episode:136 episode:109 episode:46,episode:20,True,False,0,A,2000-04-01_2000-10-01
+0,161,142,161,3,id_58 id_82 id_617,id_626,True,False,0,A,2000-10-01_2001-04-01
+1,162,143,162,3,episode:0 id_58 id_82,id_626,True,False,0,A,2000-10-01_2001-04-01
+2,163,144,163,3,id_46 id_9 id_619,,False,False,0,A,2000-10-01_2001-04-01
+3,164,145,164,3,episode:1 episode:0 id_82,id_619,True,False,0,A,2000-10-01_2001-04-01
+4,165,146,165,3,id_617 id_42 id_82,id_618,True,False,0,A,2000-10-01_2001-04-01
+5,166,147,166,3,id_194 id_610 id_619,,False,False,0,A,2000-10-01_2001-04-01
+6,167,148,167,3,id_613 id_112 id_430,id_624,True,False,0,A,2000-10-01_2001-04-01
+7,168,149,168,3,id_345 episode:6 id_613,id_630,True,False,0,A,2000-10-01_2001-04-01
+8,169,150,169,3,episode:6 id_613 id_112,id_624,True,False,0,A,2000-10-01_2001-04-01
+9,169,150,169,3,episode:6 id_613 id_112,id_641,True,False,0,A,2000-10-01_2001-04-01
+10,169,150,169,3,id_616 id_630 id_42,,False,False,0,A,2000-10-01_2001-04-01
+11,169,150,169,3,id_56 id_42 id_194,id_630,True,False,0,A,2000-10-01_2001-04-01
+12,173,154,173,3,id_42 episode:11 id_630,,False,False,0,A,2000-10-01_2001-04-01
+13,174,155,174,3,id_630 episode:12 id_42,,False,False,0,A,2000-10-01_2001-04-01
+14,175,156,175,3,episode:1 episode:0 episode:3,id_626,True,False,0,A,2000-10-01_2001-04-01
+15,176,157,176,3,id_355 id_616 id_365,id_641,True,False,0,A,2000-10-01_2001-04-01
+16,177,158,177,3,id_1 id_614 id_28,id_639,True,False,0,A,2000-10-01_2001-04-01
+17,178,159,178,3,id_48 id_27 id_25,id_626,True,False,0,A,2000-10-01_2001-04-01
+18,179,160,179,3,episode:1 episode:0 id_58,id_626,True,False,0,A,2000-10-01_2001-04-01
+19,180,161,180,3,episode:2 id_46 id_9,id_619,True,False,0,A,2000-10-01_2001-04-01
+20,181,162,181,3,id_26 id_29 id_355,id_621,True,False,0,A,2000-10-01_2001-04-01
+21,182,163,182,3,id_243 episode:15 id_355,id_621,True,False,0,A,2000-10-01_2001-04-01
+22,183,164,183,3,id_610 id_619 id_46,,False,False,0,A,2000-10-01_2001-04-01
+23,184,165,184,3,id_46 id_611 id_419,id_624,True,False,0,A,2000-10-01_2001-04-01
+24,185,166,185,3,id_545 id_283 id_624,,False,False,0,A,2000-10-01_2001-04-01
+25,186,167,186,3,id_102 id_611 id_547,id_624,True,False,0,A,2000-10-01_2001-04-01
+26,187,168,187,3,id_82 episode:3 episode:14,id_619,True,False,0,A,2000-10-01_2001-04-01
+27,188,169,188,3,id_544 id_547 id_315,id_624,True,False,0,A,2000-10-01_2001-04-01
+28,189,170,189,3,id_616 id_14 id_621,,False,False,0,A,2000-10-01_2001-04-01
+29,190,171,190,3,id_61 id_546 id_641,,False,False,0,A,2000-10-01_2001-04-01
+30,191,172,191,3,id_463 id_335 id_610,id_619,True,False,0,A,2000-10-01_2001-04-01
+31,192,173,192,3,episode:30 id_463 id_335,id_619,True,False,0,A,2000-10-01_2001-04-01
+32,193,174,193,3,episode:30 episode:31 episode:5,id_619,True,False,0,A,2000-10-01_2001-04-01
+33,194,175,194,3,id_463 id_52 id_397,id_619,True,False,0,A,2000-10-01_2001-04-01
+34,195,176,195,3,episode:6 episode:8 episode:9,id_630,True,False,0,A,2000-10-01_2001-04-01
+35,196,177,196,3,episode:11 episode:10 id_629,,False,False,0,A,2000-10-01_2001-04-01
+36,196,177,196,3,id_112 id_613 id_315,id_624,True,False,0,A,2000-10-01_2001-04-01
+37,196,177,196,3,id_315 id_112 id_92,id_641,True,False,0,A,2000-10-01_2001-04-01
+38,196,177,196,3,episode:24 id_61 id_641,,False,False,0,A,2000-10-01_2001-04-01
+39,196,177,196,3,id_566 episode:24 id_61,id_641,True,False,0,A,2000-10-01_2001-04-01
+40,196,177,196,3,id_525 id_14 id_550,id_641,True,False,0,A,2000-10-01_2001-04-01
+41,196,177,196,3,id_355 id_122 id_365,id_641,True,False,0,A,2000-10-01_2001-04-01
+42,196,177,196,3,id_617 id_365 id_42,id_641,True,False,0,A,2000-10-01_2001-04-01
+43,204,177,204,3,id_614 id_616 id_546,id_621,True,False,0,A,2000-10-01_2001-04-01
+44,205,177,205,3,episode:27 id_613 id_112,episode:37,True,False,0,A,2000-10-01_2001-04-01
+45,206,178,206,3,id_253 id_630 id_355,,False,False,0,A,2000-10-01_2001-04-01
+46,207,179,207,3,episode:19 episode:2 id_46,id_641,True,False,0,A,2000-10-01_2001-04-01
+47,208,180,208,3,episode:20 id_29 id_355,episode:43,True,False,0,A,2000-10-01_2001-04-01
+48,209,181,209,3,episode:33 episode:22 id_463,id_619,True,False,0,A,2000-10-01_2001-04-01
+49,210,182,210,3,episode:48 episode:33 episode:22,id_619,True,False,0,A,2000-10-01_2001-04-01
+50,211,183,211,3,id_547 episode:23 id_263,id_627,True,False,0,A,2000-10-01_2001-04-01
+51,212,184,212,3,id_629 id_630 episode:13,,False,False,0,A,2000-10-01_2001-04-01
+52,212,184,212,3,id_630 id_629 episode:13,,False,False,0,A,2000-10-01_2001-04-01
+53,212,184,212,3,episode:13 id_295 id_616,id_630,True,False,0,A,2000-10-01_2001-04-01
+54,212,184,212,3,id_614 episode:3 id_546,episode:43,True,False,0,A,2000-10-01_2001-04-01
+55,213,185,213,3,episode:14 episode:1 episode:3,episode:43,True,False,0,A,2000-10-01_2001-04-01
+56,214,186,214,3,episode:21 id_243 id_613,episode:43,True,False,0,A,2000-10-01_2001-04-01
+57,215,187,215,3,id_548 id_630 id_452,,False,False,0,A,2000-10-01_2001-04-01
+58,216,188,216,3,episode:2 id_46 episode:19,id_619,True,False,0,A,2000-10-01_2001-04-01
+59,217,189,217,3,id_619 episode:58 id_335,,False,False,0,A,2000-10-01_2001-04-01
+60,218,190,218,3,episode:55 episode:1 episode:3,episode:43,True,False,0,A,2000-10-01_2001-04-01
+61,219,191,219,3,episode:47 episode:20 id_29,episode:43,True,False,0,A,2000-10-01_2001-04-01
+62,220,192,220,3,id_545 episode:24 id_315,id_641,True,False,0,A,2000-10-01_2001-04-01
+63,221,193,221,3,id_194 id_525 id_102,id_630,True,False,0,A,2000-10-01_2001-04-01
+64,222,194,222,3,id_102 id_525 id_194,id_641,True,False,0,A,2000-10-01_2001-04-01
+65,223,195,223,3,episode:1 episode:60 episode:26,episode:43,True,False,0,A,2000-10-01_2001-04-01
+66,224,196,224,3,episode:20 id_27 episode:47,episode:43,True,False,0,A,2000-10-01_2001-04-01
+67,225,197,225,3,episode:2 id_46 episode:58,id_619,True,False,0,A,2000-10-01_2001-04-01
+68,226,198,226,3,episode:6 id_315 episode:34,episode:37,True,False,0,A,2000-10-01_2001-04-01
+69,227,199,227,3,episode:46 episode:67 episode:22,id_619,True,False,0,A,2000-10-01_2001-04-01
+70,228,200,228,3,episode:32 episode:5 id_194,id_619,True,False,0,A,2000-10-01_2001-04-01
+0,223,198,223,3,id_77 id_68 id_109,id_626,True,False,0,A,2001-04-01_2001-10-01
+1,224,199,224,3,id_365 id_42 id_40,id_602,True,False,0,A,2001-04-01_2001-10-01
+2,225,200,225,3,id_111 id_121 id_57,id_619,True,False,0,A,2001-04-01_2001-10-01
+3,226,201,226,3,id_1 id_82 id_43,id_558,True,False,0,A,2001-04-01_2001-10-01
+4,227,202,227,3,id_12 id_376 id_102,id_621,True,False,0,A,2001-04-01_2001-10-01
+5,228,203,228,3,id_564 id_26 id_105,id_602,True,False,0,A,2001-04-01_2001-10-01
+6,229,204,229,3,id_124 id_55 id_76,id_558,True,False,0,A,2001-04-01_2001-10-01
+7,230,205,230,3,id_26 episode:3 id_58,id_629,True,False,0,A,2001-04-01_2001-10-01
+8,231,206,231,3,id_121 id_113 id_59,id_619,True,False,0,A,2001-04-01_2001-10-01
+9,232,207,232,3,id_112 id_613 id_430,id_603,True,False,0,A,2001-04-01_2001-10-01
+10,233,208,233,3,episode:5 id_114 id_68,id_603,True,False,0,A,2001-04-01_2001-10-01
+11,234,209,234,3,episode:6 id_558 id_104,,False,False,0,A,2001-04-01_2001-10-01
+12,235,210,235,3,episode:7 episode:3 id_63,id_629,True,False,0,A,2001-04-01_2001-10-01
+13,236,211,236,3,id_548 id_125 id_569,id_630,True,False,0,A,2001-04-01_2001-10-01
+14,237,212,237,3,id_605 id_603 id_627,,False,False,0,A,2001-04-01_2001-10-01
+15,237,212,237,3,episode:3 id_108 id_82,id_637,True,False,0,A,2001-04-01_2001-10-01
+16,238,213,238,3,id_104 id_558 id_335,,False,False,0,A,2001-04-01_2001-10-01
+17,239,214,239,3,id_30 id_91 id_47,id_621,True,False,0,A,2001-04-01_2001-10-01
+18,240,215,240,3,episode:17 id_30 id_91,id_621,True,False,0,A,2001-04-01_2001-10-01
+19,241,216,241,3,id_92 id_123 id_112,id_603,True,False,0,A,2001-04-01_2001-10-01
+20,242,217,242,3,episode:19 id_98 id_123,id_603,True,False,0,A,2001-04-01_2001-10-01
+21,243,218,243,3,id_408 id_295 id_603,,False,False,0,A,2001-04-01_2001-10-01
+22,244,219,244,3,id_27 id_614 id_540,id_621,True,False,0,A,2001-04-01_2001-10-01
+23,245,220,245,3,id_84 id_105 id_120,id_621,True,False,0,A,2001-04-01_2001-10-01
+24,246,221,246,3,id_96 id_194 id_73,id_602,True,False,0,A,2001-04-01_2001-10-01
+25,247,222,247,3,episode:10 episode:15 episode:2,id_637,True,False,0,A,2001-04-01_2001-10-01
+26,248,223,248,3,episode:6 id_75 id_541,id_558,True,False,0,A,2001-04-01_2001-10-01
+27,249,224,249,3,id_547 id_544 id_107,id_641,True,False,0,A,2001-04-01_2001-10-01
+28,250,225,250,3,id_164 id_283 id_92,id_603,True,False,0,A,2001-04-01_2001-10-01
+29,251,226,251,3,id_32 id_33 id_593,id_632,True,False,0,A,2001-04-01_2001-10-01
+30,252,227,252,3,id_585 id_335 id_603,,False,False,0,A,2001-04-01_2001-10-01
+31,253,228,253,3,id_567 id_60 id_441,,False,False,0,A,2001-04-01_2001-10-01
+32,254,229,254,3,episode:25 episode:3 id_108,id_637,True,False,0,A,2001-04-01_2001-10-01
+33,255,230,255,3,episode:3 episode:7 id_43,id_558,True,False,0,A,2001-04-01_2001-10-01
+34,256,231,256,3,episode:23 id_142 id_105,id_558,True,False,0,A,2001-04-01_2001-10-01
+35,257,232,257,3,id_109 id_114 id_68,id_619,True,False,0,A,2001-04-01_2001-10-01
+36,258,233,258,3,id_554 id_641 id_605,,False,False,0,A,2001-04-01_2001-10-01
+37,259,234,259,3,id_194 id_102 id_525,id_558,True,False,0,A,2001-04-01_2001-10-01
+38,260,235,260,3,episode:9 id_112 id_430,id_603,True,False,0,A,2001-04-01_2001-10-01
+39,261,236,261,3,id_541 episode:37 episode:26,id_558,True,False,0,A,2001-04-01_2001-10-01
+40,262,237,262,3,episode:38 id_430 episode:9,id_637,True,False,0,A,2001-04-01_2001-10-01
+41,263,238,263,3,episode:24 id_73 episode:28,id_603,True,False,0,A,2001-04-01_2001-10-01
+42,264,239,264,3,episode:15 episode:3 episode:32,id_637,True,False,0,A,2001-04-01_2001-10-01
+43,265,240,265,3,episode:25 episode:2 id_111,id_619,True,False,0,A,2001-04-01_2001-10-01
+44,266,241,266,3,episode:36 id_641 id_627,,False,False,0,A,2001-04-01_2001-10-01
+45,266,241,266,3,episode:5 episode:6 id_115,id_643,True,False,0,A,2001-04-01_2001-10-01
+46,267,242,267,3,id_41 id_253 id_474,id_630,True,False,0,A,2001-04-01_2001-10-01
+47,268,243,268,3,id_92 id_164 episode:28,id_603,True,False,0,A,2001-04-01_2001-10-01
+48,269,244,269,3,episode:37 id_194 id_525,id_630,True,False,0,A,2001-04-01_2001-10-01
+49,270,245,270,3,id_82 id_365 id_630,,False,False,0,A,2001-04-01_2001-10-01
+50,270,245,270,3,episode:9 episode:38 id_463,id_632,True,False,0,A,2001-04-01_2001-10-01
+51,271,246,271,3,id_87 id_121 id_86,id_624,True,False,0,A,2001-04-01_2001-10-01
+52,272,247,272,3,episode:7 episode:33 id_26,id_629,True,False,0,A,2001-04-01_2001-10-01
+53,273,248,273,3,episode:52 episode:7 episode:33,id_629,True,False,0,A,2001-04-01_2001-10-01
+54,274,249,274,3,id_121 episode:8 id_46,id_619,True,False,0,A,2001-04-01_2001-10-01
+55,275,250,275,3,episode:53 episode:52 episode:7,id_629,True,False,0,A,2001-04-01_2001-10-01
+56,276,251,276,3,episode:32 episode:33 episode:3,id_637,True,False,0,A,2001-04-01_2001-10-01
+57,277,252,277,3,id_452 id_345 id_376,id_637,True,False,0,A,2001-04-01_2001-10-01

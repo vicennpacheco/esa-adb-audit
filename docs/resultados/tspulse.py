@@ -44,16 +44,17 @@ from esa_audit.weights import PARTS, REPEATS, distance_scale, history, passes_fi
 REVISION = "b12164578f7b893ada0028c00d292ba10383d25a"
 WIDTH = 240  # Numbers that the model gives for each channel.
 CHANNELS = 58
+CHANNELS_2 = 47  # Those of Mission2, which tspulse_mission2.py measures with these same steps.
 SMED_FIX = "edcdb89"  # The commit that corrected the alarms of SMED (faults 6 and 10).
 HISTORY_START = pd.Timestamp("2000-01-01")
 Shapes = tuple[dict[int, np.ndarray], list[Example]]
 
 
-def grid_parameters(channels: list[str]) -> dict[str, object]:
+def grid_parameters(channels: list[str], name: str = "mission1") -> dict[str, object]:
     """Say which rows and columns the grid must have."""
-    mission = MISSIONS["mission1"]
+    mission = MISSIONS[name]
     return {
-        "mission": mission.name,
+        "mission": name,
         "boundaries": [str(date.date()) for date in mission.boundaries],
         "history_start": str(HISTORY_START),
         "channels": channels,
@@ -68,12 +69,12 @@ def check_smed_commit(commit: str) -> None:
         raise ValueError(f"The alarms come from {commit}, without the fix {SMED_FIX}") from error
 
 
-def build_grid(source: Path, channels: list[str], folder: Path) -> None:
+def build_grid(source: Path, channels: list[str], folder: Path, name: str = "mission1") -> None:
     """Put the telemetry before the test on the grid of A. The note is written at the end."""
     if (folder / "run.json").exists():
         return  # `load_inputs` checks that it is the right one.
     folder.mkdir(parents=True, exist_ok=True)
-    mission, hashes = MISSIONS["mission1"], {}
+    mission, hashes = MISSIONS[name], {}
     open_telemetry(
         source / "channels",
         channels,
@@ -83,38 +84,39 @@ def build_grid(source: Path, channels: list[str], folder: Path) -> None:
         step=mission.step,
         hashes=hashes,
     )
-    note = {"parameters": grid_parameters(channels), "channels_sha256": hashes}
-    note["grid_sha256"] = sha256_file(folder / "grid.npy")
+    note = {"parameters": grid_parameters(channels, name), "channels_sha256": hashes}
+    note |= {"grid_sha256": sha256_file(folder / "grid.npy"), "invented": False}
     (folder / "run.json").write_text(json.dumps(note, indent=2), encoding="utf8")
 
 
 def load_inputs(
-    data: Path, folder: Path, *, build: bool
+    data: Path, folder: Path, *, build: bool, mission: str = "mission1"
 ) -> tuple[list[Case], list[Origin], dict[str, dict]]:
     """Check the alarms and the grid. Return the windows, their origins and the SMED notes."""
-    windows = [window_name(*edges) for edges in pairwise(MISSIONS["mission1"].boundaries)]
+    windows = [window_name(*edges) for edges in pairwise(MISSIONS[mission].boundaries)]
     alarm_files = [f"{name}.{kind}" for name in windows for kind in ("parquet", "json")]
-    source = check_mission_folder(data / "mission1", "mission1", smed=alarm_files)
+    source = check_mission_folder(data / mission, mission, smed=alarm_files)
     table = pd.read_csv(source / "channels.csv")
     channels = table.loc[table["Target"] == "YES", "Channel"].tolist()
-    if len(channels) != CHANNELS:
-        raise ValueError(f"Expected {CHANNELS} channels, found {len(channels)}")
+    expected = {"mission1": CHANNELS, "mission2": CHANNELS_2}[mission]
+    if len(channels) != expected:
+        raise ValueError(f"Expected {expected} channels, found {len(channels)}")
     names = ("labels.csv", "anomaly_types.csv", "channels.csv")
     annotations = {name: sha256_file(source / name) for name in names}
     alarms = {}
-    cases = load_cases(data, folder)
+    cases = load_cases(data, folder, mission)
     for case in cases:
         path = source / "smed" / f"{case.name}.parquet"
         labels = annotations["labels.csv"]
         alarms[case.name] = check_smed(
-            path, "mission1", case.start, case.end, channels=channels, labels_sha256=labels
+            path, mission, case.start, case.end, channels=channels, labels_sha256=labels
         )
         check_smed_commit(alarms[case.name]["commit"])
 
     if build:  # After checking the alarms: it takes a while.
-        build_grid(source, channels, folder / "rejilla")
+        build_grid(source, channels, folder / "rejilla", mission)
     grid = json.loads((folder / "rejilla" / "run.json").read_text(encoding="utf8"))
-    if grid["parameters"] != grid_parameters(channels):
+    if grid["parameters"] != grid_parameters(channels, mission):
         raise ValueError("The grid has other channels or dates")
     if grid["grid_sha256"] != sha256_file(folder / "rejilla" / "grid.npy"):
         raise ValueError("The grid has changed since it was built")
@@ -125,7 +127,7 @@ def load_inputs(
         smed = alarms[case.name]["output_sha256"][f"{case.name}.parquet"]
         origin = origin_of(
             case,
-            mission="mission1",
+            mission=mission,
             channels=channels,
             grid=grid["grid_sha256"],
             smed=smed,
@@ -154,6 +156,13 @@ def prepare(case: Case, origin: Origin, grid: pd.DataFrame) -> None:
         print(f"{case.name} {name}: {len(rows['alerts'])} + {len(rows['examples'])}", flush=True)
 
 
+def prepare_all(folder: Path, cases: list[Case], origins: list[Origin], mission: str) -> None:
+    """Describe and cut every window with the grid that `load_inputs` checked."""
+    grid, _ = open_grid(folder / "rejilla", mission)
+    for case, origin in zip(cases, origins, strict=True):
+        prepare(case, origin, grid)
+
+
 def saved_vectors(case: Case, origin: Origin) -> Shapes:
     """Return the vectors of the alerts and the examples that have one."""
     path, width = case.folder / "cells.npz", len(origin["channels"])
@@ -172,6 +181,22 @@ def saved_vectors(case: Case, origin: Origin) -> Shapes:
     alerts = dict(zip(case.window.notes.notification_id, vectors, strict=True))
     rows = zip(case.moments.itertuples(), archive, strict=True)
     return alerts, [Example(r.key, v, r.label) for r, v in rows if np.isfinite(v).all()]
+
+
+def checked_vectors(
+    cases: list[Case], origins: list[Origin], alarms: dict[str, dict]
+) -> tuple[dict[str, Shapes], dict[str, dict], dict[str, dict]]:
+    """Check the vectors of every window. Return those of the model, the hashes and the origins."""
+    shapes, files, notes = {}, {}, {}
+    for case, origin in zip(cases, origins, strict=True):
+        load_checked(case.folder / "A.npz", origin, (3 * len(origin["channels"]),))
+        shapes[case.name] = saved_vectors(case, origin)
+        names = ("A", "cells", "tspulse")
+        files[case.name] = {name: sha256_file(case.folder / f"{name}.npz") for name in names}
+        notes[case.name] = {name: origin[name] for name in ("grid", "smed", "annotations")}
+        own = alarms[case.name]
+        notes[case.name]["smed_note"] = {k: own[k] for k in ("commit", "dates", "parameters")}
+    return shapes, files, notes
 
 
 def add_shape(case: Case, shapes: Shapes) -> tuple[Shapes, list[float | None]]:
@@ -295,20 +320,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error("Commit every change first: the result must belong to one commit")
     cases, origins, alarms = load_inputs(args.data, args.folder, build=args.step == "preparar")
     if args.step == "preparar":
-        grid, _ = open_grid(args.folder / "rejilla", "mission1")
-        for case, origin in zip(cases, origins, strict=True):
-            prepare(case, origin, grid)
+        prepare_all(args.folder, cases, origins, "mission1")
         return
 
-    shapes, files, notes = {}, {}, {}
-    for case, origin in zip(cases, origins, strict=True):
-        load_checked(case.folder / "A.npz", origin, (3 * CHANNELS,))
-        shapes[case.name] = saved_vectors(case, origin)
-        names = ("A", "cells", "tspulse")
-        files[case.name] = {name: sha256_file(case.folder / f"{name}.npz") for name in names}
-        notes[case.name] = {name: origin[name] for name in ("grid", "smed", "annotations")}
-        own = alarms[case.name]
-        notes[case.name]["smed_note"] = {k: own[k] for k in ("commit", "dates", "parameters")}
+    shapes, files, notes = checked_vectors(cases, origins, alarms)
     previous = pd.read_csv(args.previous)
     args.out.mkdir(parents=True)  # It fails if a measurement is already there.
     tables = run(cases, lambda case: shapes[case.name])

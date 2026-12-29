@@ -1,0 +1,3 @@
+criterion,what,count,total,limit,passes
+a,beats the calendar,109,160,133,False
+b,does not mislead in the anomalies,11,13,1,False

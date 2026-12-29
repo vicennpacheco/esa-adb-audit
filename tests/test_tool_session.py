@@ -248,7 +248,8 @@ def test_signals_stop_at_the_decision_and_later_data_at_the_clock(db):
     signal = session.detail(0)["signals"][0]
     assert last_time(signal["points"]) == TIMES[10]
     assert pd.Timestamp(signal["since"][0][0], unit="ms") > TIMES[10]
-    assert last_time(signal["since"]) <= TIMES[20]
+    # The clock is at hour 20, but only three windows after the decision are shown.
+    assert last_time(signal["since"]) == TIMES[16]
 
 
 def test_a_silence_is_shown_next_to_its_case(db):

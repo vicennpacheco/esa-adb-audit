@@ -49,6 +49,18 @@ def test_the_future_is_not_exposed(client):
     assert "not arrived" in answer.json()["detail"]
 
 
+def test_only_this_computer_can_open_the_tool(tmp_path, monkeypatch):
+    asked = []
+
+    def create_server(address):
+        asked.append(address)
+        raise OSError  # Nothing is opened.
+
+    monkeypatch.setattr("socket.create_server", create_server)
+    assert main(["--demo", "--db", str(tmp_path / "x.sqlite"), "--port", "8123"]) == 1
+    assert asked == [("127.0.0.1", 8123)]
+
+
 def test_unknown_labels_are_refused(client):
     client.post("/api/advance", json={})
     assert client.post("/api/alerts/0/answer", json={"label": "maybe"}).status_code == 422

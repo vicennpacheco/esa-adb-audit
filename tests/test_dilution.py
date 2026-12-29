@@ -1,6 +1,7 @@
 """Synthetic check of the diagnosis: one case for each way the distance can matter."""
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -68,6 +69,27 @@ def test_each_way_the_distance_matters_is_told_apart():
     }
     assert table.distance_f["far"] == pytest.approx(1.5)
     assert table.distance_f["other"] == pytest.approx(0.3)
+
+
+def test_each_distance_comes_from_its_own_memory_and_label():
+    case = synthetic_case()
+    case.examples.append(Example("fault@0h", channels(5, 0, 0), "anomaly"))
+    row = compare_distances(case, threshold=1).set_index("event_id").loc["far"]
+    # A divides by the three channels and F only by the one that stands out.
+    assert row.distance_a == pytest.approx(1.5 / np.sqrt(3))
+    assert row.distance_f == pytest.approx(1.5)
+    assert row.distance_f_to_anomaly == pytest.approx(3.5)
+
+
+def test_f_learns_the_same_answers_as_a():
+    case = synthetic_case()
+    # Without archive, the second alert can only be compared with the first one.
+    case = replace(case, examples=[], vectors=dict.fromkeys(range(4), channels(3, 0, 0)))
+    case.window.events["category"] = "rare"
+    table = compare_distances(case, threshold=1).set_index("event_id")
+    assert "quiet" not in table.index  # Nothing was known yet, so A emitted it.
+    assert table.outcome["other"] == "still silenced"
+    assert table.distance_f["other"] == 0
 
 
 def test_it_waits_for_the_measurement_of_f(tmp_path):

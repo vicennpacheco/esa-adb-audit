@@ -533,3 +533,13 @@ def test_no_silence_is_tried_if_nothing_is_better_recognized():
     tables = run_script([SyntheticCase(40, 80, 0.0), SyntheticCase(80, 120, 0.0)])
     assert not tables["filtro"].passes.any()
     assert "silencios" not in tables
+
+
+def test_the_candidate_is_compared_with_its_own_chance():
+    before = pd.concat([bench(name, 0, 2, 0, 0, own=1, archive=2) for name in ("a", "b")])
+    before = before.reset_index(drop=True)
+    after = before.copy()
+    after.loc[[0, 2], "hit"] = True
+    after.loc[1, "abstained"] = True
+    # Two hits beat the 3/2 expected of three answers, but not the 2 expected of all four.
+    assert passes_filter(before, after).passes.all()
