@@ -102,7 +102,7 @@ Measured: **< 1 s** (exit code `0`).
 
 All published training-period tables live as CSVs under `docs/resultados/` (for example `entrenamiento-configuraciones.csv`, `entrenamiento-resumen.csv`, `descriptor-v2-resumen.csv`, `mission2-resumen.csv`, `tspulse-resumen.csv`, `precedentes-resumen.csv`, `pesos-resumen.csv`, `sensibilidad-margen.csv`, `recuperacion-eventos.csv`).
 
-You can recompute the comparison in the README and the thresholds and past cases in [the training results](training-results.md) directly from those CSVs. Save this as `check_tables.py` in the repository root and run `uv run python check_tables.py`, which works the same on Windows and Linux:
+You can recompute the comparison in the README and the thresholds and past cases in [the training results](training-results.md) directly from those CSVs. Create the folder `data`, which Git ignores, save this there as `check_tables.py` and run `uv run python data/check_tables.py` from the repository root. It works the same on Windows and Linux:
 
 ```python
 import pandas as pd
@@ -146,7 +146,35 @@ for _, r in prec.iterrows():
 
 Measured: **1.1 s** (matches the README tables exactly).
 
-### 2. Verify event manifests from the 6 official label CSVs
+### 2. Recount the final test from its published tables (no download)
+
+The tables of the final test are in [`docs/resultados/prueba-final/`](resultados/prueba-final/summary.csv). Save this as `data/check_final.py` and run `uv run python data/check_final.py`. It counts from the individual decisions, not from the summary:
+
+```python
+import pandas as pd
+
+folder = "docs/resultados/prueba-final"
+decisions = pd.read_csv(f"{folder}/decisions.csv").query("policy == 'memory'")
+matches = pd.read_csv(f"{folder}/matches.csv").dropna(subset="notification_id")
+
+for mission, shown in decisions.groupby("mission"):
+    emitted = shown.set_index("notification_id")["emitted"]
+    found = matches[matches.mission == mission]
+    found = found.assign(shown=found.notification_id.map(emitted).astype(bool))
+    repeats = found[found.known_rare & ~found.overlaps_fault].groupby("event_id").shown.any()
+    faults = found[found.category == "anomaly"].groupby("event_id").shown.any()
+    print(f"{mission}: held={(~emitted).sum()}/{len(emitted)}, "
+          f"avoided={(~repeats).sum()}/{len(repeats)}, lost={(~faults).sum()}/{len(faults)}")
+```
+
+Expected:
+
+```
+mission1: held=19/111, avoided=13/17, lost=2/36
+mission2: held=21/404, avoided=8/343, lost=0/3
+```
+
+### 3. Verify event manifests from the 6 official label CSVs
 
 This needs six CSVs in `data/labels/`: `M1_labels.csv`, `M1_anomaly_types.csv`, `M1_channels.csv`, `M2_labels.csv`, `M2_anomaly_types.csv` and `M2_channels.csv`. They are the `labels.csv`, `anomaly_types.csv` and `channels.csv` of each official archive, copied with the mission prefix. `esa-audit prepare` (level c) writes them to `data/mission1` and `data/mission2`:
 
@@ -167,7 +195,7 @@ Measured later on a machine that already had the six CSVs: **1.1 s** (`17 passed
 
 ## Level (c): Full reproduction with the official ESA-ADB data
 
-> **Status:** Every command below was verified with `--help` to confirm the CLI and flags exist, but **none of the commands in Level (c) were executed** during this check (no timings measured here). All measurements below are **training-period only** (Mission1 before `2007-01-01`, Mission2 before `2001-10-01`). The **test period remains closed** until the evaluation protocol is frozen in a commit and the author approves the run (`esa_audit.final_test`).
+> **Status:** Every command below was verified with `--help` to confirm the CLI and flags exist, but **none of the commands in Level (c) were executed** during this check (no timings measured here). Except for the replica in step 2, everything below uses the **training period only** (Mission1 before `2007-01-01`, Mission2 before `2001-10-01`). The final test was run once, on 29 December 2026, and is not part of this guide. Its [report](resultados/prueba-final.md) gives the commit, the tables and the independent recount.
 
 ### 1. Download and convert the official archives
 
@@ -180,7 +208,7 @@ uv run esa-audit prepare --zip ESA-Mission2.zip --mission mission2 --out data/mi
 
 ### 2. Optional: Official GlobalSTD Mission1 light replica (aggregate-only exception)
 
-This is the only command in the repository allowed to touch the Mission1 test split before the protocol is frozen, printing aggregate counts only (expected: `7 / 29` anomalies detected, matching the published benchmark):
+It checks the data preparation against the published benchmark, not the memory. It was the only command allowed to read the Mission1 test period before the protocol was frozen, so it prints aggregate counts only (expected: `7 / 29` anomalies detected, matching the published benchmark):
 
 ```sh
 uv run python -m esa_audit.replica --data data/mission1
@@ -277,7 +305,8 @@ Add `--focus` to `esa_audit.sensitivity` to repeat the margin analysis for memor
 # 6a. Save retrieval vectors and build diagnosis tables
 uv run python -m esa_audit.bench --mission mission1 --data data/mission1 --run data/entrenamiento-a --out data/diagnostico-vectores
 uv run python -m esa_audit.bench --mission mission2 --data data/mission2 --run data/m2-a-transferida --out data/diagnostico-vectores
-uv run python docs/resultados/diagnostico_parecido.py --data data --saved data/diagnostico-vectores
+uv run python docs/resultados/diagnostico_parecido.py --data data --saved data/diagnostico-vectores \
+  --out data/diagnostico-tablas
 
 # 6b. Three learned weights (reads vectors saved by esa_audit.bench)
 uv run python docs/resultados/pesos.py --data data --saved data/diagnostico-vectores --out data/pesos
@@ -304,4 +333,4 @@ uv run python docs/resultados/precedentes.py \
 uv run python -m esa_audit.provenance --run <RUN_DIR> --data data/<mission>
 ```
 
-Exits `0` only if every SHA-256 recorded in `<RUN_DIR>/run.json` matches the files on disk.
+Exits `0` only if there is something to check and every SHA-256 recorded in `<RUN_DIR>/run.json` matches the files on disk. Files from older runs without a recorded hash are listed as `UNRECORDED`.

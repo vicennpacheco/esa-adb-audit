@@ -138,7 +138,7 @@ Los enlaces de `ESA-ADB/results/README.md:7-11` responden sin cuenta:
 | `TimeEval-algorithms/telemanom_esa` (solo referencia) | **BSD-3-Clause** | `TimeEval-algorithms/telemanom_esa/LICENSE:1-13` |
 | `Alessandro-Lucchetti/esa-adb-benchmarking` | **MIT** | `LICENSE:1-21`, `THIRD_PARTY_NOTICES.md:1-70` |
 | Dataset ESA-ADB (Zenodo 12528696) | **CC BY 3.0 IGO** | `THIRD_PARTY_NOTICES.md:65-69` |
-| Predicciones Telemanom en SharePoint | **No declarada** (inferimos MIT del repo o CC BY 3.0 IGO) | `ESA-ADB/results/README.md:1-11` |
+| Predicciones Telemanom en SharePoint | **No declarada** (no se redistribuyen) | `ESA-ADB/results/README.md:1-11` |
 
 ---
 

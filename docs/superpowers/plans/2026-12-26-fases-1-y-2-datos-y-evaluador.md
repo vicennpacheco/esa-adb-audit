@@ -1,5 +1,7 @@
 # Fases 1 y 2: datos y evaluador. Plan de implementación
 
+> **Plan histórico, ya ejecutado.** Se conserva para que se vea cómo se decidió. El estado actual está en el [README](../../../README.md).
+
 > **Para agentes:** cada tarea va en su rama y su PR contra `fase1/base`. No hay que fusionar nada. Implementa solo tu tarea.
 
 **Objetivo:** convertir las etiquetas y la telemetría de ESA en tablas fiables, y medir avisos sin contar de más ni mirar el futuro.

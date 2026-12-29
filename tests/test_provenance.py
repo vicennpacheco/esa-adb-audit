@@ -106,6 +106,21 @@ def test_verify_legacy_run_json_without_new_sections(tmp_path: Path, capsys) -> 
     assert "CHANGED" in capsys.readouterr().out
 
 
+def test_verify_fails_when_nothing_could_be_checked(tmp_path: Path, capsys) -> None:
+    (tmp_path / "run.json").write_text("{}", encoding="utf-8")
+    assert provenance.main(["--run", str(tmp_path), "--data", str(tmp_path)]) == 1
+    assert "Nothing could be checked" in capsys.readouterr().err
+
+
+def test_training_rejects_a_smed_note_written_for_other_alarms(tmp_path: Path) -> None:
+    data = write_dataset(tmp_path / "mission1")
+    alarms = min((data / "smed").glob("*.parquet"))
+    note = {"mission": "mission1", "output_sha256": {alarms.name: "0" * 64}}
+    alarms.with_suffix(".json").write_text(json.dumps(note), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not describe"):
+        _run_small(data, tmp_path / "out")
+
+
 @pytest.mark.parametrize(
     ("target", "expected_name"),
     [

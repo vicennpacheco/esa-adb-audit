@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-ESA-ADB Audit is under active development. Security fixes are applied to the latest `main` branch only.
+Security fixes are applied to the latest `main` branch only.
 
 ## Reporting a Vulnerability
 
@@ -18,8 +18,6 @@ Instead, use **GitHub Private Vulnerability Reporting** on this repository:
    - The potential impact and any suggested mitigation.
 
 Please do not include raw ESA-ADB dataset files, private keys, or personal data in your report.
-
-> **Note while the repository is private:** Private Vulnerability Reporting is enabled for external reporters once the repository is made public. While private, authorized collaborators can submit a draft repository security advisory from the **Security** tab.
 
 ## Response Expectations
 

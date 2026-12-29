@@ -360,8 +360,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True, help="folder with both missions")
     parser.add_argument("--saved", type=Path, default=Path("data/diagnostico-parecido"))
+    parser.add_argument("--out", type=Path, required=True, help="new folder for the tables")
     args = parser.parse_args()
-    here = Path(__file__).parent
+    args.out.mkdir(parents=True)  # Fails if it exists, so no earlier table is overwritten.
     every, totals, viable, split, union = [], [], [], [], []
     for mission in MISSIONS:
         spec = MISSIONS[mission]
@@ -393,11 +394,11 @@ def main() -> None:
         if mission == "mission1":
             changes = pd.DataFrame([compare(benches, *pair) for pair in COMPARISONS])
             changes.to_csv(
-                here / "diagnostico-parecido-cambios.csv", index=False, lineterminator="\n"
+                args.out / "diagnostico-parecido-cambios.csv", index=False, lineterminator="\n"
             )
             own = benches[(benches.bench == "A") & ((benches.category == "anomaly") | benches.clear)]
             channels = pd.concat([shares(case, own[own.window == case.name]) for case in cases])
-            (here / "diagnostico-parecido.svg").write_text(
+            (args.out / "diagnostico-parecido.svg").write_text(
                 draw(totals[0]), encoding="utf8", newline="\n"
             )
     tables = {
@@ -413,7 +414,7 @@ def main() -> None:
         if name == "eventos":
             columns = EVENT_COLUMNS
         table[columns].to_csv(
-            here / f"diagnostico-parecido-{name}.csv",
+            args.out / f"diagnostico-parecido-{name}.csv",
             index=False,
             float_format="%.4f",
             lineterminator="\n",

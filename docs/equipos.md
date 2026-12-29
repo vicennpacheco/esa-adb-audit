@@ -8,10 +8,10 @@
    gh repo clone vicennpacheco/esa-adb-audit
    cd esa-adb-audit
    ```
-3. Usar el correo `noreply` de GitHub, para que el personal no quede en el historial:
+3. Usar el correo `noreply` de GitHub, para que el personal no quede en el historial. Sale en [Settings → Emails](https://github.com/settings/emails):
    ```
-   git config user.name "vicennpacheco"
-   git config user.email "230588420+vicennpacheco@users.noreply.github.com"
+   git config user.name "TU-USUARIO"
+   git config user.email "TU-CORREO-NOREPLY"
    ```
 4. Comprobar:
    ```

@@ -28,9 +28,12 @@ MAX_SIZE = 1_000_000
 def find_problems(files: list[tuple[str, int]]) -> list[str]:
     problems = []
     for path, size in files:
+        name = Path(path).name.lower()
         reasons = []
         if Path(path).suffix.lower() in FORBIDDEN_EXTENSIONS:
             reasons.append("forbidden extension")
+        if name.startswith(".env") or ".sqlite" in name or ".db-" in name:
+            reasons.append("settings or operator database")
         if size > MAX_SIZE:
             reasons.append(f"size {size} exceeds {MAX_SIZE} bytes")
         if reasons:

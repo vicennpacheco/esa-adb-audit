@@ -1,5 +1,7 @@
 # Fases 3 y 4a: detectores y memoria sencilla. Plan de implementación
 
+> **Plan histórico, ya ejecutado.** Se conserva para que se vea cómo se decidió. El estado actual está en el [README](../../../README.md).
+
 > **Para agentes:** cada tarea va en su rama, creada desde `origin/fase3/base`, y su PR contra `fase3/base`. No hay que fusionar nada. Implementa solo tu tarea.
 
 **Objetivo:** obtener avisos de detectores reales en el formato común y callar los que se parecen a algo ya confirmado como normal.
