@@ -16,7 +16,13 @@ from esa_audit.experiment import HOUR
 from esa_audit.origin import check_smed, load_checked, origin_of, save_checked, vectors_sha256
 from esa_audit.provenance import sha256_file
 
-EDGES = [START + pd.DateOffset(months=n) for n in (1, 2, 3)]
+
+def edges_from(start: pd.Timestamp) -> list[pd.Timestamp]:
+    """Return the edges of two windows of one month, after a month of history."""
+    return [start + pd.DateOffset(months=n) for n in (1, 2, 3)]
+
+
+EDGES = edges_from(START)
 TSPULSE = Path(__file__).parents[1] / "tools" / "tspulse"
 
 
@@ -150,15 +156,15 @@ def test_the_shape_must_be_complete_and_checked(case, wrong):
 # The alarms of SMED.
 
 
-def add_sidecars(data: Path) -> None:
+def add_sidecars(data: Path, mission: str = "mission1", edges=EDGES) -> None:
     """Write beside each window of alarms what run_smed.py writes."""
     channels = {f"{c}.parquet": sha256_file(data / "channels" / f"{c}.parquet") for c in CHANNELS}
-    for start, end in pairwise(EDGES):
+    for start, end in pairwise(edges):
         path = data / "smed" / f"{training.window_name(start, end)}.parquet"
         note = {
             "commit": "abc",
             "uncommitted_changes": False,
-            "mission": "mission1",
+            "mission": mission,
             "dates": {
                 "warmup_start": "2000-01-01T00:00:00",
                 "score_start": start.isoformat(),
