@@ -1,8 +1,17 @@
 # ESA-ADB Audit
 
-Satellite operators receive alerts about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alert again.
+**Can a satellite alert system learn when to stay quiet, without hiding a real fault?**
 
-ESA-ADB Audit is a research prototype that tests an **operator memory** placed after an anomaly detector. When the operator marks an alert as normal, later alerts that look like it are held back, next to the past case that explains why. A memory like this could also hide real faults. So the project measures both effects on the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121).
+Satellite operators get alerts about events that are unusual but harmless, such as manoeuvres. They dismiss one, and the next similar event raises the same alert again. This project adds a **memory** after the anomaly detector: when an operator marks an alert as normal, later alerts that look like it are held back. Then it measures what that costs, on years of real telemetry from the [ESA Anomaly Detection Benchmark](https://zenodo.org/records/15237121).
+
+**The answer so far is no.** On training data, no main comparison met the goal set before measuring: avoid at least half of the repeats, lose at most one fault, and do clearly better than silencing alerts at random. The final test has not been run. Of the 48 comparisons, 32 had enough events to judge. Three of those did meet the goal, but all three are [secondary runs](docs/training-results.md) with a detector that misses many faults on its own. The value of the project is an evaluation strict enough to reject its own idea.
+
+| Main comparison, training data | Repeats avoided | Faults lost | Random trials as good |
+|---|---:|---:|---:|
+| Goal | at least half | at most 1 | fewer than 100/2,000 |
+| Mission1, memory of all channels | 5/25 | 2/48 | 25/2,000 |
+| Mission1, memory of the channels that stand out | 11/25 | 4/48 | 0/2,000 |
+| Mission2, first memory without retuning | 2/183 | 0/13 | 1,271/2,000 |
 
 ![An alert held back by mistake, compared with the case behind it](docs/tool/held-back.png)
 
@@ -10,16 +19,15 @@ ESA-ADB Audit is a research prototype that tests an **operator memory** placed a
 
 ## Try it
 
-You need Git and [uv](https://docs.astral.sh/uv/), which installs the right Python version:
+You need Git and [uv](https://docs.astral.sh/uv/), which installs the right Python version. The demo uses synthetic telemetry, so there is nothing else to download.
 
 ```
 git clone https://github.com/vicennpacheco/esa-adb-audit.git
 cd esa-adb-audit
-uv sync --locked
-uv run --locked --extra tool python -m esa_audit.tool --demo --no-browser
+uv run --locked --extra tool python -m esa_audit.tool --demo
 ```
 
-The demo uses synthetic telemetry, so there is nothing to download. Open the address printed in the terminal, or remove `--no-browser` to open the page automatically. Press `→` for the next alert, then `N` (normal) or `F` (fault). The [tool README](src/esa_audit/tool/README.md) walks through its seven alerts and explains how to use real telemetry. For reproduction steps, see the [reproduction guide](docs/reproduce.md).
+It opens a page in your browser. Press `→` for the next alert, then `N` (normal) or `F` (fault). The seven alerts take about a minute, and one of them is a fault held back by mistake. The [tool README](src/esa_audit/tool/README.md) explains each one and how to use real telemetry.
 
 ## How it works
 
@@ -31,106 +39,60 @@ flowchart LR
     O -->|normal or fault| M
 ```
 
-- A detector flags telemetry. Nearby flags are grouped into episodes, and each episode asks for one decision after a fixed wait.
-- A causal descriptor summarises the telemetry up to that moment.
-- The memory holds the alert if its nearest normal case is close enough and every known fault is further away. Otherwise it shows it.
-- The operator's answer is added to the memory. Held-back alerts are never deleted and can be reviewed.
-- The tool and the evaluation use the same memory code.
+- **Detector.** It flags unusual telemetry. Flags at most 1 h apart form one episode. It gets a decision after a fixed wait, and another every 24 h while it lasts.
+- **Memory.** It summarises the signal up to that moment and looks for the nearest past case. It holds the alert back only if a normal case is close enough and every known fault is further away.
+- **Operator.** Their answer becomes a new case. Held-back alerts are never deleted, and each one shows the case that explains it.
 
-## How it is evaluated
+The tool and the evaluation run the same memory code.
 
-- Every result is counted per event, with numerator and denominator.
-- Two numbers always go together: repeated alerts about known harmless events, and faults missed because of the memory.
-- The memory is compared with silencing the same number of alerts at random, with a simple cooldown, and with a perfect memory that knows the true class.
-- A simulated operator answers only alerts that were shown, and only once the events end. Changing the future must not change a past decision; a test checks this.
-- Thresholds, gaps, waits and descriptors are chosen on training data only. The test period (Mission1 from 2007-01-01, Mission2 from 2001-10-01) stays closed until the protocol is frozen in a commit.
-- The [protocol register](docs/protocol/README.md) links each training protocol to its result and records what Git can and cannot establish about their order.
-- There are two exceptions so far. The number and classes of test events have been inspected, and the official GlobalSTD replica ran on the test period to check our data preparation. Only its aggregate figures were looked at.
-- The program for the final test takes every parameter from a protocol frozen in a commit and refuses anything else. It allows one run for the whole study. If a bug appears, both results are kept. It has only been rehearsed with invented data (`python -m esa_audit.final_test rehearse --out DIR`): the test has not been run with the memory.
+## Why you can trust the numbers
 
-The full protocol and success criteria are in the [design document](docs/superpowers/specs/2026-12-26-esa-adb-audit-design.md) (in Spanish).
+Most of the work went into making the result hard to get wrong:
 
-## Status
+- **Benefit and harm together.** Every result gives repeats avoided and faults lost, always with the denominator.
+- **Fair rivals.** The memory competes with random silence, with a plain cooldown and with a perfect memory that knows the true class.
+- **No look-ahead.** Decisions use only what was known at that moment, and the simulated operator answers only the alerts it saw. Tests change the future and check that past decisions stay the same.
+- **Rules before results.** The criteria for the main comparisons were in a commit before measuring. The [protocol register](docs/protocol/README.md) lists every protocol, the changes made and what Git cannot prove.
+- **A second count.** A [separate program](docs/resultados/recuento-principal.md) that does not use this code recounted the SMED decisions for the main comparisons and got the same repeats avoided and faults lost.
+- **Deliberate bugs.** We broke copies of the evaluator, the memory and the detectors on purpose to see whether the tests noticed, and added tests where they did not.
+- **A closed test set.** The years kept for the final test have not been used with the memory. The program for that test runs only a protocol frozen in a commit, and only once. So far it has been rehearsed with invented data.
 
-In development. On `main`:
-
-- Safe reading of the official archives, the event manifest, alert episodes and event-level metrics.
-- Detectors: GlobalSTD, SMED and the published Telemanom-ESA-Pruned predictions.
-- Simple and TSPulse descriptors, the memory, the simulated operator, the controls and the training-only selection.
-- The test-period guard, the program for the final test (rehearsed with invented data only) and the operator tool.
-
-Not done yet: freezing the protocol, the single test run and the final report.
-
-The official GlobalSTD replica on Mission1 light, the benchmark's smaller set of channels, detects 7 of 29 anomalies, the same as the published figure.
+There were two looks at the test period, neither with the memory: we counted its events by class, and we ran the official GlobalSTD replica to check our data preparation. It detects 7 of 29 anomalies on Mission1 light, the same as the published figure.
 
 ## Results
 
 ![Training comparison of repeated alerts avoided and fault alerts lost in Mission1 and Mission2](docs/resultados/figura-principal.svg)
 
-The list under each plot gives repeats avoided, then faults lost. **A** and **F** are our two memories. **R-A** and **R-F** are the average of silencing the same number of alerts at random. **1d** stays silent for one day after each alert. **True class** is an ideal memory that knows the class of every event, which nobody has in practice.
+*The list under each plot gives repeats avoided, then faults lost. **A** and **F** are the two memories: all channels, and only those that stand out. **R-A** and **R-F** are the average of silencing the same number of alerts at random. **1d** stays silent for one day after each alert shown. **True class** knows the class of every event, which nobody has in practice.*
 
-Regenerate the figure from the summary CSVs with `uv run python -m esa_audit.training_figure`.
+What we learned:
 
-**On training data the memory does not meet its goal.** The goal is to avoid at least half of the repeated alerts, lose at most one fault, and be matched by fewer than 100 of 2,000 random silences.
+- **Knowing the kind of event is not enough.** In Mission1 some event classes contain both faults and normal events, so even a memory that knows the class loses 12/48 faults.
+- **Chance is a strong rival.** In Mission2 the second memory avoided 97/183 repeats, which looks good until you see that random silence averages about 94.
+- **So is the calendar.** We also tried showing past cases instead of silencing. In Mission2, a pretrained time series model (TSPulse) found a useful case for 109/160 events. Showing the three most recent normal cases, without looking at the signal, found 117/160.
+- **There was room to do better.** In Mission2 the memory that knows the class avoids 173/183 repeats and loses 0/13 faults. The difficulty is telling the classes apart from the signal.
 
-SMED alerts only once every 17.6 days in Mission1, so its 48 alerted faults mainly show the risk of hiding faults. Repeated alerts matter in Mission2, but there SMED alerted on only 13 faults. The figure includes the one-day cooldown because it is the shortest one we tested.
+The two missions answer different questions. The main detector, SMED, alerts only once every 17.6 days in Mission1, so its 48 alerted faults mainly show the risk of hiding faults. In Mission2 it alerts every 1.9 days and catches 183 repeated events, but only 13 faults, too few to prove safety.
 
-Three of the 48 comparisons met the goal, none of them a main one. All use the second memory (F) with GlobalSTD and a 6 h gap: two in [Mission1](docs/resultados/descriptor-v2.md) and one in [Mission2](docs/resultados/mission2.md). That detector alerted on only 21/53, 28/53 and 12/23 faults, and picking the best of many attempts afterwards would not be a fair test.
+More detail: [thresholds, past cases and the three secondary comparisons that did pass](docs/training-results.md) · [report for each round, in Spanish](docs/README.md) · [a second domain we studied and dropped, in Spanish](docs/investigacion/turbinas-descartadas.md)
 
-There are no test results yet. They will appear here after the single test run.
+## Check it yourself
 
-These are the main comparisons of each round (SMED detector; alerts less than 1 h apart are grouped, and the decision comes 6 h after the first one):
+```
+uv sync --locked
+uv run pytest
+uv run python -m esa_audit.training_figure
+```
 
-| Round | Memory | Repeats avoided | Faults lost | Random silences as good |
-|---|---|---:|---:|---:|
-| [Mission1, first](docs/resultados/entrenamiento.md) | All channels | 5/25 | 2/48 | 25/2,000 |
-| [Mission1, second](docs/resultados/descriptor-v2.md) | Only channels that stand out | 11/25 | 4/48 | 0/2,000 |
-| [Mission2, transferred](docs/resultados/mission2.md) | All channels | 2/183 | 0/13 | 1,271/2,000 |
+The tests and the figure do not need the dataset. Tests that use the real labels are skipped when the files are missing. The [reproduction guide](docs/reproduce.md) goes from these commands to the full measurement.
 
-### What a looser threshold costs
+To prepare Mission1, download `ESA-Mission1.zip` from [Zenodo](https://zenodo.org/records/15237121) (about 3.8 GB download, 4.5 GB converted) and run:
 
-The threshold says how alike two alerts must be for the memory to hold one back. A looser one avoids more repeats and loses more faults. This is the first memory on Mission1 training data (SMED, 1 h gap, 6 h wait, seven days of reference), with the check against known faults:
+```
+uv run esa-audit prepare --zip ESA-Mission1.zip --mission mission1 --out data/mission1
+```
 
-![Repeats avoided and faults lost at each threshold](docs/resultados/umbrales.svg)
-
-| Threshold | Alerts held back | Repeats avoided | Faults lost |
-|---:|---:|---:|---:|
-| 0.125 | 0/135 | 0/25 | 0/48 |
-| 0.25 | 2/135 | 0/25 | 1/48 |
-| 0.5 | 17/135 | 5/25 | 2/48 |
-| 1 | 55/135 | 13/25 | 9/48 |
-
-No threshold avoids 13/25 repeats and loses at most 1/48 faults. The figures come from the [published table](docs/resultados/entrenamiento-configuraciones.csv), measured before a [small fix to one SMED alarm](docs/resultados/sensibilidad.md), so they count 135 alerts instead of 134.
-
-### Other ways to compare signals
-
-On Mission1 training data, neither [learned weights](docs/resultados/pesos.md) nor [TSPulse](docs/resultados/tspulse.md) met the selection criteria. TSPulse alone recognised 10/24 known rare events, up from 7/24, but avoided 0/25 repeats at both preset thresholds.
-
-### Showing past cases instead of silencing
-
-The fallback plan never silences. It shows up to three similar past cases beside each alert, with the operator's answers. It does **not** meet its rules either ([report](docs/resultados/precedentes.md), Mission1 training data, measured once):
-
-| Panel | Known rare events with a useful case | Faults shown only harmless cases |
-|---|---:|---:|
-| Required | at least 12/24 | at most 7/48 |
-| **First memory, with a similarity limit** | **3/24** | **2/48** |
-| TSPulse, no limit (exploratory) | 16/24 | 3/48 |
-
-For this reason the tool's `--recommend` mode is marked as experimental.
-
-The exploratory row does not change the verdict. It was included after seeing related results on the same data. Showing the three most recent harmless cases, without looking at the signal, also reaches 16/24. But it would show only harmless cases in 45/48 faults.
-
-We tested that hint once more, on Mission2 training data, with rules fixed beforehand ([report](docs/resultados/tspulse-mission2.md)). It did not hold:
-
-| Panel without a limit, Mission2 | Known rare events with a useful case | Faults shown only harmless cases |
-|---|---:|---:|
-| Required | at least 133/160 | at most 1/13 |
-| **TSPulse, most similar cases** | **109/160** | **11/13** |
-| Three most recent harmless cases | 117/160 | 13/13 |
-
-This closes the search for a memory on the training data.
-
-The reports are in Spanish.
+The original channels are pickles, which can run code when opened. `prepare` checks the official MD5 of the ZIP before opening them, and converts them to Parquet. Data stays in `data/`, which Git ignores.
 
 ## Code layout
 
@@ -144,25 +106,9 @@ The reports are in Spanish.
 | `src/esa_audit/final_test.py`, `protocol.py`, `rehearsal.py` | Final test, its guard and its rehearsal with invented data |
 | `src/esa_audit/tool/` | Local web tool for the operator |
 | `tools/tspulse/` | Frozen TSPulse descriptors, in their own environment |
-| `docs/` | Design, decisions and research notes (in Spanish) |
+| `docs/` | Design, results, decisions and research notes |
 
-## Preparing the data
-
-```
-uv sync --locked
-uv run esa-audit --version
-uv run pytest
-```
-
-The tests do not need the dataset. Tests that use the real labels are skipped when the files are missing.
-
-To prepare Mission1, download `ESA-Mission1.zip` from [Zenodo](https://zenodo.org/records/15237121) (about 3.8 GB download, 4.5 GB converted) and run:
-
-```
-uv run esa-audit prepare --zip ESA-Mission1.zip --mission mission1 --out data/mission1
-```
-
-The original channels are pickles, which can run code when opened. `prepare` checks the official MD5 of the ZIP before opening them, and converts them to Parquet. Data stays in `data/`, which Git ignores.
+The code is in English. Most documents are in Spanish; the [documentation guide](docs/README.md) says where to start.
 
 ## Security
 

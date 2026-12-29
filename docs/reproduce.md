@@ -50,20 +50,20 @@ Measured on a clean clone (warm `uv` cache): `git clone` **2.0 s**, `uv sync --l
 uv run pytest
 ```
 
-Measured: **2 min 45 s** (`165.3 s`, `758 passed, 11 skipped, 1 xfailed`). The xfailed test is an expected failure that records a known limitation. The number of passed tests grows as tests are added.
+Measured on 2026-12-29, at commit `f1e7917`: **6 min 7 s** (`918 passed, 11 skipped, 1 xfailed`). The xfailed test is an expected failure that records a known limitation. The number of passed tests grows as tests are added.
 
 Why tests are skipped without extra flags or data:
-- **1 file skipped** (`tests/test_tool_api.py`, 21 tests): requires the `tool` extra (`fastapi`/`uvicorn`).
+- **1 file skipped** (`tests/test_tool_api.py`): requires the `tool` extra (`fastapi`/`uvicorn`).
 - **4 tests skipped** (`tests/test_manifest.py`): require the official label CSVs via `ESA_LABELS_DIR`.
 - **6 tests skipped** (`tools/tspulse/test_embed.py` and `tools/tspulse/test_encode.py`): require `TEST_TSPULSE=1` and the cached TSPulse model inside `tools/tspulse`.
 
-To include the 21 local web API tests (keep `--locked` so the pinned `fastapi` version with `max_body_size` is used):
+To include the local web API tests (keep `--locked` so the pinned `fastapi` version with `max_body_size` is used):
 
 ```sh
 uv run --locked --extra tool pytest tests/test_tool_api.py
 ```
 
-Measured: **4.3 s** (`21 passed`).
+Measured at the same commit: **11 s** (`22 passed`).
 
 To run the two tool suites in their own environments, also on synthetic data. The root `pytest` does not collect the SMED suite. It does collect the TSPulse one, so the second command repeats it:
 
@@ -72,7 +72,7 @@ uv run --locked --project tools/smed pytest tools/smed
 uv run --locked --project tools/tspulse pytest tools/tspulse
 ```
 
-Measured (warm `uv` cache): SMED **15.7 s** (`32 passed`; upstream `tsadbench` emits harmless Python 3.12 `SyntaxWarning` messages); TSPulse **3.2 s** (`16 passed, 6 skipped`).
+Measured at the same commit (warm `uv` cache): SMED **33 s** (`32 passed`; upstream `tsadbench` emits harmless Python 3.12 `SyntaxWarning` messages); TSPulse **28 s** (`18 passed, 6 skipped`).
 
 > **Note:** Running `uv sync --locked` after `--extra tool` removes the `tool` extra packages again. Use `uv sync --locked --extra tool` if you want to keep both installed.
 
@@ -102,7 +102,7 @@ Measured: **< 1 s** (exit code `0`).
 
 All published training-period tables live as CSVs under `docs/resultados/` (for example `entrenamiento-configuraciones.csv`, `entrenamiento-resumen.csv`, `descriptor-v2-resumen.csv`, `mission2-resumen.csv`, `tspulse-resumen.csv`, `precedentes-resumen.csv`, `pesos-resumen.csv`, `sensibilidad-margen.csv`, `recuperacion-eventos.csv`).
 
-You can recompute the main README comparison and threshold tables directly from those CSVs. Save this as `check_tables.py` in the repository root and run `uv run python check_tables.py`, which works the same on Windows and Linux:
+You can recompute the comparison in the README and the thresholds and past cases in [the training results](training-results.md) directly from those CSVs. Save this as `check_tables.py` in the repository root and run `uv run python check_tables.py`, which works the same on Windows and Linux:
 
 ```python
 import pandas as pd

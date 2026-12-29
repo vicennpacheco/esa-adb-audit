@@ -176,4 +176,4 @@ This project is independent. It is not affiliated with or endorsed by ESA or the
 - Model: [`ibm-granite/granite-timeseries-tspulse-r1`](https://huggingface.co/ibm-granite/granite-timeseries-tspulse-r1/tree/b12164578f7b893ada0028c00d292ba10383d25a), revision `b12164578f7b893ada0028c00d292ba10383d25a`. Its model card declares Apache-2.0.
 - Library: [`granite-tsfm` 0.3.12](https://pypi.org/project/granite-tsfm/0.3.12/), which declares Apache-2.0.
 - [`tools/tspulse`](tools/tspulse/README.md) downloads both. Neither the weights nor the library are copied here.
-- Paper: V. Ekambaram, S. Kumar, A. Jati, S. Mukherjee, T. Sakai, P. Dayama, W. M. Gifford and J. Kalagnanam, *TSPulse: Dual Space Tiny Pre-Trained Models for Rapid Time-Series Analysis*, 2025, <https://arxiv.org/abs/2505.13033>.
+- Paper: V. Ekambaram, S. Kumar, A. Jati, S. Mukherjee, T. Sakai, P. Dayama, W. M. Gifford and J. Kalagnanam, *TSPulse: Dual Space Tiny Pre-Trained Models for Rapid Time-Series Analysis*, 2025, <https://arxiv.org/abs/2505.13033v1>.
