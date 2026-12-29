@@ -284,7 +284,6 @@ def test_wrong_smed_origin_stops_before_reading_telemetry(tmp_path, field, value
         "score_start": FIRST.isoformat(),
         "score_end": SECOND.isoformat(),
     }
-    )
     note = {"mission": "mission1", "dates": dates}
     (note if field == "mission" else dates)[field] = value
     sidecar.write_text(json.dumps(note), encoding="utf-8")
