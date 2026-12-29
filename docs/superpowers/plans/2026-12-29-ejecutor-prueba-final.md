@@ -39,7 +39,7 @@ Todos los parámetros salen del JSON leído del commit. El programa construye co
 
 ### El JSON congelado
 
-Lo lee `parse_frozen`. Además de los parámetros de la memoria, lleva el inicio del histórico y final exclusivo por misión, la huella SHA-256 de cada archivo de entrada, el hueco de SMED, los enfriamientos y el indicador `invented`. En este PR solo se generan JSON inventados.
+Lo lee `parse_frozen`. Además de los parámetros de la memoria, lleva el inicio del histórico y final exclusivo por misión, la huella SHA-256 de cada archivo de entrada, el hueco de SMED, los enfriamientos y el indicador `invented`. Si el JSON no es inventado, `parse_frozen` solo acepta los valores elegidos en entrenamiento (`CHOSEN`) y el histórico desde 2000-01-01. En este PR solo se generan JSON inventados.
 
 ### Antes de reservar
 
@@ -47,7 +47,11 @@ Lo lee `parse_frozen`. Además de los parámetros de la memoria, lleva el inicio
 2. Las huellas, los canales y la misión coinciden con el JSON.
 3. El periodo que se puntúa empieza siempre en `TEST_START`. El JSON no puede cambiarlo.
 4. Ningún evento cruza el corte. Si alguno lo cruza, parar y decirlo sin dar su ID. La regla para tratarlo se decide antes de congelar.
-5. Se puede escribir en la salida, hay espacio y el entorno de SMED arranca.
+5. El final del periodo va después de todos los datos y etiquetas, y como mucho un día después de la última medida. Un final anterior dejaría eventos fuera sin avisar.
+6. Cada canal está ordenado, no tiene valores vacíos o infinitos y tiene al menos 851 medidas a cada lado del corte. Sin eso, SMED se pararía a medias. Si falla un canal real, la regla se decide antes de congelar.
+7. Se puede escribir en la salida, hay espacio y el entorno de SMED arranca.
+
+Para los puntos 5 y 6, `check` **lee las medidas y las etiquetas del test**. No ejecuta detectores, no calcula resultados y no enseña ningún evento. Por eso tampoco se lanza con el protocolo real sin permiso del usuario.
 
 ### La reserva
 
@@ -88,6 +92,8 @@ La carpeta aparece completa o no aparece. Contiene resumen con numeradores y den
 
 - **SMED no puede avisar al principio.** Necesita 850 medidas antes de su primer aviso. En el primer ensayo se le escapó un evento inventado que caía ahí, en las dos misiones. En el test real pasará lo mismo con lo que ocurra justo después del corte. Hay que escribirlo en el protocolo antes de abrir.
 - **Una memoria que lo callara todo rompía el programa** después de reservar, al calcular los retrasos. Lo encontró la prueba de la misión que no cumple. Está corregido y también se prueba un detector sin ningún aviso.
+- **La fecha final podía estar mal sin que nadie lo notara.** Lo vio una revisión de otro Opus. Con el final adelantado se publicaban 5 averías en vez de 12. Ahora `check` lo rechaza.
+- **Si se mata el programa, SMED puede seguir abierto.** Hay que cerrarlo antes de continuar.
 - **Un archivo suelto en el repositorio** paraba SMED después de reservar. Ahora lo encuentra `check`, que no gasta el intento.
 
 Con los eventos inventados a partir del día 4, el resultado es el que se inventó: 12/12 repeticiones evitadas y 0/12 averías perdidas en Mission1, y 10/10 y 0/6 en Mission2. **Son datos inventados y fáciles. No dicen nada de cómo saldrá el test real,** solo que el programa cuenta bien.

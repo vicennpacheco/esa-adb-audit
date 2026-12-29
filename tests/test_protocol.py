@@ -8,6 +8,8 @@ import pandas as pd
 import pytest
 
 from esa_audit import protocol as protocol_mod
+from esa_audit.bench import MAIN
+from esa_audit.final_test import config_of
 from esa_audit.manifest import TEST_START
 from esa_audit.protocol import (
     claims_folder,
@@ -20,6 +22,7 @@ from esa_audit.protocol import (
     study_lock,
 )
 from esa_audit.rehearsal import SETTINGS
+from esa_audit.training import configurations
 
 
 def frozen_mission(name: str) -> dict[str, object]:
@@ -32,6 +35,8 @@ def frozen_mission(name: str) -> dict[str, object]:
 
 
 VALID_PROTOCOL = SETTINGS | {"missions": {name: frozen_mission(name) for name in TEST_START}}
+
+LATE_HISTORY = frozen_mission("mission2") | {"history_start": "2000-02-01"}
 
 
 def require_frozen(path: Path) -> str:
@@ -92,6 +97,29 @@ def test_protocol_is_parsed_and_cannot_change():
     assert protocol.missions["mission2"].end == pd.Timestamp("2001-10-31")
     with pytest.raises(FrozenInstanceError):
         protocol.threshold = 0.99  # type: ignore[misc]
+
+
+def test_the_real_test_uses_the_configuration_chosen_in_training():
+    assert config_of(parse(invented=False)) == configurations()[MAIN]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"threshold": 5},
+        {"gap": "6h"},
+        {"contrast": False},
+        {"random_repeats": 1},
+        {"cooldowns": []},
+        {"seed": 1},
+        {"smed_max_gap": "2h"},
+        {"missions": VALID_PROTOCOL["missions"] | {"mission2": LATE_HISTORY}},
+    ],
+)
+def test_the_real_test_rejects_any_other_configuration(change: dict[str, object]):
+    parse(**change)  # The rehearsals may use it.
+    with pytest.raises(ValueError, match="chosen values"):
+        parse(invented=False, **change)
 
 
 def test_protocol_rejects_missing_and_extra_keys():

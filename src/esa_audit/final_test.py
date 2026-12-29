@@ -21,11 +21,12 @@ import tempfile
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import fields
-from functools import cache, partial
+from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from esa_audit.descriptors import simple_descriptor
@@ -70,6 +71,7 @@ from esa_audit.training import (
 from esa_audit.verdict import Verdict, format_markdown
 
 MAIN_MISSION = "mission1"  # Mission2 has 6 faults in the test: it is described, never judged.
+SMED_SAMPLES = 851  # 750 of reference, 100 of its window and one more. With fewer it stops.
 SmedRunner = Callable[[Path, dict[str, Any], Path, Path], None]
 
 
@@ -138,10 +140,26 @@ def config_of(protocol: FrozenProtocol) -> Config:
     return Config(**{field.name: getattr(protocol, field.name) for field in fields(Config)})
 
 
+def last_sample(path: Path, first: pd.Timestamp, cut: pd.Timestamp) -> pd.Timestamp:
+    """Return when a channel ends, after rejecting what would stop SMED halfway."""
+    table = pd.read_parquet(path, columns=["timestamp", "value"])
+    time, values = table["timestamp"], table["value"].to_numpy("float32", na_value=np.nan)
+    if not time.is_monotonic_increasing or not np.isfinite(values).all():
+        raise ValueError(f"{path.stem}: unsorted times or values that are not finite")
+    before, after = time.between(first, cut, inclusive="left").sum(), (time >= cut).sum()
+    if min(before, after) < SMED_SAMPLES:
+        raise ValueError(f"{path.stem}: SMED needs {SMED_SAMPLES} samples on each side of the cut")
+    return time.iloc[-1]
+
+
 def check(
     protocol_path: Path, data: Path, commit: str, out: Path
 ) -> tuple[Path, FrozenProtocol, dict[str, Any]]:
-    """Find what could fail, without claiming, running a detector or showing any event."""
+    """Find what could fail, without claiming, running a detector or showing any event.
+
+    It reads the channels and labels, also after the cut, to see that they are complete.
+    """
+    data, out = data.resolve(), out.resolve()  # SMED runs from another folder.
     root, head, contents = committed_protocol(protocol_path)
     require_clean(root, protocol_path, head)
     protocol = parse_frozen(contents)
@@ -150,7 +168,7 @@ def check(
     # SMED refuses a dirty repository: find it now, not after claiming the only attempt.
     if git(["status", "--porcelain"], root):
         raise RuntimeError("Uncommitted or untracked files in the repository")
-    if out.resolve().is_relative_to(root):
+    if out.is_relative_to(root):
         raise ValueError("The output must be outside the repository")
     remotes = git(["remote"], root)
     if protocol.invented and remotes:
@@ -166,10 +184,17 @@ def check(
                 raise ValueError(f"{name}/{file} is not the frozen file")
         if set(smed_plan(name, protocol, data)["channels"]) != mission.channels:
             raise ValueError(f"{name}: the frozen channels are not the target channels")
-        events = load_manifest(folder, name, before=mission.end).events
+        events = load_manifest(folder, name, before=pd.Timestamp.max).events
         cut = TEST_START[name]
         if ((events["start"] < cut) & (events["end"] >= cut)).any():
             raise ValueError(f"{name}: an event crosses the test start; decide its rule first")
+        last = max(
+            last_sample(folder / "channels" / f"{channel}.parquet", mission.history_start, cut)
+            for channel in sorted(mission.channels)
+        )
+        # An early end would leave events out, and a late one would add empty hours.
+        if not max(last, events["end"].max()) < mission.end <= last + DAY:
+            raise ValueError(f"{name}: end must come after all data, by one day at most")
         steps = (mission.end - mission.history_start) // MISSIONS[name].step
         grids = max(grids, steps * len(mission.channels) * 4)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -180,7 +205,7 @@ def check(
         "commit": head,
         "protocol_sha256": hashlib.sha256(contents).hexdigest(),
         "invented": protocol.invented,
-        "out": str(out.resolve()),
+        "out": str(out),
         "smed": {name: smed_plan(name, protocol, data) for name in protocol.missions},
     }
     return root, protocol, plan
@@ -219,14 +244,12 @@ def prepare_mission(
     }
 
     def describe(period: Period, config: Config) -> Any:
-        return cache(
-            partial(
-                simple_descriptor,
-                grid,
-                window=config.window,
-                reference=config.reference,
-                scale=period.scale,
-            )
+        return partial(
+            simple_descriptor,
+            grid,
+            window=config.window,
+            reference=config.reference,
+            scale=period.scale,
         )
 
     period = Period(start, mission.end, {"smed": active}, pd.Series(scale))
@@ -237,7 +260,7 @@ def prepare_mission(
 
 def score(
     name: str, case: Case, protocol: FrozenProtocol
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Verdict]:
+) -> tuple[dict[str, pd.DataFrame], Verdict]:
     """Compare the memory with its controls on the same notifications."""
     policies = {
         "always_emit": AlwaysEmit(),
@@ -270,12 +293,29 @@ def score(
     own = decisions[decisions.policy == "memory"][["notification_id", "decision_time", "emitted"]]
     seen = scored_matches(case).merge(own, on="notification_id")
     keys = ["event_id", "category", "event_class"]
-    events = seen.groupby(keys)["decision_time"].min().rename("without_memory").reset_index()
+    events = (
+        seen.groupby(keys, dropna=False)["decision_time"]
+        .min()
+        .rename("without_memory")
+        .reset_index()
+    )
     first = seen[seen.emitted].groupby("event_id")["decision_time"].min()
     events["with_memory"] = first.reindex(events["event_id"]).to_numpy()
     events["delay_hours"] = (events.with_memory - events.without_memory) / pd.Timedelta("1h")
-    tables = (pd.DataFrame(rows), decisions, events)
-    return *(table.assign(mission=name) for table in tables), verdict
+    # Every event of the period with its notifications. Without any, the detector missed it.
+    window = case.window
+    truth = window.events[window.events.split == "test"].drop(columns="split")
+    matches = truth.merge(window.matches, on="event_id", how="left")
+    matches["notification_id"] = matches["notification_id"].astype("Int64")
+    matches["known_rare"] = matches.event_id.isin(window.known_rare)
+    matches["overlaps_fault"] = matches.event_id.isin(window.overlapping_rare)
+    tables = {
+        "summary": pd.DataFrame(rows),
+        "decisions": decisions,
+        "events": events,
+        "matches": matches,
+    }
+    return {file: table.assign(mission=name) for file, table in tables.items()}, verdict
 
 
 def measure_all(
@@ -288,7 +328,7 @@ def measure_all(
 ) -> None:
     """Fill the output folder. Repeating it after a cut gives the same tables."""
     began = time.perf_counter()
-    summary, decisions, events = [], [], []
+    results = []
     label = "INVENTED DATA. " if protocol.invented else ""
     for name in protocol.missions:
         folder, alarms = data / name, work / f"smed-{name}.parquet"
@@ -298,9 +338,8 @@ def measure_all(
         active = smed_alarms(alarms, own, plan["commit"], protocol.missions[name].files)
         with tempfile.TemporaryDirectory(dir=work.parent, ignore_cleanup_errors=True) as temporary:
             case = prepare_mission(name, protocol, folder, active, Path(temporary) / "grid.npy")
-            *tables, verdict = score(name, case, protocol)
-        for table, stack in zip(tables, (summary, decisions, events), strict=True):
-            stack.append(table)
+            tables, verdict = score(name, case, protocol)
+        results.append(tables)
         if name == MAIN_MISSION:
             title = f"{label}Final test, {name}"
             text = format_markdown(verdict, title=title, synthetic=protocol.invented)
@@ -308,9 +347,9 @@ def measure_all(
             svg = render_svg(verdict, title=title, synthetic=protocol.invented)
             (work / "verdict.svg").write_text(svg, encoding="utf8")
             status = verdict.status
-    named = {"summary": summary, "decisions": decisions, "events": events}
-    for file, stack in named.items():
-        table = pd.concat(stack, ignore_index=True).assign(invented=protocol.invented)
+    for file in results[0]:
+        table = pd.concat([tables[file] for tables in results], ignore_index=True)
+        table["invented"] = protocol.invented
         table.to_csv(work / f"{file}.csv", index=False)
     outputs = {path.name: sha256_file(path) for path in sorted(work.iterdir())}
     outputs.pop("run.json", None)
@@ -336,6 +375,7 @@ def run(
     smed: SmedRunner = run_smed,
 ) -> None:
     """Claim the only attempt, measure and publish. An interrupted run can continue."""
+    data, out = data.resolve(), out.resolve()
     root, protocol, plan = check(protocol_path, data, commit, out)
     folder, work = claims_folder(root), out.with_name(out.name + ".partial")
     with study_lock(folder):

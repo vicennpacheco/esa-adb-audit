@@ -283,9 +283,10 @@ def run_smed_channels(
         "channels_sha256": channels_sha256,
         "output_sha256": {out_path.name: output_sha256},
     }
-    out_path.with_suffix(".json").write_text(
-        json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
-    )
+    # The note appears complete or not at all: it says that the alarms are finished.
+    partial = out_path.with_suffix(".json.tmp")
+    partial.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    partial.replace(out_path.with_suffix(".json"))
     return active
 
 

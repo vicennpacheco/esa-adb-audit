@@ -4,24 +4,24 @@ The real SMED needs its own environment: `rehearse` and the CI run it.
 """
 
 import json
+import os
 import re
 import shutil
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from esa_audit import final_test, protocol
-from esa_audit.bench import MAIN
 from esa_audit.manifest import TEST_START
 from esa_audit.protocol import claims_folder, git, parse_frozen, read_claim
 from esa_audit.provenance import sha256_file
 from esa_audit.rehearsal import DAY, SETTINGS, TEST_EVENTS, invent_mission
-from esa_audit.training import configurations
 
 SHORT = SETTINGS | {"random_repeats": 200}
-FILES = ["summary.csv", "decisions.csv", "events.csv", "verdict.md", "verdict.svg"]
+FILES = ["summary.csv", "decisions.csv", "events.csv", "matches.csv", "verdict.md", "verdict.svg"]
 
 
 def make_repo(folder: Path, frozen: dict) -> Path:
@@ -114,20 +114,87 @@ def published(tmp_path_factory, invented) -> tuple[Path, Path]:
     return folder / "repo", folder / "out"
 
 
-def test_known_events_give_the_known_result(published):
+# Counted by hand. The events come every 3 days: fault and repeat in turns, 12 pairs in Mission1,
+# and 6 pairs and 4 repeats in Mission2. The memory and the perfect one know the class from
+# before. Three days are enough for the cooldown of 3 days to warn again. The one of 7 days warns
+# in one of every three events: numbers 0, 3, 6... that alternate repeat and fault, until the last
+# four of Mission2, which are all repeats.
+BY_HAND = {  # Policy: (faults lost, repeats that still warn) in each mission.
+    "always_emit": [(0, 12), (0, 10)],
+    "memory": [(0, 0), (0, 0)],
+    "cooldown_1d": [(0, 12), (0, 10)],
+    "cooldown_3d": [(0, 12), (0, 10)],
+    "cooldown_7d": [(8, 4), (4, 4)],
+    "perfect_class": [(0, 0), (0, 0)],
+}
+
+
+def test_known_events_give_the_result_counted_by_hand(published):
     repo, out = published
-    summary = pd.read_csv(out / "summary.csv").set_index(["mission", "policy"])
-    for name, kinds in TEST_EVENTS.items():
-        base, own = summary.loc[(name, "always_emit")], summary.loc[(name, "memory")]
-        assert (base.alerted_anomalies, base.lost_anomalies) == (kinds.count("fault"), 0)
-        assert base.baseline_known_rares == base.alerted_known_rares == kinds.count("rare")
-        # The memory silences every repeated event and no fault.
-        assert (own.alerted_known_rares, own.lost_anomalies) == (0, 0)
-        assert summary.loc[(name, "random_mean")].lost_anomalies > 0
-    events = pd.read_csv(out / "events.csv")
-    assert events.loc[events.category == "Anomaly", "delay_hours"].eq(0).all()
-    assert events.loc[events.category == "Rare Event", "with_memory"].isna().all()
+    summary = pd.read_csv(out / "summary.csv").set_index(["policy", "mission"])
+    for policy, expected in BY_HAND.items():
+        for (name, kinds), (lost, warned) in zip(TEST_EVENTS.items(), expected, strict=True):
+            row = summary.loc[(policy, name)]
+            assert (row.lost_anomalies, row.alerted_known_rares) == (lost, warned), (policy, name)
+            totals = (kinds.count("fault"), kinds.count("rare"))
+            assert (row.alerted_anomalies, row.baseline_known_rares) == totals
+    # Silencing at random 12 of 24 warnings, or 10 of 16, hits each kind in proportion.
+    for name, lost, avoided in (("mission1", 6, 6), ("mission2", 3.75, 6.25)):
+        row = summary.loc[("random_mean", name)]
+        assert row.lost_anomalies == pytest.approx(lost, abs=0.4)
+        assert row.baseline_known_rares - row.alerted_known_rares == pytest.approx(avoided, abs=0.4)
     assert read_claim(claims_folder(repo))["state"] == "published"
+
+
+def test_every_event_is_listed_with_its_warnings_and_delay(published):
+    _, out = published
+    events = pd.read_csv(out / "events.csv")
+    faults, repeats = (events[events.category == kind] for kind in ("anomaly", "rare"))
+    assert (len(faults), len(repeats)) == (12 + 6, 12 + 10)
+    assert faults["delay_hours"].eq(0).all()
+    assert repeats["with_memory"].isna().all()
+    matches = pd.read_csv(out / "matches.csv")
+    assert len(matches) == 24 + 16
+    assert matches["notification_id"].notna().all()
+    assert matches["known_rare"].equals(matches["category"] == "rare")
+
+
+def test_delays_missed_events_and_events_without_class(tmp_path, invented):
+    """A fault silenced once and shown later, one that the detector missed and one unclassified."""
+    data, frozen = invented
+    name, folder = "mission1", tmp_path / "mission1"
+    shutil.copytree(data / name, folder)
+    types = pd.read_csv(folder / "anomaly_types.csv")
+    types.loc[types.ID == "id_7", "Class"] = None
+    types.to_csv(folder / "anomaly_types.csv", index=False)
+    rules, active = with_new_hashes(frozen, name, folder), alarms_of(folder, name)
+    active = active.drop(index=3).reset_index(drop=True)  # The detector misses id_7.
+    case = final_test.prepare_mission(name, rules, folder, active, tmp_path / "grid.npy")
+    matches = final_test.score(name, case, rules)[0]["matches"].set_index("event_id")
+    assert matches.index[matches.notification_id.isna()].tolist() == ["id_7"]
+
+    case = final_test.prepare_mission(
+        name, rules, folder, alarms_of(folder, name), tmp_path / "grid.npy"
+    )
+    # id_5 also belongs to the next warning, two days later, and the first one looks harmless.
+    extra = pd.DataFrame({"notification_id": [2], "event_id": ["id_5"]})
+    window = replace(case.window, matches=pd.concat([case.window.matches, extra]))
+    vectors = case.vectors | {1: case.vectors[0], 2: case.vectors[1]}
+    events = final_test.score(name, replace(case, window=window, vectors=vectors), rules)[0][
+        "events"
+    ].set_index("event_id")
+    assert "id_7" in events.index
+    assert events.loc["id_5", "delay_hours"] == 72
+
+
+def test_the_memory_learns_during_the_test(tmp_path, invented):
+    data, frozen = invented
+    name = "mission1"
+    rules, active = parse_frozen(json.dumps(frozen).encode()), alarms_of(data / name, name)
+    case = final_test.prepare_mission(name, rules, data / name, active, tmp_path / "grid.npy")
+    summary = final_test.score(name, replace(case, examples=()), rules)[0]["summary"]
+    # Without examples from before, only the first of the 12 repeats has to be shown.
+    assert summary.set_index("policy").loc["memory", "alerted_known_rares"] == 1
 
 
 def test_only_mission1_is_judged_and_everything_says_it_is_invented(published):
@@ -135,7 +202,7 @@ def test_only_mission1_is_judged_and_everything_says_it_is_invented(published):
     record = json.loads((out / "run.json").read_text("utf8"))
     assert record["verdict"]["mission1"] == "useful"
     assert "descriptive" in record["verdict"]["mission2"]
-    for name in ("summary", "decisions", "events"):
+    for name in ("summary", "decisions", "events", "matches"):
         assert pd.read_csv(out / f"{name}.csv")["invented"].all()
     for name in ("verdict.md", "verdict.svg"):
         text = (out / name).read_text("utf8")
@@ -173,45 +240,50 @@ def test_a_detector_without_alarms_is_also_a_result(study):
     assert record["verdict"]["mission1"] != "useful"
 
 
-def test_the_future_does_not_change_the_past(tmp_path, invented):
+def with_new_hashes(frozen: dict, name: str, folder: Path) -> protocol.FrozenProtocol:
+    entry = frozen["missions"][name]
+    entry = entry | {"files": {file: sha256_file(folder / file) for file in entry["files"]}}
+    return parse_frozen(
+        json.dumps(frozen | {"missions": frozen["missions"] | {name: entry}}).encode()
+    )
+
+
+def alarms_of(folder: Path, name: str) -> pd.DataFrame:
+    starts = pd.to_datetime(pd.read_csv(folder / "labels.csv").StartTime).drop_duplicates()
+    active = pd.DataFrame({"start": starts.dt.tz_localize(None)})
+    active["end"] = active.start + pd.Timedelta("5h")
+    return active[active.start >= TEST_START[name]].reset_index(drop=True)
+
+
+@pytest.mark.parametrize("days", [0, 30])
+def test_the_future_does_not_change_the_past(tmp_path, invented, days):
     data, frozen = invented
-    name, now = "mission1", TEST_START["mission1"] + 30 * DAY
+    name, now = "mission1", TEST_START["mission1"] + days * DAY
     folder = tmp_path / name
     shutil.copytree(data / name, folder)
     for path in (folder / "channels").iterdir():
         table = pd.read_parquet(path)
-        table.loc[table.timestamp > now, "value"] = 50.0
+        table.loc[table.timestamp > now, "value"] *= 50
         table.to_parquet(path, index=False)
     types = pd.read_csv(folder / "anomaly_types.csv")
     labels = pd.read_csv(folder / "labels.csv")
     late = labels.loc[pd.to_datetime(labels.StartTime).dt.tz_localize(None) > now, "ID"]
     types.loc[types.ID.isin(late), ["Class", "Category"]] = ["class_new", "Anomaly"]
     types.to_csv(folder / "anomaly_types.csv", index=False)
-    entry = frozen["missions"][name]
-    changed = entry | {"files": {file: sha256_file(folder / file) for file in entry["files"]}}
-    assert changed != entry
 
     seen = []
-    for source, mission in ((data / name, entry), (folder, changed)):
-        missions = frozen["missions"] | {name: mission}
-        rules = parse_frozen(json.dumps(frozen | {"missions": missions}).encode())
-        starts = pd.to_datetime(pd.read_csv(source / "labels.csv").StartTime).drop_duplicates()
-        active = pd.DataFrame({"start": starts.dt.tz_localize(None)})
-        active["end"] = active.start + pd.Timedelta("5h")
-        active = active[active.start >= TEST_START[name]].reset_index(drop=True)
+    for source in (data / name, folder):
+        rules = with_new_hashes(frozen, name, source)
+        active = alarms_of(source, name)
         case = final_test.prepare_mission(name, rules, source, active, tmp_path / "grid.npy")
-        _, decisions, _, _ = final_test.score(name, case, rules)
-        past = decisions[pd.to_datetime(decisions.decision_time) <= now].reset_index(drop=True)
-        vectors = {key: case.vectors[key] for key in past.notification_id}
+        decisions = final_test.score(name, case, rules)[0]["decisions"]
+        past = decisions[decisions.decision_time <= now].reset_index(drop=True)
+        vectors = {example.key: example.vector for example in case.examples}
+        vectors |= {key: case.vectors[key] for key in past.notification_id}
         seen.append((past, pd.DataFrame(vectors)))
-    assert len(seen[0][0]) > 0
+    assert len(seen[0][0]) == (0 if days == 0 else 9 * 6)  # Nine warnings and six policies.
     pd.testing.assert_frame_equal(seen[0][0], seen[1][0])
     pd.testing.assert_frame_equal(seen[0][1], seen[1][1])
-
-
-def test_the_configuration_comes_from_the_protocol(invented):
-    rules = parse_frozen(json.dumps(invented[1]).encode())
-    assert final_test.config_of(rules) == configurations()[MAIN]
 
 
 def test_the_random_control_uses_the_frozen_seed(tmp_path, monkeypatch, invented):
@@ -279,31 +351,94 @@ def test_check_rejects_the_wrong_repository(study):
         final_test.check(**study)
 
 
-def test_a_real_protocol_must_be_in_the_main_branch(tmp_path, monkeypatch, invented):
-    data, frozen = invented
-    repo = make_repo(tmp_path / "repo", frozen | {"invented": False})
+def test_a_real_protocol_must_be_in_the_main_branch(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    first = pd.Timestamp("2000-01-01")
+    missions = {name: invent_mission(data / name, name, first=first) for name in TEST_START}
+    repo = make_repo(tmp_path / "repo", SETTINGS | {"invented": False, "missions": missions})
     study = use_repo(monkeypatch, repo, data, tmp_path / "out")
     git(["update-ref", "refs/remotes/origin/main", "HEAD"], repo)
-    assert final_test.check(**study)[2]["invented"] is False
+    plan = final_test.check(**study)[2]
+    assert plan["invented"] is False
+    assert plan["smed"]["mission1"]["warmup_start"] == "2000-01-01T00:00:00"
     commit_all(repo)  # This commit was never merged.
     study["commit"] = git(["rev-parse", "HEAD"], repo)
     with pytest.raises(RuntimeError):
         final_test.check(**study)
 
 
-def test_an_event_across_the_cut_stops_without_naming_it(tmp_path, monkeypatch, invented):
+def check_changed(tmp_path, monkeypatch, invented, change, **dates) -> None:
+    """Freeze the invented data after `change(folder of mission1)` and check it."""
     data = tmp_path / "data"
     shutil.copytree(invented[0], data)
-    path = data / "mission1" / "labels.csv"
-    labels = pd.read_csv(path)
-    labels.loc[labels.ID == "id_3", "EndTime"] = "2007-01-01T01:00:00Z"
-    labels.to_csv(path, index=False)
+    change(data / "mission1")
     missions = json.loads(json.dumps(invented[1]["missions"]))
-    missions["mission1"]["files"]["labels.csv"] = sha256_file(path)
+    files = missions["mission1"]["files"]
+    missions["mission1"] |= dates | {
+        "files": {file: sha256_file(data / "mission1" / file) for file in files}
+    }
     repo = make_repo(tmp_path / "repo", SHORT | {"missions": missions})
+    final_test.check(**use_repo(monkeypatch, repo, data, tmp_path / "out"))
+
+
+@pytest.mark.parametrize("end", ["2007-02-05", "2007-03-19T23:55:00", "2007-03-21T00:00:00"])
+def test_the_end_must_be_the_end_of_the_data(tmp_path, monkeypatch, invented, end):
+    assert invented[1]["missions"]["mission1"]["end"] == "2007-03-20T00:00:00"
+    with pytest.raises(ValueError, match="end must come after all data"):
+        check_changed(tmp_path, monkeypatch, invented, lambda folder: None, end=end)
+
+
+def edit_channel(edit):
+    def change(folder: Path) -> None:
+        path = folder / "channels" / "channel_2.parquet"
+        edit(pd.read_parquet(path)).to_parquet(path, index=False)
+
+    return change
+
+
+CUT = TEST_START["mission1"]
+
+
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        (lambda t: t[t.timestamp < CUT + pd.Timedelta("850min") * 5], "851 samples"),
+        (lambda t: t[t.timestamp >= CUT - pd.Timedelta("850min") * 5], "851 samples"),
+        (lambda t: t.assign(value=t.value.where(t.index != 9)), "not finite"),
+        (lambda t: t.iloc[::-1], "unsorted"),
+    ],
+)
+def test_a_channel_that_would_stop_smed_is_found_before(
+    tmp_path, monkeypatch, invented, edit, message
+):
+    with pytest.raises(ValueError, match=message):
+        check_changed(tmp_path, monkeypatch, invented, edit_channel(edit))
+
+
+@pytest.mark.parametrize("end", ["2007-01-01T00:00:00Z", "2007-01-01T01:00:00Z"])
+def test_an_event_across_the_cut_stops_without_naming_it(tmp_path, monkeypatch, invented, end):
+    def change(folder: Path) -> None:
+        labels = pd.read_csv(folder / "labels.csv")
+        labels.loc[labels.ID == "id_3", "EndTime"] = end
+        labels.to_csv(folder / "labels.csv", index=False)
+
     with pytest.raises(ValueError, match="crosses") as error:
-        final_test.check(**use_repo(monkeypatch, repo, data, tmp_path / "out"))
+        check_changed(tmp_path, monkeypatch, invented, change)
     assert "id_" not in str(error.value)
+
+
+def test_relative_folders_work_from_anywhere(study, monkeypatch):
+    monkeypatch.chdir(study["out"].parent)
+    data = Path(os.path.relpath(study["data"]))
+    seen = []
+
+    def smed(root: Path, plan: dict, folder: Path, out: Path) -> None:
+        seen.extend([folder.is_absolute(), out.is_absolute()])
+        FalseSmed()(root, plan, folder, out)
+
+    final_test.run(**study | {"data": data, "out": Path("out")}, smed=smed)
+    assert seen == [True] * 4
+    assert (study["out"] / "summary.csv").exists()
 
 
 def test_check_claims_nothing(study):

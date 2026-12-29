@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from esa_audit.manifest import TEST_START
-from esa_audit.protocol import git
+from esa_audit.protocol import CHOSEN, git
 from esa_audit.provenance import sha256_file
 
 DAY = pd.Timedelta("1D")
@@ -26,27 +26,15 @@ TEST_EVENTS = {
     "mission1": ["rare", "fault"] * 12,
     "mission2": ["rare", "fault"] * 6 + ["rare"] * 4,
 }
-SETTINGS = {
-    "invented": True,
-    "detector": "smed",
-    "subset": "full",
-    "descriptor": "simple",
-    "smed_max_gap": "1h",
-    "gap": "1h",
-    "wait": "6h",
-    "max_duration": "24h",
-    "window": "9h",
-    "reference": "168h",
-    "threshold": 0.5,
-    "contrast": True,
-    "cooldowns": ["1D", "3D", "7D"],
-    "seed": 0,
-    "random_repeats": 2000,
-}
+SETTINGS = {"invented": True} | CHOSEN
 
 
 def invent_mission(
-    folder: Path, name: str, *, fault: tuple[float, float, float] = (0, 0, -8)
+    folder: Path,
+    name: str,
+    *,
+    fault: tuple[float, float, float] = (0, 0, -8),
+    first: pd.Timestamp | None = None,
 ) -> dict[str, object]:
     """Write one invented mission and return its entry in the protocol.
 
@@ -58,7 +46,7 @@ def invent_mission(
     starts = [cut + (3 * i - 11) * DAY for i in range(4)]
     # SMED needs 850 samples (71 h here) before its first alarm, so nothing happens until day 4.
     starts += [cut + (3 * i + 4) * DAY for i in range(len(TEST_EVENTS[name]))]
-    first, end = cut - 60 * DAY, starts[-1] + 5 * DAY
+    first, end = first or cut - 60 * DAY, starts[-1] + 5 * DAY
     times = pd.date_range(first, end, freq="5min", inclusive="left")
     values = np.random.default_rng(0).normal(0, 0.1, (len(times), 3))
     values += np.sin(((times - first) / DAY).to_numpy() * 2 * np.pi)[:, None]
@@ -122,12 +110,11 @@ def compare_with_invention(result: Path) -> None:
     summary = pd.read_csv(result / "summary.csv").set_index(["mission", "policy"])
     for name, kinds in TEST_EVENTS.items():
         base, own = summary.loc[(name, "always_emit")], summary.loc[(name, "memory")]
-        found = (int(base.alerted_anomalies), int(base.baseline_known_rares))
-        expected = (kinds.count("fault"), kinds.count("rare"))
-        if found != expected:
-            raise RuntimeError(f"{name}: {found} faults and repeats alerted, invented {expected}")
+        faults, repeats = kinds.count("fault"), kinds.count("rare")
+        alerted = (int(base.alerted_anomalies), int(base.baseline_known_rares))
         avoided = int(own.baseline_known_rares - own.alerted_known_rares)
-        print(
-            f"INVENTED {name}: {avoided}/{expected[1]} repeats avoided, "
-            f"{int(own.lost_anomalies)}/{expected[0]} faults lost"
-        )
+        lost = int(own.lost_anomalies)
+        print(f"INVENTED {name}: {avoided}/{repeats} repeats avoided, {lost}/{faults} faults lost")
+        # The invented faults look nothing like the harmless events: any miss is an error here.
+        if alerted != (faults, repeats) or (avoided, lost) != (repeats, 0):
+            raise RuntimeError(f"{name}: the tables do not match what was invented")

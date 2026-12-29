@@ -24,6 +24,21 @@ PROTECTED_PATHS = ("src", "tools", "pyproject.toml", "uv.lock")
 
 
 FIXED = {"detector": "smed", "subset": "full", "descriptor": "simple"}
+# The memory as it was transferred to Mission2 in training. The real test accepts nothing else.
+CHOSEN = FIXED | {
+    "smed_max_gap": "1h",
+    "gap": "1h",
+    "wait": "6h",
+    "max_duration": "24h",
+    "window": "9h",
+    "reference": "168h",
+    "threshold": 0.5,
+    "contrast": True,
+    "cooldowns": ["1D", "3D", "7D"],
+    "seed": 0,
+    "random_repeats": 2000,
+}
+HISTORY_START = pd.Timestamp("2000-01-01")
 CSV_FILES = {"labels.csv", "anomaly_types.csv", "channels.csv"}
 
 
@@ -127,6 +142,11 @@ def parse_frozen(contents: bytes) -> FrozenProtocol:
     if raw["missions"].keys() != TEST_START.keys():
         raise ValueError(f"missions must be {sorted(TEST_START)}")
     missions = {name: _mission(name, value) for name, value in raw["missions"].items()}
+    if not raw["invented"]:
+        wrong = [key for key, value in CHOSEN.items() if raw[key] != value]
+        starts = {pd.Timestamp(value["history_start"]) for value in raw["missions"].values()}
+        if wrong or starts != {HISTORY_START}:
+            raise ValueError(f"The real test only accepts the chosen values: {wrong or starts}")
     changed = {"cooldowns": cooldowns, "threshold": float(threshold), "missions": missions}
     return FrozenProtocol(**raw | durations | changed)
 
