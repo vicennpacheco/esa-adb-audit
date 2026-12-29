@@ -1,0 +1,99 @@
+# Plan · Programa de la prueba final, ensayado con datos inventados
+
+**Preparar no es abrir.** El usuario autorizó el 29 de diciembre de 2026 preparar este programa y ensayarlo con datos inventados. Ejecutarlo sobre el test real necesita otra autorización expresa. Si decide no abrirlo, el programa se queda sin usar.
+
+Ningún paso de este plan lee telemetría ni etiquetas reales, ni crea un protocolo congelado real.
+
+## Qué falta hoy
+
+Un ensayo con señales inventadas mostró que `authorize_run` reserva la prueba, pero ningún programa la usa. Se podía reservar y después medir con otros parámetros. SMED tampoco acepta fechas posteriores al corte. Las comprobaciones sueltas del juez y del candado van en otro PR, `fase9/juez-estricto`, que se fusiona antes.
+
+## Qué se mide
+
+Es la opción C de las [opciones para la prueba final](https://github.com/vicennpacheco/esa-adb-audit/pull/102).
+
+| | Mission1 full | Mission2 full |
+|---|---|---|
+| Papel | **Comparación principal**, con veredicto | Descriptiva, sin veredicto. Solo hay 6 averías |
+| Periodo que se puntúa | Desde 2007-01-01 | Desde 2001-10-01 |
+| Se aprende con | Todo lo anterior al corte | Todo lo anterior al corte |
+
+- Detector SMED y memoria A tal como se transfirió. Hueco 1 h, espera 6 h, máximo 24 h, ventana 9 h, referencia 7 días, umbral 0,5, con contraste, histórico y aprendizaje. Son los valores de `gap1h-wait6h-ref168h-t0.5-contrast` en `training.configurations()`. Un test comprueba que coinciden.
+- Controles sobre los mismos avisos. Avisar siempre, enfriamientos de 1, 3 y 7 días, 2.000 sorteos con semilla 0 y clase perfecta. Se marca que la clase perfecta usa información que nadie tiene.
+- Una sola ventana por misión, desde el corte hasta el final de los datos. El detector no se vuelve a ajustar dentro. En entrenamiento hubo varias ventanas y se dice como diferencia.
+- Criterio del [diseño, §6](../specs/2026-12-26-esa-adb-audit-design.md), sin cambios. Se publica cualquier resultado, también «no evaluable».
+
+Lo que el diseño pedía y no se hace (GlobalSTD, Telemanom y TSPulse en el test, memoria vacía y congelada, clase con subclase) se lista en el protocolo como omitido y con su motivo. No se añade a la prueba.
+
+## Un solo programa
+
+`src/esa_audit/final_test.py`, con tres órdenes que comparten el mismo código.
+
+| Orden | Qué hace | Qué no hace |
+|---|---|---|
+| `ensayar --out DIR` | Crea una copia temporal del repositorio con su propio Git, inventa las dos misiones y ejecuta allí `comprobar` y `medir` | No acepta una ruta de datos. Se niega si el Git de destino es el del proyecto |
+| `comprobar --protocol JSON --data DIR` | Comprueba todo lo que puede fallar antes de gastar el intento | No reserva, no ejecuta detectores y no imprime nada de los eventos |
+| `medir --protocol JSON --data DIR --commit SHA --out DIR --autorizado` | Repite las comprobaciones, reserva, ejecuta SMED, mide y publica | No acepta ningún parámetro científico por la línea de órdenes |
+
+Todos los parámetros salen del JSON leído del commit. El programa construye con ellos `Config` y las políticas. No hay valores alternativos en el código.
+
+### El JSON congelado
+
+Lo de `FrozenProtocol` más lo que hoy falta. Inicio del histórico y final exclusivo por misión, canales, huella SHA-256 de cada archivo de entrada, parámetros de SMED, enfriamientos e indicador `invented`. En este PR solo se generan JSON inventados.
+
+### Antes de reservar
+
+1. `HEAD` es el commit aprobado que se pasa en `--commit`, está en `origin/main` y no hay cambios sin guardar. En el ensayo se omite solo la condición de `origin/main`.
+2. Las huellas, los canales y la misión coinciden con el JSON.
+3. Las fechas de cada misión empiezan exactamente en `TEST_START`.
+4. Ningún evento cruza el corte. Si alguno lo cruza, parar y decirlo sin dar su ID. La regla para tratarlo se decide antes de congelar.
+5. Se puede escribir en la salida, hay espacio y el entorno de SMED arranca.
+
+### La reserva
+
+**Hay una por estudio, no una por misión ni por detector.** Se reserva después de comprobar y antes de ejecutar SMED, en el directorio común de Git. Estados `started`, `measured` y `published`.
+
+- Un corte entre `started` y `measured` permite continuar solo con el mismo commit, el mismo JSON y las mismas entradas. Cada intento queda apuntado. Las salidas de SMED con huella correcta se reutilizan y ningún archivo parcial se borra.
+- Con `measured`, solo se puede terminar de publicar. No se vuelve a calcular.
+- Con `published`, se niega. Corregir un error exige commit y JSON nuevos, un motivo escrito y conservar el primer resultado.
+
+El candado evita errores y repeticiones sin registrar. No impide que alguien con acceso a los datos haga trampas. Se escribe así en la documentación.
+
+### SMED
+
+`tools/smed/run_smed.py` sigue rechazando el test por defecto. Solo lo acepta con `--claim RUTA`. Entonces comprueba que la reserva existe en el Git común, que está en `started`, que su commit es `HEAD` y que misión, fechas y canales son los reservados. El rechazo actual conserva sus pruebas.
+
+### Salida
+
+La carpeta aparece completa o no aparece. Contiene resumen con numeradores y denominadores, decisiones, parejas aviso–evento, veredicto de Mission1, tabla descriptiva de Mission2, ID de averías perdidas, retrasos frente a no usar memoria, versiones, huellas, commit, tiempo y memoria usada. Si los datos son inventados, lo dice cada archivo.
+
+## Pruebas
+
+- Resultado conocido. Unas señales inventadas cuyo recuento se calcula a mano, una misión que cumple, otra que no y otra no evaluable.
+- El futuro no cambia el pasado. Cambiar señales o etiquetas posteriores deja igual cada decisión anterior.
+- Nada de lo aprendido usa datos desde el corte. Afecta a escalas, umbral de SMED y ejemplos.
+- Rechazos. Otro umbral en el JSON sin guardar, otro commit, un byte distinto en cada tipo de entrada, un canal de más o de menos, carpetas de misión cambiadas, evento sobre el corte, segunda ejecución y ejecución desde otro worktree.
+- Cortes. Matar el proceso después de reservar, durante SMED, antes de publicar y a mitad de la publicación. Comprobar qué se puede continuar.
+- Errores puestos a propósito en una copia para ver si las pruebas los detectan.
+- El ensayo completo tarda menos de 2 minutos y no aparece en la suite rápida si pasa de 20 segundos.
+
+## Límites
+
+- No se modifican `evaluation.py`, `replay.py`, `episodes.py`, `manifest.py`, particiones, dependencias ni resultados publicados.
+- No se llama a `authorize_run`, `claim_run` ni `medir` en el repositorio real ni en uno de sus worktrees. Solo en repositorios temporales creados con `git init`.
+- Reutilizar `prepare`, `judge`, `perfect_class` y lo que ya existe. Si una función exige `test_start`, se pasa el final autorizado desde un único sitio y se explica.
+- Código que el usuario pueda explicar. Objetivo de 400 líneas o menos para el programa. Si hacen falta más, parar y explicar por qué.
+
+## Decisiones que quedan para el usuario antes de abrir
+
+1. Si se abre.
+2. Si acepta las omisiones frente al diseño.
+3. Qué se hace si un evento cruza el corte.
+4. En qué equipo se ejecuta.
+
+## Orden
+
+1. Fusionar `fase9/juez-estricto`.
+2. Astra programa y ensaya. Claude revisa, porque el evaluador lo revisa otro proveedor.
+3. Se fusiona el programa sin protocolo real.
+4. Solo con autorización expresa, otro PR congela el JSON real. Después se mide una vez.
