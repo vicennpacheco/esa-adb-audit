@@ -259,6 +259,7 @@ def test_compare_memory_silences_only_anomaly():
             _event("A1", "anomaly"),
             _event("R1", "rare"),
             _event("R2", "rare"),
+            _event("R3", "rare"),  # Unalerted, so relative reduction differs from the rate drop.
         ]
     )
     notifications = _make_notifications([_notification(0), _notification(1), _notification(2)])
@@ -269,7 +270,7 @@ def test_compare_memory_silences_only_anomaly():
         notifications,
         matches,
         {0, 1, 2},
-        known_rare={"R1", "R2"},
+        known_rare={"R1", "R2", "R3"},
         overlapping_rare=set(),
         valid_hours=1000.0,
         alarm_hours=6.0,
@@ -279,7 +280,7 @@ def test_compare_memory_silences_only_anomaly():
         notifications,
         matches,
         {2},
-        known_rare={"R1", "R2"},
+        known_rare={"R1", "R2", "R3"},
         overlapping_rare=set(),
         valid_hours=1000.0,
         alarm_hours=2.0,
@@ -289,8 +290,8 @@ def test_compare_memory_silences_only_anomaly():
 
     assert result == Comparison(
         lost_anomaly_ids=frozenset({"A1"}),
-        baseline_repetition=Rate(2, 2),
-        policy_repetition=Rate(1, 2),
+        baseline_repetition=Rate(2, 3),
+        policy_repetition=Rate(1, 3),
         repetition_reduction=pytest.approx(0.5),
     )
 
