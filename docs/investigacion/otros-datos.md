@@ -1,5 +1,7 @@
 # Otros datos públicos para evaluar la memoria del operador
 
+> **Actualización, 29 de diciembre de 2026:** abrimos los datos de Kelmarsh de 2020 y [descartamos las turbinas](turbinas-descartadas.md). Este documento es anterior.
+
 Buscamos datos públicos con series temporales multivariantes de sensores, eventos/alarmas fechados, distinción entre «raro pero normal» y «avería», clases repetidas y licencia abierta, para superar el límite de ESA-ADB (en entrenamiento: 25 raros repetidos avisados y 48 averías en Mission1; 183 y 13 en Mission2). Todo se contrastó en fuentes primarias (artículos, informes técnicos, `README`/`LICENSE` y metadatos oficiales), sin descargar datos.
 
 ## 1. Recomendación
