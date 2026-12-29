@@ -1,0 +1,164 @@
+variant,window,notification_id,event_ids,event_class,only
+TSPulse,2000-04-01_2000-10-01,0,id_541,class_20,calendar
+TSPulse,2000-04-01_2000-10-01,1,id_542,class_18,calendar
+TSPulse,2000-04-01_2000-10-01,3,id_544,class_20,calendar
+TSPulse,2000-04-01_2000-10-01,8,id_585,class_18,descriptor
+TSPulse,2000-04-01_2000-10-01,21,id_611,class_19,calendar
+TSPulse,2000-04-01_2000-10-01,30,id_620,class_19,calendar
+TSPulse,2000-04-01_2000-10-01,41,id_7,class_30,descriptor
+TSPulse,2000-04-01_2000-10-01,47,id_9,class_19,calendar
+TSPulse,2000-04-01_2000-10-01,62,id_12,class_19,calendar
+TSPulse,2000-04-01_2000-10-01,85,id_14,class_18,descriptor
+TSPulse,2000-04-01_2000-10-01,87,id_15,class_20,calendar
+TSPulse,2000-04-01_2000-10-01,92,id_563,class_20,calendar
+TSPulse,2000-04-01_2000-10-01,98,id_21,class_20,calendar
+TSPulse,2000-04-01_2000-10-01,112,id_564,class_20,calendar
+TSPulse,2000-04-01_2000-10-01,119,id_28,class_30,calendar
+TSPulse,2000-04-01_2000-10-01,122,id_31,class_18,descriptor
+TSPulse,2000-04-01_2000-10-01,127,id_38,class_21,calendar
+TSPulse,2000-04-01_2000-10-01,129,id_39,class_30,descriptor
+TSPulse,2000-04-01_2000-10-01,132,id_41,class_18,descriptor
+TSPulse,2000-04-01_2000-10-01,141,id_48,class_19,calendar
+TSPulse,2000-04-01_2000-10-01,146,id_51,class_19,calendar
+TSPulse,2000-04-01_2000-10-01,147,id_53,class_19,calendar
+TSPulse,2000-04-01_2000-10-01,154,id_57,class_30,calendar
+TSPulse,2000-04-01_2000-10-01,160,id_62,class_30,descriptor
+TSPulse,2000-04-01_2000-10-01,161,id_63,class_19,descriptor
+TSPulse,2000-04-01_2000-10-01,162,id_566,class_22,descriptor
+TSPulse,2000-10-01_2001-04-01,3,id_70,class_19,calendar
+TSPulse,2000-10-01_2001-04-01,6,id_74,class_19,calendar
+TSPulse,2000-10-01_2001-04-01,7,id_75,class_30,descriptor
+TSPulse,2000-10-01_2001-04-01,16,id_79,class_30,descriptor
+TSPulse,2000-10-01_2001-04-01,21,id_85,class_30,descriptor
+TSPulse,2000-10-01_2001-04-01,23,id_87,class_19,calendar
+TSPulse,2000-10-01_2001-04-01,24,id_567,class_22,descriptor
+TSPulse,2000-10-01_2001-04-01,26,id_89,class_19,calendar
+TSPulse,2000-10-01_2001-04-01,29,id_93,class_6,calendar
+TSPulse,2000-10-01_2001-04-01,33,id_97,class_30,descriptor
+TSPulse,2000-10-01_2001-04-01,45,id_103,class_19,calendar
+TSPulse,2000-10-01_2001-04-01,46,id_104,class_19,calendar
+TSPulse,2000-10-01_2001-04-01,56,id_110,class_30,descriptor
+TSPulse,2000-10-01_2001-04-01,62,id_116,class_19,calendar
+TSPulse,2000-10-01_2001-04-01,65,id_119,class_30,descriptor
+TSPulse,2000-10-01_2001-04-01,70,id_125,class_19,calendar
+TSPulse,2001-04-01_2001-10-01,0,id_126,class_30,descriptor
+TSPulse,2001-04-01_2001-10-01,5,id_131,class_19,calendar
+TSPulse,2001-04-01_2001-10-01,6,id_132,class_30,descriptor
+TSPulse,2001-04-01_2001-10-01,8,id_134,class_19,calendar
+TSPulse,2001-04-01_2001-10-01,9,id_135,class_19,calendar
+TSPulse,2001-04-01_2001-10-01,11,id_137,class_30,descriptor
+TSPulse,2001-04-01_2001-10-01,26,id_150,class_30,descriptor
+TSPulse,2001-04-01_2001-10-01,30,id_155,class_30,calendar
+TSPulse,2001-04-01_2001-10-01,31,id_156,class_19,descriptor
+TSPulse,2001-04-01_2001-10-01,34,id_159,class_30,descriptor
+TSPulse,2001-04-01_2001-10-01,45,id_170,class_30,descriptor
+TSPulse,2001-04-01_2001-10-01,47,id_172,class_19,calendar
+TSPulse,2001-04-01_2001-10-01,50,id_174,class_30,descriptor
+TSPulse,2001-04-01_2001-10-01,57,id_180,class_19,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,1,id_542,class_18,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,3,id_544,class_20,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,8,id_585,class_18,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,21,id_611,class_19,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,30,id_620,class_19,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,41,id_7,class_30,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,47,id_9,class_19,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,62,id_12,class_19,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,85,id_14,class_18,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,87,id_15,class_20,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,92,id_563,class_20,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,98,id_21,class_20,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,112,id_564,class_20,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,119,id_28,class_30,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,120,id_29,class_19,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,122,id_31,class_18,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,127,id_38,class_21,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,129,id_39,class_30,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,132,id_41,class_18,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,133,id_565,class_20,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,137,id_46,class_19,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,146,id_51,class_19,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,147,id_53,class_19,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,154,id_57,class_30,calendar
+"TSPulse, only normals",2000-04-01_2000-10-01,160,id_62,class_30,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,161,id_63,class_19,descriptor
+"TSPulse, only normals",2000-04-01_2000-10-01,162,id_566,class_22,descriptor
+"TSPulse, only normals",2000-10-01_2001-04-01,3,id_70,class_19,calendar
+"TSPulse, only normals",2000-10-01_2001-04-01,6,id_74,class_19,calendar
+"TSPulse, only normals",2000-10-01_2001-04-01,7,id_75,class_30,descriptor
+"TSPulse, only normals",2000-10-01_2001-04-01,16,id_79,class_30,descriptor
+"TSPulse, only normals",2000-10-01_2001-04-01,21,id_85,class_30,descriptor
+"TSPulse, only normals",2000-10-01_2001-04-01,23,id_87,class_19,calendar
+"TSPulse, only normals",2000-10-01_2001-04-01,24,id_567,class_22,descriptor
+"TSPulse, only normals",2000-10-01_2001-04-01,26,id_89,class_19,calendar
+"TSPulse, only normals",2000-10-01_2001-04-01,29,id_93,class_6,calendar
+"TSPulse, only normals",2000-10-01_2001-04-01,33,id_97,class_30,descriptor
+"TSPulse, only normals",2000-10-01_2001-04-01,45,id_103,class_19,calendar
+"TSPulse, only normals",2000-10-01_2001-04-01,46,id_104,class_19,calendar
+"TSPulse, only normals",2000-10-01_2001-04-01,56,id_110,class_30,descriptor
+"TSPulse, only normals",2000-10-01_2001-04-01,65,id_119,class_30,descriptor
+"TSPulse, only normals",2000-10-01_2001-04-01,70,id_125,class_19,calendar
+"TSPulse, only normals",2001-04-01_2001-10-01,0,id_126,class_30,descriptor
+"TSPulse, only normals",2001-04-01_2001-10-01,5,id_131,class_19,calendar
+"TSPulse, only normals",2001-04-01_2001-10-01,6,id_132,class_30,descriptor
+"TSPulse, only normals",2001-04-01_2001-10-01,8,id_134,class_19,calendar
+"TSPulse, only normals",2001-04-01_2001-10-01,9,id_135,class_19,calendar
+"TSPulse, only normals",2001-04-01_2001-10-01,11,id_137,class_30,descriptor
+"TSPulse, only normals",2001-04-01_2001-10-01,26,id_150,class_30,descriptor
+"TSPulse, only normals",2001-04-01_2001-10-01,30,id_155,class_30,calendar
+"TSPulse, only normals",2001-04-01_2001-10-01,31,id_156,class_19,descriptor
+"TSPulse, only normals",2001-04-01_2001-10-01,34,id_159,class_30,descriptor
+"TSPulse, only normals",2001-04-01_2001-10-01,45,id_170,class_30,descriptor
+"TSPulse, only normals",2001-04-01_2001-10-01,47,id_172,class_19,calendar
+"TSPulse, only normals",2001-04-01_2001-10-01,50,id_174,class_30,descriptor
+"TSPulse, only normals",2001-04-01_2001-10-01,57,id_180,class_19,calendar
+A,2000-04-01_2000-10-01,0,id_541,class_20,calendar
+A,2000-04-01_2000-10-01,6,id_582,class_20,calendar
+A,2000-04-01_2000-10-01,8,id_585,class_18,descriptor
+A,2000-04-01_2000-10-01,21,id_611,class_19,calendar
+A,2000-04-01_2000-10-01,42,id_8,class_19,calendar
+A,2000-04-01_2000-10-01,47,id_9,class_19,calendar
+A,2000-04-01_2000-10-01,62,id_12,class_19,calendar
+A,2000-04-01_2000-10-01,63,id_13,class_19,calendar
+A,2000-04-01_2000-10-01,85,id_14,class_18,descriptor
+A,2000-04-01_2000-10-01,88,id_16,class_20,calendar
+A,2000-04-01_2000-10-01,92,id_563,class_20,calendar
+A,2000-04-01_2000-10-01,110,id_23,class_20,calendar
+A,2000-04-01_2000-10-01,112,id_564,class_20,calendar
+A,2000-04-01_2000-10-01,114,id_24 id_25,class_30,descriptor
+A,2000-04-01_2000-10-01,116,id_26,class_18,descriptor
+A,2000-04-01_2000-10-01,119,id_28,class_30,calendar
+A,2000-04-01_2000-10-01,120,id_29,class_19,descriptor
+A,2000-04-01_2000-10-01,122,id_31,class_18,descriptor
+A,2000-04-01_2000-10-01,127,id_38,class_21,calendar
+A,2000-04-01_2000-10-01,132,id_41,class_18,descriptor
+A,2000-04-01_2000-10-01,133,id_565,class_20,descriptor
+A,2000-04-01_2000-10-01,137,id_46,class_19,descriptor
+A,2000-04-01_2000-10-01,147,id_53,class_19,calendar
+A,2000-04-01_2000-10-01,154,id_57,class_30,calendar
+A,2000-04-01_2000-10-01,156,id_58,class_19,descriptor
+A,2000-04-01_2000-10-01,157,id_59,class_10,descriptor
+A,2000-04-01_2000-10-01,160,id_62,class_30,descriptor
+A,2000-04-01_2000-10-01,161,id_63,class_19,descriptor
+A,2000-04-01_2000-10-01,165,id_65,class_19,calendar
+A,2000-10-01_2001-04-01,14,id_77,class_19,descriptor
+A,2000-10-01_2001-04-01,16,id_79,class_30,descriptor
+A,2000-10-01_2001-04-01,27,id_90,class_19,calendar
+A,2000-10-01_2001-04-01,29,id_93,class_6,calendar
+A,2000-10-01_2001-04-01,44,id_101,class_30,calendar
+A,2000-10-01_2001-04-01,45,id_103,class_19,calendar
+A,2000-10-01_2001-04-01,56,id_110,class_30,descriptor
+A,2000-10-01_2001-04-01,62,id_116,class_19,calendar
+A,2000-10-01_2001-04-01,63,id_117,class_19,calendar
+A,2000-10-01_2001-04-01,64,id_118,class_19,calendar
+A,2001-04-01_2001-10-01,1,id_127,class_19,calendar
+A,2001-04-01_2001-10-01,3,id_129,class_19,calendar
+A,2001-04-01_2001-10-01,6,id_132,class_30,descriptor
+A,2001-04-01_2001-10-01,11,id_137,class_30,descriptor
+A,2001-04-01_2001-10-01,26,id_150,class_30,descriptor
+A,2001-04-01_2001-10-01,28,id_152,class_30,calendar
+A,2001-04-01_2001-10-01,30,id_155,class_30,calendar
+A,2001-04-01_2001-10-01,37,id_162,class_19,calendar
+A,2001-04-01_2001-10-01,45,id_170,class_30,descriptor
+A,2001-04-01_2001-10-01,46,id_171,class_19,calendar
+A,2001-04-01_2001-10-01,47,id_172,class_19,calendar
+A,2001-04-01_2001-10-01,57,id_180,class_19,calendar

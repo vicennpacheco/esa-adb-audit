@@ -1,0 +1,4 @@
+variant,alerts,won,lost,both,neither,p_value
+TSPulse,157,24,32,83,18,0.8855972293828219
+"TSPulse, only normals",157,27,29,86,15,0.6555601196383303
+A,157,20,31,84,22,0.9540427250920729

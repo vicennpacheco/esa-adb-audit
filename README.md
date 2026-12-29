@@ -120,6 +120,16 @@ For this reason the tool's `--recommend` mode is marked as experimental.
 
 The exploratory row does not change the verdict. It was included after seeing related results on the same data. Showing the three most recent harmless cases, without looking at the signal, also reaches 16/24. But it would show only harmless cases in 45/48 faults.
 
+We tested that hint once more, on Mission2 training data, with rules fixed beforehand ([report](docs/resultados/tspulse-mission2.md)). It did not hold:
+
+| Panel without a limit, Mission2 | Known rare events with a useful case | Faults shown only harmless cases |
+|---|---:|---:|
+| Required | at least 133/160 | at most 1/13 |
+| **TSPulse, most similar cases** | **109/160** | **11/13** |
+| Three most recent harmless cases | 117/160 | 13/13 |
+
+This closes the search for a memory on the training data.
+
 The reports are in Spanish.
 
 ## Code layout
