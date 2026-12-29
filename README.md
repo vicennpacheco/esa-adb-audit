@@ -74,7 +74,7 @@ What we learned:
 
 The two missions answer different questions. The main detector, SMED, alerts only once every 17.6 days in Mission1, so its 48 alerted faults mainly show the risk of hiding faults. In Mission2 it alerts every 1.9 days and catches 183 repeated events, but only 13 faults, too few to prove safety.
 
-More detail: [thresholds, past cases and the three secondary comparisons that did pass](docs/training-results.md) · [report for each round, in Spanish](docs/README.md) · [a second domain we studied and dropped, in Spanish](docs/investigacion/turbinas-descartadas.md)
+More detail: [technical report](docs/report/report.md) · [thresholds, past cases and the three secondary comparisons that did pass](docs/training-results.md) · [report for each round, in Spanish](docs/README.md) · [a second domain we studied and dropped, in Spanish](docs/investigacion/turbinas-descartadas.md)
 
 ## Check it yourself
 

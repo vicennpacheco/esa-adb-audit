@@ -42,7 +42,8 @@ Salvo que se diga otra cosa, los resultados son con SMED, uniendo avisos separad
 
 **De dónde salen:** [Mission1](../resultados/entrenamiento.md), [segunda versión](../resultados/descriptor-v2.md), [Mission2](../resultados/mission2.md) y [TSPulse](../resultados/tspulse-mission2.md).
 
-**Una frase tuya para cerrar** (qué te llevas del proyecto): **[Vicente: completar]**
+**Una frase tuya para cerrar** (qué te llevas del proyecto):
+> He aprendido que de un proyecto complejo no siempre salen resultados positivos.
 
 ---
 
@@ -216,7 +217,10 @@ El reparto del trabajo está en [AGENTS.md](../../AGENTS.md). Ahí pone que **Cl
 **Repregunta: todos los commits llevan tu nombre. ¿Por qué?**
 > Porque los agentes trabajaban con mi cuenta. El nombre del commit no dice quién escribió cada línea, y prefiero aclararlo yo.
 
-**Una decisión tuya contada con detalle, y qué partes has estudiado de verdad:** **[Vicente: completar]**
+**Una decisión tuya contada con detalle, y qué partes has estudiado de verdad:**
+> La idea de la memoria es mía. También decidí probar un modelo preentrenado de Hugging Face en mi ordenador.
+
+Falta contar por qué lo decidiste y qué partes has estudiado: **[Vicente: completar]**
 
 #### 11. Cuéntame un error real que encontrasteis
 
