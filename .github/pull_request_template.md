@@ -6,5 +6,5 @@
 - Escrito por:
 - Revisado por:
 
-## Explicación del usuario
-<!-- Con sus palabras: qué hace y por qué. Sin esto no se fusiona. -->
+## Explicación para el usuario
+<!-- Claude la escribe al revisar, antes de fusionar: qué hace y por qué, en pocas líneas y con un gráfico si ayuda. No hace falta que el usuario responda. -->
