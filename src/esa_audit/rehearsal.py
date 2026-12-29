@@ -73,6 +73,8 @@ def invent_mission(
     return {
         "history_start": first.isoformat(),
         "end": end.isoformat(),
+        "faults": TEST_EVENTS[name].count("fault"),
+        "rares": TEST_EVENTS[name].count("rare"),
         "files": {path.relative_to(folder).as_posix(): sha256_file(path) for path in files},
     }
 

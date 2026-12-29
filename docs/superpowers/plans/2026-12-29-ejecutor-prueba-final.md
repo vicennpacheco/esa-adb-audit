@@ -19,7 +19,7 @@ Es la opción C de las [opciones para la prueba final](https://github.com/vicenn
 | Se aprende con | Todo lo anterior al corte | Todo lo anterior al corte |
 
 - Detector SMED y memoria A tal como se transfirió. Hueco 1 h, espera 6 h, máximo 24 h, ventana 9 h, referencia 7 días, umbral 0,5, con contraste, histórico y aprendizaje. Son los valores de `gap1h-wait6h-ref168h-t0.5-contrast` en `training.configurations()`. Un test comprueba que coinciden.
-- Controles sobre los mismos avisos. Avisar siempre, enfriamientos de 1, 3 y 7 días, 2.000 sorteos con semilla 0 y clase perfecta. Se marca que la clase perfecta usa información que nadie tiene.
+- Controles sobre los mismos avisos. Avisar siempre, enfriamientos de 1, 3 y 7 días, 2.000 sorteos con semilla 0 y clase perfecta. La clase perfecta se llama `oracle_class` en las tablas, porque usa información que nadie tiene.
 - Una sola ventana por misión, desde el corte hasta el final de los datos. El detector no se vuelve a ajustar dentro. En entrenamiento hubo varias ventanas y se dice como diferencia.
 - Criterio del [diseño, §6](../specs/2026-12-26-esa-adb-audit-design.md), sin cambios. Se publica cualquier resultado, también «no evaluable».
 
@@ -47,7 +47,8 @@ Lo lee `parse_frozen`. Además de los parámetros de la memoria, lleva el inicio
 2. Las huellas, los canales y la misión coinciden con el JSON.
 3. El periodo que se puntúa empieza siempre en `TEST_START`. El JSON no puede cambiarlo.
 4. Ningún evento cruza el corte. Si alguno lo cruza, parar y decirlo sin dar su ID. La regla para tratarlo se decide antes de congelar.
-5. El final del periodo va después de todos los datos y etiquetas, y como mucho un día después de la última medida. Un final anterior dejaría eventos fuera sin avisar.
+5. El final del periodo es la medianoche siguiente al último dato, sea una medida o una etiqueta. **Solo vale uno.** Si se pudiera elegir, un final u otro dejaría eventos fuera o cambiaría las últimas decisiones, y con ellas el veredicto. Un aviso que se decidiría después del final no cuenta, igual que en entrenamiento.
+   El número de averías y raros del test coincide con el del JSON, que se copia del [diseño, §3](../specs/2026-12-26-esa-adb-audit-design.md): 55 y 36 en Mission1, 6 y 356 en Mission2. No hay fechas vacías ni eventos que acaben antes de empezar.
 6. Cada canal está ordenado, no tiene valores vacíos o infinitos y tiene al menos 851 medidas a cada lado del corte. Sin eso, SMED se pararía a medias. Si falla un canal real, la regla se decide antes de congelar.
 7. Se puede escribir en la salida, hay espacio y el entorno de SMED arranca.
 
@@ -59,7 +60,7 @@ Para los puntos 5 y 6, `check` **lee las medidas y las etiquetas del test**. No 
 
 - Un corte entre `started` y `measured` permite continuar solo con el mismo commit, el mismo JSON y las mismas entradas. Cada intento queda apuntado. Las salidas de SMED con huella correcta se reutilizan y ningún archivo parcial se borra.
 - Con `measured`, solo se puede terminar de publicar. No se vuelve a calcular.
-- Con `published`, se niega. Corregir un error exige commit y JSON nuevos, un motivo escrito y conservar el primer resultado.
+- Con `published`, se niega. Corregir un error exige commit y salida nuevos, un motivo escrito y conservar el primer resultado. El JSON puede ser el mismo si el error estaba en el código.
 
 El candado evita errores y repeticiones sin registrar. No impide que alguien con acceso a los datos haga trampas. Se escribe así en la documentación.
 
@@ -69,7 +70,7 @@ El candado evita errores y repeticiones sin registrar. No impide que alguien con
 
 ### Salida
 
-La carpeta aparece completa o no aparece. Contiene resumen con numeradores y denominadores, decisiones, parejas aviso–evento, veredicto de Mission1, tabla descriptiva de Mission2, ID de averías perdidas, retrasos frente a no usar memoria, versiones, huellas, commit, tiempo y memoria usada. Si los datos son inventados, lo dice cada archivo.
+La carpeta aparece completa o no aparece. Contiene resumen con numeradores y denominadores, decisiones, parejas aviso–evento, veredicto de Mission1, tabla descriptiva de Mission2, ID de averías perdidas, retrasos frente a no usar memoria, versiones, huellas, commit, tiempo y memoria usada. Si los datos son inventados, lo dicen todas las tablas, el veredicto y `run.json`. Los raros nuevos y los solapados salen de `matches.csv`.
 
 ## Pruebas
 
@@ -94,6 +95,9 @@ La carpeta aparece completa o no aparece. Contiene resumen con numeradores y den
 - **Una memoria que lo callara todo rompía el programa** después de reservar, al calcular los retrasos. Lo encontró la prueba de la misión que no cumple. Está corregido y también se prueba un detector sin ningún aviso.
 - **La fecha final podía estar mal sin que nadie lo notara.** Lo vio una revisión de otro Opus. Con el final adelantado se publicaban 5 averías en vez de 12. Ahora `check` lo rechaza.
 - **Si se mata el programa, SMED puede seguir abierto.** Hay que cerrarlo antes de continuar.
+- **Si las alarmas de SMED no cuadran con su nota,** por ejemplo tras un corte de luz, el programa se para siempre en el mismo sitio. Es a propósito. Se apuntan el fallo y las huellas, se mueven los dos archivos `smed-…` fuera de la carpeta `.partial` sin borrarlos y se repite la misma orden.
+- **La última ventana de SMED no se evalúa.** El código original necesita una medida más para mirarla. El valor de una ventana no depende de esa medida, así que no es información del futuro. En entrenamiento pasaba igual.
+- **Un evento que empieza justo en el corte** se puntúa como test, aunque `manifest.py` lo marque como entrenamiento. Es como se contó cada ventana de entrenamiento.
 - **Un archivo suelto en el repositorio** paraba SMED después de reservar. Ahora lo encuentra `check`, que no gasta el intento.
 
 Con los eventos inventados a partir del día 4, el resultado es el que se inventó: 12/12 repeticiones evitadas y 0/12 averías perdidas en Mission1, y 10/10 y 0/6 en Mission2. **Son datos inventados y fáciles. No dicen nada de cómo saldrá el test real,** solo que el programa cuenta bien.

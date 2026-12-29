@@ -47,7 +47,9 @@ class FrozenMission:
     """Dates and input files of one mission. The scored period starts at TEST_START."""
 
     history_start: pd.Timestamp
-    end: pd.Timestamp  # Exclusive.
+    end: pd.Timestamp  # Exclusive: the midnight after the last sample or annotation.
+    faults: int  # In the test period, as counted in the design. `check` compares them.
+    rares: int
     files: dict[str, str]  # SHA-256 of every input, by its path inside the mission folder.
 
     @property
@@ -97,8 +99,11 @@ def _duration(name: str, value: object) -> pd.Timedelta:
 
 
 def _mission(name: str, raw: dict[str, Any]) -> FrozenMission:
-    if raw.keys() != {"history_start", "end", "files"}:
-        raise ValueError(f"{name}: expected history_start, end and files")
+    required = {f.name for f in fields(FrozenMission)}
+    if raw.keys() != required:
+        raise ValueError(f"{name}: expected {sorted(required)}")
+    if any(type(raw[key]) is not int or raw[key] < 0 for key in ("faults", "rares")):
+        raise ValueError(f"{name}: faults and rares must be counts")
     start, end = pd.Timestamp(raw["history_start"]), pd.Timestamp(raw["end"])
     if start.tzinfo or end.tzinfo or not start < TEST_START[name] < end:
         raise ValueError(f"{name}: expected history_start < test start < end, without time zone")
@@ -108,7 +113,7 @@ def _mission(name: str, raw: dict[str, Any]) -> FrozenMission:
         raise ValueError(f"{name}: files must list the three CSV files and the channels")
     if any(name != f"channels/{Path(name).stem}.parquet" for name in others):
         raise ValueError(f"{name}: channels must be channels/NAME.parquet")
-    return FrozenMission(start, end, files)
+    return FrozenMission(**raw | {"history_start": start, "end": end})
 
 
 def parse_frozen(contents: bytes) -> FrozenProtocol:

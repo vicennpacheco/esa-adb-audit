@@ -152,6 +152,20 @@ def last_sample(path: Path, first: pd.Timestamp, cut: pd.Timestamp) -> pd.Timest
     return time.iloc[-1]
 
 
+def read_events(folder: Path, name: str) -> pd.DataFrame:
+    """Return every event, or say that the tables are wrong without naming any."""
+    dates = pd.read_csv(folder / "labels.csv")[["StartTime", "EndTime"]]
+    try:
+        manifest = load_manifest(folder, name, before=pd.Timestamp.max)
+    except ValueError:
+        manifest = None  # The original message would show an event ID.
+    if manifest is None or dates.isna().any(axis=None):
+        raise ValueError(f"{name}: the labels or their types are not valid")
+    if (manifest.intervals["end"] < manifest.intervals["start"]).any():
+        raise ValueError(f"{name}: an annotation ends before it starts")
+    return manifest.events
+
+
 def check(
     protocol_path: Path, data: Path, commit: str, out: Path
 ) -> tuple[Path, FrozenProtocol, dict[str, Any]]:
@@ -184,17 +198,20 @@ def check(
                 raise ValueError(f"{name}/{file} is not the frozen file")
         if set(smed_plan(name, protocol, data)["channels"]) != mission.channels:
             raise ValueError(f"{name}: the frozen channels are not the target channels")
-        events = load_manifest(folder, name, before=pd.Timestamp.max).events
+        events = read_events(folder, name)
         cut = TEST_START[name]
+        test = events.loc[events["start"] >= cut, "category"]
+        if ((test == "anomaly").sum(), (test == "rare").sum()) != (mission.faults, mission.rares):
+            raise ValueError(f"{name}: the number of events is not the frozen one")
         if ((events["start"] < cut) & (events["end"] >= cut)).any():
             raise ValueError(f"{name}: an event crosses the test start; decide its rule first")
         last = max(
             last_sample(folder / "channels" / f"{channel}.parquet", mission.history_start, cut)
             for channel in sorted(mission.channels)
         )
-        # An early end would leave events out, and a late one would add empty hours.
-        if not max(last, events["end"].max()) < mission.end <= last + DAY:
-            raise ValueError(f"{name}: end must come after all data, by one day at most")
+        # Only one end is valid: choosing it could leave events out or change the last decisions.
+        if mission.end != max(last, events["end"].max()).normalize() + DAY:
+            raise ValueError(f"{name}: end must be the midnight after the last data")
         steps = (mission.end - mission.history_start) // MISSIONS[name].step
         grids = max(grids, steps * len(mission.channels) * 4)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -266,7 +283,7 @@ def score(
         "always_emit": AlwaysEmit(),
         "memory": memory(case, config_of(protocol)),
         **{f"cooldown_{d / DAY:g}d": Cooldown(d) for d in protocol.cooldowns},
-        "perfect_class": perfect_class(case.window),
+        "oracle_class": perfect_class(case.window),  # Knows what nobody knows in practice.
     }
     rows, decisions = [], []
     for policy, rule in policies.items():
@@ -351,11 +368,14 @@ def measure_all(
         table = pd.concat([tables[file] for tables in results], ignore_index=True)
         table["invented"] = protocol.invented
         table.to_csv(work / f"{file}.csv", index=False)
+    for name in protocol.missions:  # The alarms must still be the ones that were scored.
+        files = protocol.missions[name].files
+        smed_alarms(work / f"smed-{name}.parquet", plan["smed"][name], plan["commit"], files)
     outputs = {path.name: sha256_file(path) for path in sorted(work.iterdir())}
     outputs.pop("run.json", None)
     # The output path stays out: it would show folders of this computer.
     record = {key: value for key, value in plan.items() if key != "out"} | {
-        "verdict": {MAIN_MISSION: status, "mission2": "descriptive, 6 faults in the test"},
+        "verdict": {MAIN_MISSION: status, "mission2": "descriptive: too few faults to judge"},
         "versions": {"python": platform.python_version()}
         | {name: version(name) for name in ("numpy", "pandas", "pyarrow")},
         "outputs_sha256": outputs,
@@ -387,11 +407,12 @@ def run(
         if claim["state"] == "started":
             work.mkdir(exist_ok=True)
             measure_all(root, protocol, plan, data, work, smed)
-            claim["state"] = "measured"
+            claim |= {"state": "measured", "run_sha256": sha256_file(work / "run.json")}
             save_claim(folder, claim)
         if not out.exists():
             work.rename(out)
         recorded = json.loads((out / "run.json").read_text(encoding="utf8"))["outputs_sha256"]
+        recorded["run.json"] = claim["run_sha256"]  # It must be the run that was claimed.
         if any(sha256_file(out / name) != digest for name, digest in recorded.items()):
             raise ValueError("The output changed before it was published")
         claim["state"] = "published"

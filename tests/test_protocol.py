@@ -30,6 +30,8 @@ def frozen_mission(name: str) -> dict[str, object]:
     return {
         "history_start": "2000-01-01",
         "end": (TEST_START[name] + pd.Timedelta("30D")).isoformat(),
+        "faults": 12,
+        "rares": 12,
         "files": dict.fromkeys(files, "0" * 64),
     }
 
@@ -177,6 +179,8 @@ def test_protocol_rejects_values_that_would_mislead(change: dict[str, object]):
         {"files": VALID_PROTOCOL["missions"]["mission1"]["files"] | {"channels/a/b.parquet": ""}},
         {"files": VALID_PROTOCOL["missions"]["mission1"]["files"] | {"../x.parquet": ""}},
         {"step": "30s"},
+        {"faults": 12.0},
+        {"rares": -1},
     ],
 )
 def test_protocol_rejects_bad_missions(change: dict[str, object]):
