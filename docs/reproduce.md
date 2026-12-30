@@ -13,7 +13,7 @@ The repository uses three separate `uv` environments, each pinned by its own loc
 | Environment | Lockfile | Purpose |
 |---|---|---|
 | Root (`esa-audit`) | `uv.lock` | Core package, archive preparation, evaluation, training runs, tests. Add `--extra tool` for FastAPI/Uvicorn and the local web tool. |
-| SMED (`tools/smed`) | `tools/smed/uv.lock` | Isolated runner for `tsadbench` SMED, pinned to Git commit `ba095353913465c9974c3999ad26fdb3ca93cef9` of `Alessandro-Lucchetti/esa-adb-benchmarking` (MIT). Isolated because its numeric stack (`numpy==2.2.6`, `pandas==2.3.3`, `pyarrow==23.0.1`, `numba==0.63.1`) conflicts with the root environment. |
+| SMED (`tools/smed`) | `tools/smed/uv.lock` | Isolated runner for `tsadbench` SMED, pinned to Git commit `ba095353913465c9974c3999ad26fdb3ca93cef9` of `Alessandro-Lucchetti/esa-adb-benchmarking` (MIT). Isolated because its numeric stack (`numpy==2.2.6`, `pandas==2.3.3`, `numba==0.63.1`) conflicts with the root environment. Its vulnerable `pyarrow` pin is overridden with `27.0.0`. |
 | TSPulse (`tools/tspulse`) | `tools/tspulse/uv.lock` | Isolated CPU-only runner (`granite-tsfm==0.3.12`, `torch==2.13.0+cpu`, `transformers==5.27.1`, Windows/Linux) for frozen IBM TSPulse embeddings. |
 
 Every external download and its verification check:
