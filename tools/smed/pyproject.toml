@@ -14,6 +14,9 @@ dev = [
 
 [tool.uv]
 package = false
+# tsadbench pins pyarrow 23.0.0, which has known vulnerabilities. We use the same fixed
+# version as the root project.
+override-dependencies = ["pyarrow==27.0.0"]
 
 [tool.pytest.ini_options]
 testpaths = ["test_run_smed.py"]

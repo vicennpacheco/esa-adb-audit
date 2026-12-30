@@ -55,15 +55,14 @@ jobs:
           curl -fsSL --retry 3 "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64" -o "${RUNNER_TEMP}/osv-scanner"
           echo "${OSV_SHA256}  ${RUNNER_TEMP}/osv-scanner" | sha256sum --check --strict -
           chmod +x "${RUNNER_TEMP}/osv-scanner"
-      - name: Audit root uv.lock
+      - name: Audit root and TSPulse uv.lock
         run: |
-          "${RUNNER_TEMP}/osv-scanner" scan source -L uv.lock
-      - name: Audit isolated tool lockfiles (advisory)
-        # Non-blocking while pre-existing upstream advisories in tools/*/uv.lock
-        # await a dedicated dependency update PR.
+          "${RUNNER_TEMP}/osv-scanner" scan source -L uv.lock -L tools/tspulse/uv.lock
+      - name: Audit SMED uv.lock (advisory)
+        # Non-blocking while pillow has a known advisory without a fixed release.
         continue-on-error: true
         run: |
-          "${RUNNER_TEMP}/osv-scanner" scan source -L tools/smed/uv.lock -L tools/tspulse/uv.lock
+          "${RUNNER_TEMP}/osv-scanner" scan source -L tools/smed/uv.lock
 
   secret-scan:
     runs-on: ubuntu-latest

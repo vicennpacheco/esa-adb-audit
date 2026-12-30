@@ -4,8 +4,9 @@ Standalone `uv` project that runs the SMED anomaly detector from
 [`Alessandro-Lucchetti/esa-adb-benchmarking`](https://github.com/Alessandro-Lucchetti/esa-adb-benchmarking)
 (MIT license, pinned at commit `ba095353913465c9974c3999ad26fdb3ca93cef9`) in an isolated
 environment, because its pinned numeric stack (`numpy==2.2.6`, `pandas==2.3.3`,
-`pyarrow==23.0.0`, `numba==0.63.1`, `rocket-fft==0.3.1`) conflicts with the root
-`esa-audit` environment.
+`numba==0.63.1`, `rocket-fft==0.3.1`) conflicts with the root `esa-audit` environment.
+It also pins `pyarrow==23.0.0`, which has known vulnerabilities, so we override it with
+`27.0.0`.
 
 ## Design Constraints
 

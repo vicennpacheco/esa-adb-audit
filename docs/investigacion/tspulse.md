@@ -14,7 +14,7 @@ Se creó un entorno virtual `uv` aislado fuera del repositorio con PyTorch solo-
 |---|---|---|
 | Python | `3.12.13` | Sí (`>=3.12,<3.13`) |
 | `granite-tsfm` | `0.3.12` | Sí |
-| `torch` | `2.11.0+cpu` | Sí |
+| `torch` | `2.11.0+cpu` (el proyecto usa `2.13.0+cpu` desde el 30-12-2026) | Sí |
 | `transformers` | `5.27.1` | Sí |
 | `numpy` | `2.5.5` | Sí (`>=2.5.5`) |
 | `pandas` | `3.1.2` | Sí (`>=3.1.2`) |
