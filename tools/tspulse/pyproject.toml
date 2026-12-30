@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "granite-tsfm==0.3.12",
-    "torch==2.11.0+cpu",
+    "torch==2.13.0+cpu",
     "transformers==5.27.1",
     "numpy>=2.5.5",
     "pandas>=3.1.2",
@@ -16,6 +16,9 @@ dev = ["pytest>=8"]
 
 [tool.uv]
 package = false
+# granite-tsfm 0.3.12 asks for torch below 2.12, which has known vulnerabilities. We keep its
+# code, so the model does not change, and use the fixed torch and setuptools.
+override-dependencies = ["torch==2.13.0+cpu", "setuptools>=84.1.0"]
 environments = ["sys_platform == 'win32' or sys_platform == 'linux'"]
 
 [tool.uv.sources]
