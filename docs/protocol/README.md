@@ -27,6 +27,6 @@ This register links every `*-protocolo.md` in `docs/resultados/` to its report. 
 
 ## Limits
 
-Squash merges put the protocol and result files together in `main`: the training reports are in [`2d710bc`](https://github.com/vicennpacheco/esa-adb-audit/commit/2d710bc) and the phase-six reports in [`ae1db1e`](https://github.com/vicennpacheco/esa-adb-audit/commit/ae1db1e). Separate commits above come from the original task branches or PRs; do not delete those branches unless their history has first been preserved with tags.
+Squash merges put the protocol and result files together in `main`: the training reports are in [`2d710bc`](https://github.com/vicennpacheco/esa-adb-audit/commit/2d710bc) and the phase-six reports in [`ae1db1e`](https://github.com/vicennpacheco/esa-adb-audit/commit/ae1db1e). Separate commits above come from the original task branches, which were deleted on 2026-12-30. The `archivo/*` tags keep those commits: do not delete them.
 
 For same-commit runs, the report identifies the commit used and Git confirms that it contains the rules; this relies on a commit value recorded by us, not an external execution attestation. Git commit dates are set by the committer and can be changed. This internal register is not a public preregistration or trusted timestamp record.
